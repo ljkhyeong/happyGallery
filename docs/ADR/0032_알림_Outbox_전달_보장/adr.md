@@ -31,6 +31,14 @@
   전파하지 않고, 다음 `NotificationOutboxScheduler` 주기가 같은 pending 행을 회수한다.
 - `NotificationOutboxDispatcher#dispatchPending`은 `Propagation.NEVER`로 외부 알림 호출이 활성 트랜잭션 안에서
   실행되지 않도록 선언적으로 강제한다.
+- 운영의 발송 dispatcher와 결과 조회 reconciler는 DB 행을 선점하기 전에 Alimtalk·SMS 외부 실행기의 대기 슬롯을 함께 예약한다.
+  한 채널이라도 포화면 부분 예약을 반납하고 이번 순회를 멈춘다. outbox 상태·시도 횟수·실패 집계는 변경하지 않으며,
+  다음 polling이나 커밋 후 실행에서 재개한다. 결과 조회 뒤 SMS fallback도 같은 예약 범위에서 실행한다.
+- `DispatchAdmission` 예약은 일반 외부 호출과 같은 대기 용량을 공유한다. 다른 요청이 예약 슬롯을 빼앗을 수 없고,
+  실제 실행 스레드가 작업을 시작할 때 대기 슬롯을 반환한다. 호출자가 timeout돼도 대기 작업의 슬롯은 시작 전까지 유지되며,
+  실행 중 호출은 실제 종료까지 기존 worker를 점유한다. 예약 후 DB 오류·발송 생략이 발생하면 사용하지 않은 슬롯을 반납한다.
+- 용량 부족으로 미룬 작업은 `happygallery.notification.<채널>.executor.deferred`로 집계한다.
+  실제 실행 거절 counter인 `executor.rejected` 및 업무 전달 실패와 구분한다. 개발용 알림 stub은 외부 실행기를 사용하지 않는다.
 - outbox 예약, 발송 준비, 결과 갱신은 각각 짧은 `REQUIRES_NEW` 트랜잭션으로 처리한다.
   한 실행은 최대 50건을 처리하되 한 건씩 선점하고 결과를 확정한 뒤 다음 건을 선점한다. 아직 외부 호출 순서를 기다리는 행까지
   미리 `PROCESSING`으로 바꾸지 않아 같은 실행 안의 대기 시간 때문에 lease가 만료되는 일을 막는다.
