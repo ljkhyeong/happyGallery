@@ -1,5 +1,6 @@
 package com.personal.happygallery.application.notification;
 
+import com.personal.happygallery.application.common.port.out.DispatchAdmission;
 import com.personal.happygallery.application.customer.GuestPersonalDataProtector;
 import com.personal.happygallery.application.customer.port.out.GuestReaderPort;
 import com.personal.happygallery.application.customer.port.out.UserReaderPort;
@@ -459,7 +460,7 @@ class NotificationServiceTest {
     private static NotificationOutboxDispatcher newDispatcher(
             NotificationOutboxTransactionService transactionService,
             NotificationService notificationService) {
-        return new NotificationOutboxDispatcher(transactionService, notificationService);
+        return new NotificationOutboxDispatcher(transactionService, notificationService, DispatchAdmission.unlimited());
     }
 
     private static NotificationService service(List<NotificationSenderPort> senders,

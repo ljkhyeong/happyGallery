@@ -75,6 +75,11 @@ class RefundTransactionService {
         return claimRefundCall(refundId, false);
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Refund getRefund(Long refundId) {
+        return refundPort.findById(refundId).orElseThrow(NotFoundException.supplier("환불"));
+    }
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public RefundCall claimRefundCallForRecovery(Long refundId) {
         return claimRefundCall(refundId, true);

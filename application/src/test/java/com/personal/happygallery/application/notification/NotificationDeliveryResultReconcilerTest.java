@@ -1,5 +1,6 @@
 package com.personal.happygallery.application.notification;
 
+import com.personal.happygallery.application.common.port.out.DispatchAdmission;
 import com.personal.happygallery.application.notification.port.out.NotificationDeliveryResult;
 import com.personal.happygallery.application.notification.port.out.NotificationDeliveryResultProvider;
 import com.personal.happygallery.application.notification.port.out.NotificationSendOutcome;
@@ -20,9 +21,30 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class NotificationDeliveryResultReconcilerTest {
+
+    @Test
+    @DisplayName("fallback 발송 용량이 없으면 결과 조회 작업도 선점하지 않고 다음 실행까지 보존한다")
+    void saturationDefersBeforeDeliveryResultClaim() {
+        var transactions = mock(NotificationOutboxTransactionService.class);
+        var notifications = mock(NotificationService.class);
+        var provider = mock(NotificationDeliveryResultProvider.class);
+        when(provider.channel()).thenReturn(NotificationChannel.KAKAO);
+        var reconciler = new NotificationDeliveryResultReconciler(
+                transactions, notifications, List.of(provider), Optional::empty);
+
+        var result = reconciler.reconcilePending();
+
+        assertSoftly(softly -> {
+            softly.assertThat(result.successCount()).isZero();
+            softly.assertThat(result.failureCount()).isZero();
+        });
+        verifyNoInteractions(transactions, notifications);
+        verify(provider, never()).findResult(anyString(), anyLong());
+    }
 
     @ParameterizedTest
     @CsvSource({"SUCCESS, true", "SUCCESS, false", "DELIVERY_UNKNOWN, true", "DELIVERY_UNKNOWN, false"})
@@ -63,7 +85,7 @@ class NotificationDeliveryResultReconcilerTest {
                     .thenReturn(ownsProcessing);
         }
         NotificationDeliveryResultReconciler reconciler = new NotificationDeliveryResultReconciler(
-                transactionService, notificationService, List.of(provider));
+                transactionService, notificationService, List.of(provider), DispatchAdmission.unlimited());
 
         var result = reconciler.reconcilePending();
 
@@ -122,7 +144,7 @@ class NotificationDeliveryResultReconcilerTest {
                 "sms-request-id",
                 2L)).thenReturn(true);
         NotificationDeliveryResultReconciler reconciler = new NotificationDeliveryResultReconciler(
-                transactionService, notificationService, List.of(provider));
+                transactionService, notificationService, List.of(provider), DispatchAdmission.unlimited());
 
         var result = reconciler.reconcilePending();
 
