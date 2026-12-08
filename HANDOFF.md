@@ -1,15 +1,23 @@
 # HANDOFF
 
-## 카카오·네이버 제공자 약관 동의 간편가입 (2026-12-07)
+## 프로젝트 변경 원격 반영 (2026-12-08)
 
-- 시작 SHA `8540d0fc31d9aa9bfa315e100a9d4a94876bcd0f`, 시작 시 미커밋 변경 없음. 구현 완료. 원격 최신 main 기반의 통합 작업 브랜치로 반영한다. `.git` 쓰기 제한으로 작업 브랜치 생성이 거절되어 기존 `codex/work-dispatch-backpressure` 작업 트리에 남겼다. 원본 작업 트리는 보존하며 운영 배포는 미실행이다.
-- 회원가입 소셜 버튼은 이메일 가입용 약관 체크 없이 인증을 시작한다. Naver·Kakao는 UserInfo 처리 중 현재 버전 약관 동의를 별도 API로 확인한 경우 바로 가입한다. Google·설정 비활성·동의 누락·조회 실패는 기존 callback 자체 동의를 유지한다. 서버 검증 타입만 프로필에 전달하고, 회원 생성과 기존 동의 이력 저장은 같은 트랜잭션이다.
-- 남은 운영 행동: `README.md`의 **소셜 간편가입 약관 설정**에 따라 두 콘솔에 버전별 필수 약관을 등록·검수하고 실제 응답을 확인한다. 이후 `app.env`의 `NAVER_SERVICE_TERMS_ENABLED`·`KAKAO_SERVICE_TERMS_ENABLED`를 제공자별로 켠다(현재 기본 `false`). 콘솔 설정과 실제 계정 검증은 미실행이다.
-- 검증 통과: 외부 약관/설정/프로필/인증 handler 단위 25건, `npm run build`, ESLint, `create-secrets-allowlist-test.sh`, `:application:architectureTest`, `agent-feedback final 8540d0fc31d9aa9bfa315e100a9d4a94876bcd0f`(배포 소스 호환성·타입 검사 포함). 로그 `/tmp/hg-social-{tests,handler-tests,frontend-build,secrets,final-safe}.log`. 코드·설정·의존성·환경이 같으면 재사용한다.
-- 미확인: `CustomerAuthUseCaseIT`는 Docker 환경을 찾지 못해 context 준비에서 실패했다. `social-signup-consent.spec.ts --project=app` 13건은 Chromium MachPort 권한 거부로 브라우저 시작 전에 실패했다. 기능 실패로 판정하지 않으며 Docker·브라우저 실행 가능한 환경에서 재검증해야 한다. 로그 `/tmp/hg-social-tests.log`, `/tmp/hg-social-e2e.log`.
-- 로컬 검증 환경: 기본 Java 21 대신 `JAVA_HOME=/Users/lim/.gradle/jdks/eclipse_adoptium-25-aarch64-os_x.2/jdk-25.0.3+9/Contents/Home`, 쓰기 가능한 `GRADLE_USER_HOME=/tmp/hg-social-gradle`를 썼다. 캐시는 원본에서 복사했고 Mockito self-attach 제한은 해당 임시 Gradle home의 init script로 시작 시 javaagent를 넣어 해결했다. 종료 검사만 `GIT_OBJECT_DIRECTORY=/tmp/hg-social-git-objects`, `GIT_ALTERNATE_OBJECT_DIRECTORIES=<저장소>/.git/objects`로 임시 객체를 만들어 원본 `.git` 수정 없이 실행했다.
-- 다음에 열 경로: `adapter-out-external/.../oauth/SocialServiceTermsClient.java`, `SocialOAuth2ClientConfig.java`, `adapter-in-web/.../security/customer/SocialLoginAuthenticationHandler.java`, `frontend/tests/e2e/social-signup-consent.spec.ts`, `README.md`.
+- 원격 기준 `14209421d726cbc6a81daab5c12096197803ca7b`, 통합 브랜치 `codex/work-project-updates-20261208`. 원격 main에 이미 적용된 Argo CD·PreSync·GHCR digest 후속 수정을 유지한다. 오래된 로컬 Argo CD 대안 구현은 이번 통합에 넣지 않았다. 운영 배포 절차는 현재 `deploy/k3s/cicd.md`를 따른다.
+- 백프레셔 구현·문서 두 커밋, 소셜 간편가입, Sentry 로그·브라우저 추적 변경을 작업별 커밋으로 합쳤다. 충돌한 Secret 검사에는 제공자 약관과 Sentry 설정을 모두 유지했다. API·DB migration 변경은 없다.
+- 원본 작업 폴더의 Git 메타데이터 쓰기 제한으로 별도 로컬 체크아웃 `/tmp/hg-publish-20261208-ol9js2jp/checkout`에서 통합한다. 원본 작업 트리는 그대로 보존한다. 원격 작업 브랜치 푸시와 main 대상 PR 생성이 이번 요청 범위이며 main 병합·운영 배포는 하지 않는다.
+- 통합 결과 검증: Java 25 백엔드 관련 56건, 프론트 단위 85건·build, 배포 이미지/후보 검사 19건·110 assertions, Secret 허용 목록, actionlint와 종료 검사 통과. 로그 `/tmp/hg-publish-{backend-tests,frontend-unit,frontend-build,cd-tests,secrets,actionlint,final}.log`. 원격의 Argo CD workload·GHCR digest 처리 및 프론트 보안 잠금 파일을 되돌리지 않았음을 확인했다.
 
+## Sentry 로그·브라우저 요청 추적 확장 (2026-12-08)
+
+- 구현은 `README.md`의 **Sentry 오류·로그·요청 추적**과 ADR-0015에 반영했다. 애플리케이션 로그와 브라우저→API Trace를 수집하고 URL query·민감정보를 마스킹한다. Prometheus·Grafana·Alertmanager는 유지한다.
+- 정식 Java 25 백엔드 검사 13건(실제 sentry-logback 포함)과 종료 검사 통과. 이전 의존성 다운로드 제한은 해소됐다. 로그 `/tmp/hg-sentry-resume-tests.log`, `/tmp/hg-sentry-resume-final.log`. 프론트 단위 8건·build·배포 설정 검사도 통과했다. 같은 입력 결과를 재사용한다.
+- 남은 운영 행동: README 절차에 따라 운영 DSN·Logs 할당량·보관 기간과 실제 Trace·로그·오류·알림 수신을 확인한다. Node SSR·인프라 로그 수집은 이번 범위 밖이다.
+
+## 카카오·네이버 제공자 약관 동의 간편가입 (2026-12-08)
+
+- 소셜 버튼은 이메일 가입 약관 체크 없이 인증을 시작한다. Naver·Kakao에서 현재 버전의 필수 약관 동의를 서버가 확인하면 회원과 동의 이력을 같은 트랜잭션으로 저장한다. Google·동의 누락·API 실패·설정 비활성은 기존 자체 동의 화면을 사용한다. OAuth 토큰·원문 응답은 저장하지 않는다.
+- 남은 운영 행동: `README.md`의 **소셜 간편가입 약관 설정**에 따라 제공자 콘솔 약관을 등록·검수하고 실제 응답을 확인한 후 `NAVER_SERVICE_TERMS_ENABLED`·`KAKAO_SERVICE_TERMS_ENABLED`를 켠다. 기본값은 false다.
+- 외부 약관·설정·프로필·인증 handler 단위 25건과 프론트 build·타입·ESLint·Secret 허용 목록·구조 검사를 통과했다. 로그 `/tmp/hg-social-*`. Docker 미접속으로 회원가입 통합 검사와 Chromium MachPort 제한으로 브라우저 E2E는 실행 준비 단계에서 막혔다. 회원가입 통합 검사는 PR CI에서 확인하고, 소셜 가입 브라우저 전체 검사는 브라우저 실행 가능한 환경에서 별도로 확인한다.
 
 ## 일일 Security Scan의 npm 고위험 취약점 수정 (2026-11-03)
 
