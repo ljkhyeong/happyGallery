@@ -224,6 +224,26 @@ BATON·IntentTrace 등 개인 프로젝트의 공동 운영은 [프로젝트별 
 
 현재 운영 목표와 배포·데이터 보호 조건은 [ADR-0037](docs/ADR/0037_자가_호스팅_배포_토폴로지_기준/adr.md)을 따른다. [ADR-0049 저예산 클라우드 운영 기준](docs/ADR/0049_저예산_클라우드_운영_기준/adr.md)은 노트북 운영 조건을 충족하지 못할 때 다시 검토할 대안이다. 공개 검색 문서와 SSR·canonical·sitemap·HTTP 상태 코드 처리 규칙은 [ADR-0045](docs/ADR/0045_공개_페이지_SSR과_SEO_전달_경계/adr.md)를 따른다. 이전 AWS 구조와 배포 설정은 [Idea-0028](docs/Idea/0028_CloudFront_S3_ALB_배포_구조/idea.md), [Idea-0029](docs/Idea/0029_GitHub_Actions_CI_CD_배포_Fargate/idea.md), [Idea-0039](docs/Idea/0039_AWS_배포_설정_베이스라인/idea.md)에 역사 기록으로 남긴다.
 
+### Sentry 오류·로그·요청 추적
+
+전체 상태와 업무 backlog 경보는 기존 Prometheus·Grafana·Alertmanager로 확인하고, 개별 애플리케이션 오류·로그·요청 추적은 Sentry에서 확인한다. Loki·Tempo와 별도 로그 수집기는 설치하지 않는다. 수집 대상은 애플리케이션 로그와 브라우저→API 요청이며 k3s·Ingress 로그와 Node SSR 계측은 이 구성에 포함하지 않는다.
+
+| 설정 | 기본값 | 용도 |
+|---|---|---|
+| 서버 `SENTRY_DSN` | 빈 값 | 서버의 Sentry 프로젝트. 비어 있으면 전송하지 않는다. |
+| 서버 `SENTRY_LOGS_ENABLED` | `true` | 검색 가능한 Sentry Logs 활성화. `false`여도 오류 수집은 유지한다. |
+| 서버 `SENTRY_LOG_LEVEL` | `INFO` | `INFO`·`WARN`·`ERROR`로 전송량 조절. 애플리케이션 logger의 실제 출력 수준보다 낮은 로그는 생성되지 않는다. |
+| 서버 `SENTRY_TRACES_SAMPLE_RATE` | `0.1` | 새 요청 Trace 수집 비율. 유효 범위는 `0`~`1`이다. |
+| GitHub 변수 `PRODUCTION_SENTRY_DSN` | 빈 값 | 프론트 빌드에 주입하는 브라우저 Sentry 프로젝트. 서버 DSN과 별도로 설정한다. |
+| GitHub 변수 `PRODUCTION_SENTRY_TRACES_SAMPLE_RATE` | `0.1` | 프론트 빌드에 주입하는 Trace 수집 비율. 변경 후 새 이미지를 빌드한다. |
+
+- 서버 값은 저장소 밖 `app.env`에 지정하고 기존 Secret 생성·배포 절차로 반영한다. 로컬 프론트는 `VITE_SENTRY_DSN`·`VITE_SENTRY_TRACES_SAMPLE_RATE`를 사용한다.
+- Logback은 `com.personal.happygallery` 패키지의 지정 수준 이상 로그만 Sentry Logs로 보낸다. 오류 이슈는 기존 `captureException`·웹 예외 처리 경로가 담당한다. Logback의 추가 이슈·breadcrumb 생성은 끄므로 같은 오류를 로깅했다는 이유로 이슈 전송을 중복하지 않는다.
+- 로그 본문·예외 출력은 기존 마스킹을 거치고 URL query·fragment를 제거한다. 전송 전 callback은 원본 메시지 인자·추가 사용자 속성을 제외하고, `mdc.requestId`를 검색용 `requestId` 속성으로 정규화한다. 오류 수집과 Trace에서도 기존 본문·쿠키·민감 헤더 제거를 유지한다.
+- 브라우저는 같은 origin의 `/api` 경로에만 `sentry-trace`·`baggage`를 전달한다. 외부 결제사·소셜 제공자에는 전달하지 않는다. 페이지·HTTP span의 URL query·fragment도 전송 전에 제거한다. 프론트·서버 프로젝트는 같은 Sentry 조직에서 관리하고, 서버 Trace의 샘플링은 전달된 부모 결정을 따른다.
+- 검증 환경에서만 수집 비율을 `1`로 올려 브라우저에서 API를 호출한다. Sentry에서 프론트·서버가 같은 Trace로 연결되는지, Logs의 `requestId`와 Trace 연결이 유지되는지, 검색어·결제 키·인증 정보가 남지 않는지 확인한다. 이후 기본 10%로 되돌린다. 예외는 테스트 환경의 통제된 실패 요청으로 확인하며 운영 결제에 고의 오류를 만들지 않는다.
+- 실제 Sentry 계정의 Logs 지원·할당량·보관 기간과 알림 수신은 운영에서 별도로 확인한다. `SENTRY_LOGS_ENABLED=false`는 검색용 로그만 끄고, Trace 수집 비율 `0`은 수집된 Trace 저장을 중단하는 용도다. 이미 샘플링된 부모 요청을 이어받는 경우는 부모 결정을 따른다.
+
 ## 주요 환경 변수
 
 `*_MILLIS`, `*_SECONDS`, `*_HOURS` 환경 변수는 기존 숫자 계약을 유지한다. `application.yml`이 각각 `ms`, `s`, `h` 단위를 붙여 애플리케이션의 `Duration` 설정으로 바인딩하므로, 기존 배포 값은 바꾸지 않아도 된다. `EMAIL_VERIFICATION_PROVIDER=smtp`(기본값)는 기존 SMTP를, `ncp`는 한국 리전 네이버 클라우드 메일 API를 사용한다. [네이버 메일 설정](deploy/k3s/ncp-mail.md)을 참고한다. SMTP의 host·port·자격 증명·TLS·transport timeout은 `spring.mail.*`로 연결되어 Spring Boot가 `JavaMailSender`를 자동 구성하고, 애플리케이션은 발신 주소·제목, 메일 발송 전체를 제한하는 TimeLimiter와 타임아웃 순서만 관리한다.

@@ -1,7 +1,10 @@
 import * as Sentry from "@sentry/react";
 import {
-  sanitizeTelemetryHeaders,
+  sanitizeTelemetryEvent,
+  sanitizeTelemetrySpan,
   sanitizeTelemetryUrl,
+  telemetrySampleRate,
+  telemetryTraceTargets,
 } from "@/shared/lib/sentryUrl";
 
 const dsn = import.meta.env.VITE_SENTRY_DSN?.trim();
@@ -15,26 +18,17 @@ export function initSentry() {
     dsn,
     environment,
     release,
-    tracesSampleRate: 0.1,
+    integrations: [Sentry.browserTracingIntegration()],
+    tracePropagationTargets: telemetryTraceTargets(window.location.origin),
+    tracesSampleRate: telemetrySampleRate(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE),
     sendDefaultPii: false,
     beforeSend(event) {
-      const request = event.request;
-      if (request?.url) {
-        request.url = sanitizeTelemetryUrl(request.url, window.location.origin);
-      }
-      if (request?.headers) {
-        request.headers = sanitizeTelemetryHeaders(
-          request.headers,
-          window.location.origin,
-        );
-      }
-      if (request) {
-        delete request.query_string;
-        delete request.cookies;
-        delete request.data;
-      }
-      return event;
+      return sanitizeTelemetryEvent(event, window.location.origin);
     },
+    beforeSendTransaction(event) {
+      return sanitizeTelemetryEvent(event, window.location.origin);
+    },
+    beforeSendSpan: sanitizeTelemetrySpan,
     beforeBreadcrumb(breadcrumb) {
       if (breadcrumb.data?.url && typeof breadcrumb.data.url === "string") {
         breadcrumb.data.url = sanitizeTelemetryUrl(

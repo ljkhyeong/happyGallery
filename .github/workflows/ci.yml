@@ -349,6 +349,7 @@ jobs:
           IMAGE_PROFILE: ${{ inputs.production_candidate && 'candidate' || 'ci' }}
           VITE_TOSS_CLIENT_KEY: ${{ vars.PRODUCTION_TOSS_CLIENT_KEY }}
           VITE_SENTRY_DSN: ${{ vars.PRODUCTION_SENTRY_DSN }}
+          VITE_SENTRY_TRACES_SAMPLE_RATE: ${{ vars.PRODUCTION_SENTRY_TRACES_SAMPLE_RATE }}
         run: bash deploy/k3s/scripts/ci-images.sh build "$IMAGE_PROFILE"
 
       - name: Scan both images

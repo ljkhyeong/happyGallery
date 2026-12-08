@@ -1,6 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
     <springProperty scope="context" name="ROOT_LOG_LEVEL" source="logging.level.root" defaultValue="INFO"/>
+    <springProperty scope="context" name="SENTRY_LOG_LEVEL" source="sentry.logging.minimum-level" defaultValue="INFO"/>
+
+    <appender name="SENTRY" class="io.sentry.logback.SentryAppender">
+        <minimumLevel>${SENTRY_LOG_LEVEL}</minimumLevel>
+        <!-- 오류 이슈는 기존 captureException 경로가 담당하고, 로그는 Logs로만 보낸다. -->
+        <minimumEventLevel>OFF</minimumEventLevel>
+        <minimumBreadcrumbLevel>OFF</minimumBreadcrumbLevel>
+        <!-- SDK 초기화 중에도 마스킹하며, send-default-pii=false이면 SDK가 원본 인자를 제외한다. -->
+        <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+            <layout class="com.personal.happygallery.bootstrap.logging.MaskingPatternLayout">
+                <pattern>%msg%n%ex</pattern>
+            </layout>
+        </encoder>
+    </appender>
+    <logger name="com.personal.happygallery">
+        <appender-ref ref="SENTRY"/>
+    </logger>
 
     <springProfile name="prod">
         <!-- Spring Boot logstash 형식. service 필드·마스킹·제외 필드는 application-prod.yml의 logging.structured.json에서 정한다. -->
