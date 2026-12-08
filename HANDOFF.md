@@ -1,5 +1,12 @@
 # HANDOFF
 
+## PR #192 보안 검사 수정·main 병합 준비 (2026-12-09)
+
+- 시작 SHA `5f3d9b5fe522969b02749fd95c88a9000f896c6c`. 사용자가 PR #192의 원격 main 병합을 요청했다. 기존 PR의 백엔드·브라우저 검사는 통과했지만 Frontend Build의 npm audit가 High 4건·Critical 1건으로 실패해 수정했다. 원본 작업 폴더의 기존 변경은 보존한다.
+- React Router 관련 네 패키지의 최소 버전을 8.5.3으로 맞추고 cross-spawn을 7.1.2로 갱신했다. 잠금 파일은 npm으로 생성했다. 기존 peer 의존성 충돌은 Router 패키지들을 npm으로 제거·재추가해 해결했으며 force·legacy-peer-deps·검사 생략을 적용하지 않았다.
+- 로컬 검증: clean npm ci, audit:dependencies(High·Critical 0건, 기존 개발 도구 경로 Moderate 25건), 프론트 단위 85건·전체 lint·API 생성 diff 없음·build 통과. 로그 `/tmp/hg-pr192-{install-final,audit-final,frontend-unit,frontend-lint,api-check,frontend-build}.log`.
+- 원격 PR CI를 통과한 후 main에 병합한다. CD_ENABLED=true라 병합은 Production 파이프라인과 Argo CD 자동 배포로 이어진다. 사용자 서버는 현재 Application Synced·Healthy·Succeeded이며 기존 GitOps 소스는 `14209421`이다. 종료 검사는 `/tmp/hg-pr192-final.log`로 남긴다.
+
 ## 프로젝트 변경 원격 반영 (2026-12-08)
 
 - 원격 기준 `14209421d726cbc6a81daab5c12096197803ca7b`, 통합 브랜치 `codex/work-project-updates-20261208`. 원격 main에 이미 적용된 Argo CD·PreSync·GHCR digest 후속 수정을 유지한다. 오래된 로컬 Argo CD 대안 구현은 이번 통합에 넣지 않았다. 운영 배포 절차는 현재 `deploy/k3s/cicd.md`를 따른다.
