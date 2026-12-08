@@ -2766,13 +2766,14 @@ GET /api/v1/auth/social/authorization/{provider}
 - 정책:
   - 브라우저는 JSON URL 발급 API를 먼저 호출하지 않고 이 경로로 직접 이동한다.
   - Spring Security OAuth2 Client가 `state`를 포함한 authorization request를 만들고 callback 전까지만 현재 Redis HTTP 세션에 저장한다.
-  - 일반 로그인 GET은 정책 동의를 받지 않는다. 이미 연결된 회원 로그인은 가입 의도 없이 처리하고,
-    처음 보는 계정이면 검증된 프로필을 5분간 같은 세션의 가입 대기로 보관하고 `/auth/callback?signupAttempt={opaqueId}`로 이동한다. 동의 전에는 회원을 생성하지 않는다.
+  - 이 GET의 query로 정책 동의를 받지 않는다. 로그인·회원가입 화면 모두 이 경로를 사용한다. 기존 회원은 가입 의도 없이 로그인한다.
+  - Naver·Kakao는 약관 동의 대행 활성화 시 UserInfo 단계에서 제공자 API로 현재 두 정책의 버전별 태그 동의를 확인하고, 유효하면 회원과 동의 이력을 생성해 `/auth/callback?newUser=true`로 이동한다. 회원/앱 불일치·이전 버전·동의 누락·조회 실패는 자동 가입에 사용하지 않는다.
+  - Google 또는 제공자 동의가 확인되지 않은 신규 계정은 검증된 프로필을 5분간 같은 세션의 가입 대기로 보관하고 `/auth/callback?signupAttempt={opaqueId}`로 이동한다. 동의 전에는 회원을 생성하지 않는다.
   - callback URI는 provider별 `GOOGLE_OAUTH_REDIRECT_URI`, `NAVER_OAUTH_REDIRECT_URI`, `KAKAO_OAUTH_REDIRECT_URI` 설정에 고정하며 브라우저 요청값으로 받지 않는다.
   - Google은 `openid`, `profile`, `email` 범위의 OIDC 로그인을 사용한다. 로그인만을 위해 refresh token을 요청하거나 저장하지 않는다.
-  - Kakao는 `profile_nickname`, `account_email` 동의 항목의 REST OAuth2 로그인을 사용한다. access token은 UserInfo 조회 뒤 저장하지 않는다.
+  - Kakao는 `profile_nickname`, `account_email` 동의 항목의 REST OAuth2 로그인을 사용한다. access token은 UserInfo·서비스 약관 조회 뒤 저장하지 않는다.
 
-신규 가입 시작:
+신규 가입 시작(기존 명시적 사전 동의 클라이언트 호환용, 현재 화면은 위 GET으로 시작):
 
 ```http
 POST /api/v1/auth/social/signup-intents/{provider}

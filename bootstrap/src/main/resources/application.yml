@@ -159,6 +159,9 @@ mybatis:
 
 app:
   runtime-mode: ${HAPPYGALLERY_RUNTIME_MODE:development}
+  social-service-terms:
+    naver-enabled: ${NAVER_SERVICE_TERMS_ENABLED:false}
+    kakao-enabled: ${KAKAO_SERVICE_TERMS_ENABLED:false}
   policy-consent:
     terms-version: ${TERMS_POLICY_VERSION:2026-09-11-v1}
     privacy-version: ${PRIVACY_POLICY_VERSION:2026-09-12-v1}

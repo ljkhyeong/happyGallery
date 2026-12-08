@@ -1,6 +1,8 @@
 package com.personal.happygallery.adapter.out.external.oauth;
 
 import com.personal.happygallery.adapter.out.external.http.PooledHttpClientFactory;
+import com.personal.happygallery.application.policy.PolicyAcceptance;
+import com.personal.happygallery.application.policy.PolicyConsentProperties;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
@@ -81,17 +83,30 @@ class SocialOAuth2ClientConfig {
     }
 
     @Bean
+    SocialServiceTermsClient socialServiceTermsClient(
+            RestClient.Builder builder, SocialServiceTermsProperties properties, PolicyConsentProperties policy,
+            @Qualifier("naverOAuthHttpClient") CloseableHttpClient naverHttpClient,
+            @Qualifier("kakaoOAuthHttpClient") CloseableHttpClient kakaoHttpClient) {
+        return new SocialServiceTermsClient(properties, policy,
+                builder.clone().requestFactory(new HttpComponentsClientHttpRequestFactory(naverHttpClient)).build(),
+                builder.clone().requestFactory(new HttpComponentsClientHttpRequestFactory(kakaoHttpClient)).build());
+    }
+
+    @Bean
     OAuth2UserService<OAuth2UserRequest, OAuth2User> socialOAuth2UserService(
             RestTemplateBuilder builder,
+            SocialServiceTermsClient serviceTerms,
             @Qualifier("naverOAuthHttpClient") CloseableHttpClient naverHttpClient,
             @Qualifier("kakaoOAuthHttpClient") CloseableHttpClient kakaoHttpClient) {
         DefaultOAuth2UserService naver = new DefaultOAuth2UserService();
         naver.setRestOperations(userInfoRestOperations(builder, naverHttpClient));
-        naver.setAttributesConverter(request -> this::flattenNaverResponse);
+        naver.setAttributesConverter(request -> attributes -> withServiceTerms(
+                request, flattenNaverResponse(attributes), serviceTerms));
 
         DefaultOAuth2UserService kakao = new DefaultOAuth2UserService();
         kakao.setRestOperations(userInfoRestOperations(builder, kakaoHttpClient));
-        kakao.setAttributesConverter(request -> this::flattenKakaoResponse);
+        kakao.setAttributesConverter(request -> attributes -> withServiceTerms(
+                request, flattenKakaoResponse(attributes), serviceTerms));
 
         return request -> switch (request.getClientRegistration().getRegistrationId()) {
             case NAVER -> naver.loadUser(request);
@@ -146,6 +161,15 @@ class SocialOAuth2ClientConfig {
                 .requestFactory(() -> new HttpComponentsClientHttpRequestFactory(httpClient))
                 .errorHandler(new OAuth2ErrorResponseErrorHandler())
                 .build();
+    }
+
+    private Map<String, Object> withServiceTerms(OAuth2UserRequest request, Map<String, Object> attributes,
+                                                 SocialServiceTermsClient serviceTerms) {
+        // JSON으로 받은 속성은 신뢰하지 않고 서버가 조회한 타입 값으로만 덮어쓴다.
+        attributes.remove(PolicyAcceptance.class.getName());
+        PolicyAcceptance acceptance = serviceTerms.resolve(request, attributes.get("id"));
+        if (acceptance != null) attributes.put(PolicyAcceptance.class.getName(), acceptance);
+        return attributes;
     }
 
     private Map<String, Object> flattenNaverResponse(Map<String, Object> attributes) {

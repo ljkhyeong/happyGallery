@@ -1,5 +1,16 @@
 # HANDOFF
 
+## 카카오·네이버 제공자 약관 동의 간편가입 (2026-12-07)
+
+- 시작 SHA `8540d0fc31d9aa9bfa315e100a9d4a94876bcd0f`, 시작 시 미커밋 변경 없음. 구현 완료. 원격 최신 main 기반의 통합 작업 브랜치로 반영한다. `.git` 쓰기 제한으로 작업 브랜치 생성이 거절되어 기존 `codex/work-dispatch-backpressure` 작업 트리에 남겼다. 원본 작업 트리는 보존하며 운영 배포는 미실행이다.
+- 회원가입 소셜 버튼은 이메일 가입용 약관 체크 없이 인증을 시작한다. Naver·Kakao는 UserInfo 처리 중 현재 버전 약관 동의를 별도 API로 확인한 경우 바로 가입한다. Google·설정 비활성·동의 누락·조회 실패는 기존 callback 자체 동의를 유지한다. 서버 검증 타입만 프로필에 전달하고, 회원 생성과 기존 동의 이력 저장은 같은 트랜잭션이다.
+- 남은 운영 행동: `README.md`의 **소셜 간편가입 약관 설정**에 따라 두 콘솔에 버전별 필수 약관을 등록·검수하고 실제 응답을 확인한다. 이후 `app.env`의 `NAVER_SERVICE_TERMS_ENABLED`·`KAKAO_SERVICE_TERMS_ENABLED`를 제공자별로 켠다(현재 기본 `false`). 콘솔 설정과 실제 계정 검증은 미실행이다.
+- 검증 통과: 외부 약관/설정/프로필/인증 handler 단위 25건, `npm run build`, ESLint, `create-secrets-allowlist-test.sh`, `:application:architectureTest`, `agent-feedback final 8540d0fc31d9aa9bfa315e100a9d4a94876bcd0f`(배포 소스 호환성·타입 검사 포함). 로그 `/tmp/hg-social-{tests,handler-tests,frontend-build,secrets,final-safe}.log`. 코드·설정·의존성·환경이 같으면 재사용한다.
+- 미확인: `CustomerAuthUseCaseIT`는 Docker 환경을 찾지 못해 context 준비에서 실패했다. `social-signup-consent.spec.ts --project=app` 13건은 Chromium MachPort 권한 거부로 브라우저 시작 전에 실패했다. 기능 실패로 판정하지 않으며 Docker·브라우저 실행 가능한 환경에서 재검증해야 한다. 로그 `/tmp/hg-social-tests.log`, `/tmp/hg-social-e2e.log`.
+- 로컬 검증 환경: 기본 Java 21 대신 `JAVA_HOME=/Users/lim/.gradle/jdks/eclipse_adoptium-25-aarch64-os_x.2/jdk-25.0.3+9/Contents/Home`, 쓰기 가능한 `GRADLE_USER_HOME=/tmp/hg-social-gradle`를 썼다. 캐시는 원본에서 복사했고 Mockito self-attach 제한은 해당 임시 Gradle home의 init script로 시작 시 javaagent를 넣어 해결했다. 종료 검사만 `GIT_OBJECT_DIRECTORY=/tmp/hg-social-git-objects`, `GIT_ALTERNATE_OBJECT_DIRECTORIES=<저장소>/.git/objects`로 임시 객체를 만들어 원본 `.git` 수정 없이 실행했다.
+- 다음에 열 경로: `adapter-out-external/.../oauth/SocialServiceTermsClient.java`, `SocialOAuth2ClientConfig.java`, `adapter-in-web/.../security/customer/SocialLoginAuthenticationHandler.java`, `frontend/tests/e2e/social-signup-consent.spec.ts`, `README.md`.
+
+
 ## 일일 Security Scan의 npm 고위험 취약점 수정 (2026-11-03)
 
 - 브랜치 `codex/work-20261103-security-scan`, 시작 SHA `4aaba8ee22769ea04fd010c6464c6c21c4b4286f`(원격 main과 일치). 작업 폴더 `/tmp/hg-security-20261103`. 생성 직후 `gradlew.bat`의 줄바꿈 차이만 있었고 변경·커밋 대상에서 제외했다. 기존 디자인·리팩토링 브랜치는 보존했다.

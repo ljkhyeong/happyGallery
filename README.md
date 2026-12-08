@@ -146,6 +146,7 @@ Wrapper 배포 ZIP은 저장소의 SHA-256으로 검증하고 CI는 wrapper JAR 
 
 테스트 선택 기준은 [ADR-0027](docs/ADR/0027_테스트_전략과_최소_테스트_세트_기준선/adr.md), E2E 실행 시간 조정 배경은 [Retrospective-0009](docs/Retrospective/0009_프론트_E2E_실행_시간_슬림화/retrospective.md)에 남긴다.
 
+
 ## 저장소 구조
 
 | 경로 | 역할 |
@@ -296,6 +297,7 @@ Toss 운영 콘솔에는 결제 상태 변경 웹훅 URL로 `https://happy-galle
 | `NAVER_OAUTH_CLIENT_ID` | 백엔드 `prod` | Naver 로그인 client ID |
 | `NAVER_OAUTH_CLIENT_SECRET` | 백엔드 `prod` | Naver 로그인 client secret |
 | `NAVER_OAUTH_REDIRECT_URI` | 백엔드 `prod` | Naver에 등록한 exact backend callback URI (`https://<host>/api/v1/auth/social/callback/naver`) |
+| `NAVER_SERVICE_TERMS_ENABLED` / `KAKAO_SERVICE_TERMS_ENABLED` | 백엔드 | 제공자 서비스 약관 동의 조회 사용 여부. 콘솔 등록·검수 후 `true`, 기본 `false` |
 | `KAKAO_OAUTH_CLIENT_ID` | 백엔드 `prod` | Kakao 로그인 REST API key |
 | `KAKAO_OAUTH_CLIENT_SECRET` | 백엔드 `prod` | Kakao 로그인 client secret |
 | `KAKAO_OAUTH_REDIRECT_URI` | 백엔드 `prod` | Kakao Developers에 등록한 exact backend callback URI (`https://<host>/api/v1/auth/social/callback/kakao`) |
@@ -334,6 +336,22 @@ Kakao 로그인 운영 등록 조건:
 - Kakao Developers에서 카카오 로그인을 활성화하고 정확한 백엔드 콜백 URI `${서비스 origin}/api/v1/auth/social/callback/kakao`를 등록한다.
 - 동의 항목에서 닉네임·카카오계정 이메일·전화번호(`phone_number`)를 제공하도록 설정하고 필요한 권한 심사를 완료한다. 서버는 기존 scope에 `phone_number`를 추가해 요청한다. 권한이 승인되기 전에 배포하면 카카오 인증 요청이 거절될 수 있다. 서비스는 이메일이 유효하고 검증된 경우에만 기준 이메일로 사용하며, 두 상태를 확인할 수 없으면 로그인을 거절한다.
 - 보안을 위해 client secret을 활성화하고 `KAKAO_OAUTH_CLIENT_SECRET`에 별도로 보관한다.
+
+소셜 간편가입 약관 설정:
+
+- 회원가입 화면의 소셜 버튼은 이메일 가입용 약관 체크와 무관하게 제공자 인증을 시작한다. Google은 인증 후 자체 동의를 받는다. Naver·Kakao는 아래 설정을 완료하면 제공자 화면에서 약관까지 동의받고 바로 가입한다.
+- 두 콘솔에 아래 두 약관을 **필수 동의**로 등록한다. 태그는 서버 현재 버전의 `-`를 `_`로 바꾸고 각각 `terms_`, `privacy_`를 붙인다. URL은 동의 시점 본문을 보존하는 버전별 공개 URL이다.
+
+| 약관 | 현재 태그 | 공개 URL |
+| --- | --- | --- |
+| 이용약관 | `terms_2026_09_11_v1` | `${서비스 origin}/terms/2026-09-11-v1` |
+| 개인정보처리방침 | `privacy_2026_09_12_v1` | `${서비스 origin}/privacy/2026-09-12-v1` |
+
+- **Naver:** 개발자센터 애플리케이션의 서비스 약관정보에 제목(국문·영문)·URL·태그·필수 여부를 등록하고 약관 동의 대행 검수를 완료한다. `/v1/nid/agreement` 응답의 `termCode`가 위 태그이고 `clientId`가 해당 앱이며 `agreeDate`가 있는지 확인한 후 `NAVER_SERVICE_TERMS_ENABLED=true`로 설정한다. [공식 개발 가이드](https://developers.naver.com/docs/login/devguide/devguide.md#521-서비스-약관-동의-대행)
+- **Kakao:** 카카오싱크 도입 조건을 충족하고 카카오 로그인 → 간편가입에 약관을 등록한 뒤 각 약관과 간편가입을 활성화한다. `/v2/user/service_terms`에서 동일 회원의 두 태그에 `agreed=true`가 반환되는지 확인한 후 `KAKAO_SERVICE_TERMS_ENABLED=true`로 설정한다. [공식 설정 안내](https://developers.kakao.com/docs/ko/kakaosync/prerequisite)
+- k3s에서는 저장소 밖 `app.env`에 위 활성화 값을 넣고 기존 `create-secrets.sh` 절차로 반영한 뒤 앱을 배포한다. 두 값이 `false`이거나 현재 약관 동의가 누락·철회됐거나 API 조회가 실패하면, 신규 회원은 자체 동의 화면으로 이어진다. 기존 회원 로그인은 가입 동의를 요구하지 않는다.
+- 약관 개정 시 기존 태그를 새 본문으로 재사용하지 않는다. 새 버전 URL·태그를 콘솔에 등록한다. 서버 현재 정책 버전이 바뀌면 예전 태그만 있는 응답은 간편가입 동의로 인정하지 않는다.
+- 서버는 제공자 약관 조회까지 트랜잭션 밖에서 수행하고, 현재 버전 검증·회원 생성·동의 이력 저장을 기존 가입 트랜잭션으로 처리한다. 이력의 시각은 서버 수락 시각이다. OAuth 토큰과 제공자 원문 응답은 저장하지 않는다.
 
 ## 문서 안내
 
