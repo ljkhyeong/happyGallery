@@ -1,0 +1,366 @@
+[
+  {
+    "file": "create-secrets.sh",
+    "kind": "regex",
+    "value": "guard_data_key_change\\(\\).*?current_encoded=.*?get secret happygallery-app.*?desired_encoded=.*?\\[ \"\\$current_encoded\" = \"\\$desired_encoded\" \\]",
+    "present": true,
+    "message": "데이터 결합 키의 기존 값 비교가 없습니다."
+  },
+  {
+    "file": "create-secrets.sh",
+    "kind": "contains",
+    "value": "rotate-data-keys.sh/finalize-data-key-rotation.sh",
+    "present": true,
+    "message": "데이터 결합 키 변경이 전용 절차로 연결되지 않습니다."
+  },
+  {
+    "file": "create-secrets.sh",
+    "kind": "regex",
+    "value": "key.*FIELD_ENCRYPTION_KEY_ID.*?current_encoded.*?desired_value.*?v1",
+    "present": true,
+    "message": "기존 Secret의 누락된 key ID를 v1 기본값으로 보정할 수 없습니다."
+  },
+  {
+    "file": "create-secrets.sh",
+    "kind": "regex",
+    "value": "get pvc data-mysql-0.*?get secret happygallery-app.*?분리 보관한 기존 Secret",
+    "present": true,
+    "message": "기존 MySQL PVC에서 app Secret 유실을 차단하지 않습니다."
+  },
+  {
+    "file": "create-secrets.sh",
+    "kind": "regex",
+    "value": "get secret happygallery-redis.*?current_redis_encoded=.*?desired_redis_encoded=.*?\\[ \"\\$current_redis_encoded\" = \"\\$desired_redis_encoded\" \\].*?rotate-redis-credentials\\.sh",
+    "present": true,
+    "message": "Redis 비밀번호의 일반 Secret 교체 차단이 없습니다."
+  },
+  {
+    "file": "create-secrets.sh",
+    "kind": "regex",
+    "value": "get deployment redis.*?rotate-redis-credentials\\.sh로 app을 중지",
+    "present": true,
+    "message": "기존 Redis deployment에서 Secret 유실을 차단하지 않습니다."
+  },
+  {
+    "file": "rotate-redis-credentials.sh",
+    "kind": "regex",
+    "value": "Redis 비밀번호 불일치를 막기 위해.*?scale deployment/app --replicas=0.*?wait_for_no_pods.*?patch secret happygallery-redis.*?rollout restart deployment/redis.*?scale deployment/app --replicas=1",
+    "present": true,
+    "message": "Redis 회전의 app drain/Secret/Redis/app 순서가 깨졌습니다."
+  },
+  {
+    "file": "rotate-redis-credentials.sh",
+    "kind": "regex",
+    "value": "Redis Secret이 없어 app을 중지.*?create secret generic happygallery-redis",
+    "present": true,
+    "message": "유실된 Redis Secret의 안전한 재생성 경로가 없습니다."
+  },
+  {
+    "file": "rotate-redis-credentials.sh",
+    "kind": "regex",
+    "value": "on_rotation_error\\(\\).*?scale deployment/app --replicas=0.*?wait_for_no_pods",
+    "present": true,
+    "message": "Redis 회전 실패 시 app drain 보장이 없습니다."
+  },
+  {
+    "file": "rotate-data-keys.sh",
+    "kind": "regex",
+    "value": "키 회전 중 쓰기를 막기 위해.*?scale deployment/app --replicas=0.*?wait_for_no_pods.*?fresh off-device.*?backup-mysql\\.sh.*?verify_checksum.*?kind: Job.*?SERVER_PORT.*?MANAGEMENT_PORT.*?KEY_ROTATION_ENABLED.*?wait_for_rotation_job.*?runtime Secret을 새 active.*?patch secret happygallery-app.*?FLUSHALL.*?scale deployment/app --replicas=1",
+    "present": true,
+    "message": "데이터 키 회전의 drain/backup/Job/Secret/Redis/app 순서가 깨졌습니다."
+  },
+  {
+    "file": "rotate-data-keys.sh",
+    "kind": "regex",
+    "value": "app_image=.*?containers.*?image: \\$app_image",
+    "present": true,
+    "message": "데이터 키 회전 Job이 현재 app digest를 재사용하지 않습니다."
+  },
+  {
+    "file": "rotate-data-keys.sh",
+    "kind": "regex",
+    "value": "app\\.kubernetes\\.io/name: key-rotation",
+    "present": true,
+    "message": "데이터 키 회전 Job이 외부 Service와 분리된 key-rotation label을 쓰지 않습니다."
+  },
+  {
+    "file": "rotate-data-keys.sh",
+    "kind": "regex",
+    "value": "on_rotation_error\\(\\).*?scale deployment/app --replicas=0.*?wait_for_no_pods",
+    "present": true,
+    "message": "데이터 키 회전 실패 시 app drain 보장이 없습니다."
+  },
+  {
+    "file": "rotate-data-keys.sh",
+    "kind": "contains",
+    "value": "guest-previous-valid-until-epoch",
+    "present": true,
+    "message": "데이터 키 회전이 guest previous 보존기한을 기록하지 않습니다."
+  },
+  {
+    "file": "rotate-data-keys.sh",
+    "kind": "contains",
+    "value": "guest-proof-previous-issued-before-epoch",
+    "present": true,
+    "message": "데이터 키 회전이 guest 결제 인증 증거 경계를 기록하지 않습니다."
+  },
+  {
+    "file": "rotate-data-keys.sh",
+    "kind": "regex",
+    "value": "key-rotation-phase.*?started.*?key-rotation-original-replicas",
+    "present": true,
+    "message": "데이터 키 회전 시작 상태와 원래 replica 기록이 없습니다."
+  },
+  {
+    "file": "rotate-data-keys.sh",
+    "kind": "regex",
+    "value": "current_rotation_enabled.*?''\\|false",
+    "present": true,
+    "message": "runtime app에서 key rotation 실행을 차단하지 않습니다."
+  },
+  {
+    "file": "finalize-data-key-rotation.sh",
+    "kind": "contains",
+    "value": "owner_phone_hmac_key_id",
+    "present": true,
+    "message": "previous 키 finalize가 비회원 결제 휴대폰 HMAC 키 전환을 검사하지 않습니다."
+  },
+  {
+    "file": "finalize-data-key-rotation.sh",
+    "kind": "contains",
+    "value": "pending_guest_payment_proofs",
+    "present": true,
+    "message": "previous guest 키 finalize가 회전 전 비회원 결제 인증 증거를 검사하지 않습니다."
+  },
+  {
+    "file": "finalize-data-key-rotation.sh",
+    "kind": "contains",
+    "value": "guest-proof-previous-issued-before-epoch",
+    "present": true,
+    "message": "guest 결제 인증 증거 회전 경계 annotation이 없습니다."
+  },
+  {
+    "file": "finalize-data-key-rotation.sh",
+    "kind": "regex",
+    "value": "guest_previous_valid_until.*?now_epoch.*?scale deployment/app --replicas=0.*?wait_for_no_pods.*?pending_payment_hmacs=\\$\\(pending_payment_owner_hmacs.*?PREVIOUS_ENCRYPT_KEYS.*?PREVIOUS_HMAC_KEYS.*?GUEST_TOKEN_PREVIOUS_HMAC_SECRET.*?scale deployment/app --replicas=1",
+    "present": true,
+    "message": "previous 키 finalize의 guest 유예/drain/잔여 키 검사/Secret/app 순서가 깨졌습니다."
+  },
+  {
+    "file": "finalize-data-key-rotation.sh",
+    "kind": "regex",
+    "value": "on_finalization_error\\(\\).*?scale deployment/app --replicas=0.*?wait_for_no_pods",
+    "present": true,
+    "message": "previous 키 finalize 실패 시 app drain 보장이 없습니다."
+  },
+  {
+    "file": "finalize-data-key-rotation.sh",
+    "kind": "regex",
+    "value": "key-rotation-phase.*?finalizing.*?key-finalization-original-replicas",
+    "present": true,
+    "message": "previous 키 finalize 재개 상태가 없습니다."
+  },
+  {
+    "file": "restore-recovery-backup.sh",
+    "kind": "regex",
+    "value": "BACKUP_CREATED_AT.*?sha256_file \"\\$recovery_metadata\".*?reconciliation_token=.*?pending_marker=.*?RECOVERY_METADATA_SHA256=.*?mv \"\\$pending_marker_tmp\" \"\\$pending_marker\"",
+    "present": true,
+    "message": "복원 성공 후 timestamp/checksum 대사 토큰 marker 발급 순서가 없습니다."
+  },
+  {
+    "file": "restore-recovery-backup.sh",
+    "kind": "regex",
+    "value": "existing_unfinished_marker=.*?name '\\*\\.pending'.*?name '\\*\\.activating'.*?die",
+    "present": true,
+    "message": "미완료 복원 대사 marker가 있을 때 새 복원을 막지 않습니다."
+  },
+  {
+    "file": "restore-recovery-backup.sh",
+    "kind": "regex",
+    "value": "restore_lock_dir=.*?cleanup_restore\\(\\).*?restore_lock_held.*?rmdir \"\\$restore_lock_dir\".*?trap cleanup_restore EXIT.*?mkdir \"\\$restore_lock_dir\".*?restore_lock_held=true.*?existing_unfinished_marker=.*?restore-mysql\\.sh.*?find /media -mindepth 1 -depth -delete.*?mv \"\\$pending_marker_tmp\" \"\\$pending_marker\"",
+    "present": true,
+    "message": "DB·미디어 교체 전 원자적 복원 실행 락 선점과 종료 시 해제가 없습니다."
+  },
+  {
+    "file": "restore-recovery-backup.sh",
+    "kind": "regex",
+    "value": "restore_lock_held=false.*?if \\[ \"\\$restore_lock_held\" = true \\].*?rmdir \"\\$restore_lock_dir\"",
+    "present": true,
+    "message": "락을 얻지 못한 경쟁 실행이 기존 락을 지울 수 있습니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "regex",
+    "value": "RESTORE_RECONCILIATION_TOKEN.*?CONFIRM_RESTORED_PAYMENT_RECONCILIATION.*?reconciliation_token.*?CONFIRM_RESTORED_NOTIFICATION_RECONCILIATION.*?reconciliation_token.*?CONFIRM_RESTORED_PRIVACY_REQUEST_RECONCILIATION.*?reconciliation_token.*?require_private_file \"\\$pending_marker\".*?RECOVERY_METADATA_SHA256.*?marker_created_at-\\$marker_metadata_sha256.*?IMAGE_TAG.*?RELEASE_DIR",
+    "present": true,
+    "message": "복원 release 활성화가 일치하는 timestamp/checksum marker와 PG·알림·개인정보 요청 대사 확인을 요구하지 않습니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "regex",
+    "value": "mv \"\\$pending_marker\" \"\\$activating_marker\".*?scale deployment/app --replicas=1.*?rollout status deployment/app.*?mv \"\\$activating_marker\" \"\\$consumed_marker\"",
+    "present": true,
+    "message": "복원 대사 토큰의 pending/activating/consumed 일회 소비 순서가 없습니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "regex",
+    "value": "activation_succeeded=false.*?activation_cleanup_done=false.*?on_activation_exit\\(\\).*?trap - EXIT HUP INT TERM.*?activation_cleanup_done.*?activation_started.*?activation_succeeded.*?scale deployment/app --replicas=0.*?wait_for_no_pods",
+    "present": true,
+    "message": "복원 release의 명시적 오류와 일반 종료를 한 번만 처리하는 EXIT fail-closed 정리가 없습니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "regex",
+    "value": "activation_owner=.*?activating_marker=.*?\\$activation_owner\\.activating",
+    "present": true,
+    "message": "경쟁 활성화 실행을 구분하는 고유 activating marker가 없습니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "contains",
+    "value": "[ \"$activation_started\" = true ] || [ -f \"$activating_marker\" ]",
+    "present": true,
+    "message": "marker 이동 직후 신호에서도 파일 소유권으로 실패 정리를 시작하지 않습니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "regex",
+    "value": "trap on_activation_exit EXIT.*?trap 'exit 129' HUP.*?trap 'exit 130' INT.*?trap 'exit 143' TERM.*?mv \"\\$pending_marker\" \"\\$activating_marker\".*?activation_started=true",
+    "present": true,
+    "message": "복원 release marker 소유권을 얻은 실행만 HUP/INT/TERM의 EXIT fail-closed 정리를 수행해야 합니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "regex",
+    "value": "app_drained=true.*?if \\[ \"\\$app_drained\" = true \\].*?mv \"\\$activating_marker\" \"\\$pending_marker\".*?mv \"\\$consumed_marker\" \"\\$pending_marker\".*?marker_recovered",
+    "present": true,
+    "message": "활성화 실패 후 app drain 성공 때 대사 토큰을 재시도 가능한 pending 상태로 복구하지 않습니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "regex",
+    "value": "mv \"\\$activating_marker\" \"\\$consumed_marker\".*?activation_succeeded=true",
+    "present": true,
+    "message": "복원 release 성공 marker 이전 종료가 성공으로 처리될 수 있습니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "regex",
+    "value": "trap [^\\n]+ ERR",
+    "present": false,
+    "message": "ERR와 EXIT가 복원 release 실패 정리를 중복 실행할 수 있습니다."
+  },
+  {
+    "file": "activate-restored-release.sh",
+    "kind": "regex",
+    "value": "app이 중지된 상태에서.*?set image deployment/app.*?configured_app_ref=.*?대사 확인.*?scale deployment/app --replicas=1",
+    "present": true,
+    "message": "복원 release가 app scale-up 전에 호환 digest를 확정하지 않습니다."
+  },
+  {
+    "file": "prepare-restored-release-images.sh",
+    "kind": "regex",
+    "value": "runtime_inventory=.*?runtime_images_from_manifest\\.py.*?--inventory.*?all_required_images_match\\(\\).*?for reference in \"\\$app_ref\" \"\\$frontend_ref\".*?containerd_image_digest.*?while IFS=.*?read -r runtime_key runtime_image expected_digest unexpected.*?k3s_ctr images import.*?all_required_images_match.*?ensure_containerd_image_alias \"\\$app_ref\" \"\\$app_cri_ref\".*?ensure_containerd_image_alias \"\\$frontend_ref\" \"\\$frontend_cri_ref\"",
+    "present": true,
+    "message": "DB 복원 전 app/frontend/runtime 이미지 import와 digest 재검증이 없습니다."
+  },
+  {
+    "file": "common.sh",
+    "kind": "regex",
+    "value": "verify_recovery_bundle_files\\(\\).*?require_private_file.*?verify_checksum.*?DATABASE_BACKUP.*?MEDIA_BACKUP.*?RELEASE_DIR.*?metadata\\.env.*?manifests\\.yaml.*?runtime-images\\.env.*?images\\.tar.*?verify_checksum",
+    "present": true,
+    "message": "복구 묶음 marker와 DB·미디어·release sidecar 전체 검증이 없습니다."
+  },
+  {
+    "file": "backup-mysql.sh",
+    "kind": "regex",
+    "value": "mysql_preflight backup.*?bash \"\\$SCRIPT_DIR/backup-data-online\\.sh\"",
+    "present": true,
+    "message": "백업 사전 검사와 온라인 데이터 백업 연결이 없습니다."
+  },
+  {
+    "file": "restore-mysql.sh",
+    "kind": "regex",
+    "value": "mysql_preflight restore.*?DROP DATABASE.*?check_mysql_database",
+    "present": true,
+    "message": "DB 복원 전 도구 검사 또는 복원 후 테이블 검사가 없습니다."
+  },
+  {
+    "file": "backup-mysql.sh",
+    "kind": "regex",
+    "value": "--references \"\\$release_manifest\".*?while IFS=.*?read -r runtime_key runtime_image unexpected.*?containerd_image_digest.*?for runtime_index in.*?--inventory \"\\$release_tmp/manifests\\.yaml\" \"\\$runtime_metadata\".*?archive_images=.*?while IFS=.*?read -r runtime_key runtime_image runtime_digest unexpected.*?k3s_ctr images export \"\\$images_archive\" \"\\$\\{archive_images\\[@\\]\\}\"",
+    "present": true,
+    "message": "백업이 parser inventory를 runtime metadata와 archive export에 일관되게 사용하지 않습니다."
+  },
+  {
+    "file": "backup-data-online.sh",
+    "kind": "regex",
+    "value": "test -f /app/media-backup-guard-v1.*?ENGINE <> 'InnoDB'.*?mkdir /media/\\.backup-in-progress.*?image_media_reference_lock.*?FOR UPDATE.*?mysqldump --single-transaction --quick.*?--skip-lock-tables.*?find .*?tar -cf - -T .*?release_media_guard",
+    "present": true,
+    "message": "온라인 백업의 삭제 보호·잠금 확인·스냅샷·미디어 목록 고정 순서가 없습니다."
+  },
+  {
+    "file": "backup-mysql.sh",
+    "kind": "regex",
+    "value": "backup-data-online\\.sh.*?metadata.generation.*?metadata.resourceVersion.*?current_schema.*?cat > \"\\$recovery_metadata_tmp\"",
+    "present": true,
+    "message": "백업 중 배포 또는 키 변경의 완료 게시 차단이 없습니다."
+  },
+  {
+    "file": "backup-mysql.sh",
+    "kind": "regex",
+    "value": "mv \"\\$tmp\" \"\\$backup\".*?mv \"\\$tmp_checksum\" \"\\$backup\\.sha256\".*?mv \"\\$media_tmp\" \"\\$media_backup\".*?mv \"\\$media_tmp_checksum\" \"\\$media_backup\\.sha256\".*?mv \"\\$recovery_metadata_tmp_checksum\" \"\\$recovery_metadata\\.sha256\".*?mv \"\\$recovery_metadata_tmp\" \"\\$recovery_metadata\"",
+    "present": true,
+    "message": "recovery.env가 모든 archive와 sidecar 뒤에 commit marker로 게시되지 않습니다."
+  },
+  {
+    "file": "deploy.sh",
+    "kind": "regex",
+    "value": "show happygallery-backup\\.service --property=ActiveState --value",
+    "present": true,
+    "message": "배포 스크립트가 실행 중 백업 service가 끝나기를 기다리지 않습니다."
+  },
+  {
+    "file": "deploy.sh",
+    "kind": "contains",
+    "value": "systemctl_write start --wait happygallery-backup.service",
+    "present": true,
+    "message": "배포 스크립트가 배포마다 백업 service를 실행하지 않습니다."
+  },
+  {
+    "file": "deploy.sh",
+    "kind": "regex",
+    "value": "prepare-cd-backup\\.sh.*?VERIFIED_RECOVERY_BUNDLE_OVERRIDE",
+    "present": true,
+    "message": "배포 스크립트가 새 R2 복구 묶음을 검증하지 않습니다."
+  },
+  {
+    "file": "deploy.sh",
+    "kind": "regex",
+    "value": "HAPPYGALLERY_ONLINE_BACKUP_BOOTSTRAP.*?verify_recovery_bundle_files.*?48시간",
+    "present": true,
+    "message": "온라인 백업 최초 전환이 검증된 R2 복구 묶음 없이 진행될 수 있습니다."
+  },
+  {
+    "file": "rolling-support.sh",
+    "kind": "contains",
+    "value": "exec deployment/app -- test -f /app/media-backup-guard-v1",
+    "present": true,
+    "message": "롤아웃 후 app의 온라인 백업 지원 표식을 확인하지 않습니다."
+  },
+  {
+    "file": "deploy.sh",
+    "kind": "regex",
+    "value": "align_current_release\\n\\s+if ! systemctl_write start --wait happygallery-backup\\.service",
+    "present": true,
+    "message": "배포 전 백업 전에 current와 실행 이미지를 맞추지 않습니다."
+  },
+  {
+    "file": "deploy.sh",
+    "kind": "regex",
+    "value": "happygallery-backup\\.(timer|watchdog)|backup-watchdog",
+    "present": false,
+    "message": "배포 스크립트가 백업 timer를 제어합니다."
+  }
+]

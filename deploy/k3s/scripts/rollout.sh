@@ -19,6 +19,7 @@ if [ "$phase" = complete ] || [ "$phase" = failed ] || [ "$phase" = resume ]; th
     [ "$IMAGE_TAG" = "$(require_env_value IMAGE_TAG "$release_env")" ] || die "진행 중인 release와 요청이 다릅니다."
     if [ "$phase" = resume ]; then
         [ -n "$(find "$release_dir" -prune -mtime -2 -print)" ] || die "준비한 release가 48시간보다 오래됐습니다. 운영자 확인이 필요합니다."
+        NAMESPACE="$NAMESPACE" python3 "$SCRIPT_DIR/schema_transition.py" resume "$REPO_ROOT" "$release_dir"
         start_media_helper "$APP_IMAGE@$APP_IMAGE_DIGEST"
         kube -n "$NAMESPACE" exec "$MEDIA_HELPER_POD" -- sh -ec \
             'mkdir -p /media/.deployment-in-progress; printf "%s\n" "$1" > /media/.deployment-in-progress/owner' sh "$rolling_guard_owner"
@@ -122,7 +123,7 @@ manifest="$release_dir/manifests.yaml"
 
 "$SCRIPT_DIR/render-manifests.sh" "$manifest"
 if [ "$phase" = prepare ]; then
-    [ "$(ruby -r "$SCRIPT_DIR/gitops-release.rb" -e 'puts GitopsRelease.manifest_digest(ARGV.fetch(0))' "$manifest")" = "${GITOPS_MANIFEST_SHA256:-}" ] \
+    [ "$(python3 "$SCRIPT_DIR/ops_commands.py" manifest-digest "$manifest")" = "${GITOPS_MANIFEST_SHA256:-}" ] \
         || die "GitOps manifest와 서버 렌더링 결과가 다릅니다."
 fi
 cat > "$release_dir/metadata.env" <<EOF

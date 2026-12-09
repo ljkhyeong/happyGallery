@@ -3,6 +3,8 @@
 set -eu
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/common.sh"
 
+require_worker_stopped
+
 [ "$#" -eq 2 ] || die "사용법: $0 <backup.recovery.env> <age identity 파일>"
 recovery_metadata=$(CDPATH= cd -- "$(dirname -- "$1")" 2>/dev/null && pwd)/$(basename -- "$1")
 identity=$2

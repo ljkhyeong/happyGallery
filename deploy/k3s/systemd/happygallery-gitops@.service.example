@@ -8,7 +8,7 @@ User=ronaldo
 Environment=HOME=/home/ronaldo
 Environment=GIT_TERMINAL_PROMPT=0
 WorkingDirectory=/opt/happygallery
-ExecStart=/usr/bin/ruby /usr/local/lib/happygallery/gitops-control.rb
+ExecStart=/usr/bin/python3 /usr/local/lib/happygallery/gitops_control.py
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal

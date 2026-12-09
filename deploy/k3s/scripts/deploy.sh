@@ -9,12 +9,12 @@ if [ "${1:-}" = --imported ]; then
     shift
 fi
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || die "사용법: $0 [--imported] <release.env> [git-ref]"
-release_env=$(ruby -e 'puts File.realpath(ARGV.fetch(0))' "$1")
+release_env=$(python3 "$SCRIPT_DIR/ops_commands.py" realpath "$1")
 requested_ref=${2:-HEAD}
 systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 require_command flock
 require_command "$systemctl_bin"
-ruby "$SCRIPT_DIR/update-release-images.rb" --check "$release_env"
+python3 "$SCRIPT_DIR/update_release_images.py" --check "$release_env"
 
 cd "$REPO_ROOT"
 image_tag=$(git rev-parse --verify "$requested_ref^{commit}")
@@ -157,6 +157,6 @@ else
     info "배포 전 백업과 R2 복구 묶음 검증 완료: $recovery_bundle"
 fi
 
-ruby "$SCRIPT_DIR/update-release-images.rb" "$release_env" "$image_tag" "$app_digest" "$frontend_digest"
+python3 "$SCRIPT_DIR/update_release_images.py" "$release_env" "$image_tag" "$app_digest" "$frontend_digest"
 "$SCRIPT_DIR/rollout.sh" "$release_env" "${HAPPYGALLERY_GITOPS_PHASE:-apply}"
 info "자동 배포 완료: $image_tag"

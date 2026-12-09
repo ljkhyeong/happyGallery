@@ -3,10 +3,12 @@ package com.personal.happygallery.application.product;
 import com.personal.happygallery.application.batch.BatchExecutor;
 import com.personal.happygallery.application.batch.BatchResult;
 import com.personal.happygallery.application.product.port.out.RestockAlertDeliveryPort;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(prefix = "app.background", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class RestockAlertScheduler {
     private final RestockAlertDeliveryPort delivery;
     private final RestockAlertTransactionService transactions;

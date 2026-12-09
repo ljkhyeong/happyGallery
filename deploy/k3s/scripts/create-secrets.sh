@@ -9,7 +9,7 @@ redis_file=$2
 app_file=$3
 alert_file=$4
 require_command base64
-require_command ruby
+require_command python3
 umask 077
 alert_config_dir=$(mktemp -d "${TMPDIR:-/tmp}/happygallery-alertmanager.XXXXXX")
 trap 'rm -rf "$alert_config_dir"' EXIT
@@ -102,7 +102,7 @@ validate_allowed_env_keys "$app_file" 애플리케이션 \
     EMAIL_VERIFICATION_EXECUTOR_QUEUE_CAPACITY \
     SENTRY_DSN SENTRY_LOGS_ENABLED SENTRY_LOG_LEVEL SENTRY_TRACES_SAMPLE_RATE
 
-ruby "$SCRIPT_DIR/alert-delivery.rb" render "$app_file" "$alert_file" "$alert_config_dir"
+python3 "$SCRIPT_DIR/alert_delivery.py" render "$app_file" "$alert_file" "$alert_config_dir"
 
 for key in MYSQL_ROOT_PASSWORD MYSQL_DATABASE MYSQL_USER MYSQL_PASSWORD; do
     require_env_value "$key" "$mysql_file" >/dev/null

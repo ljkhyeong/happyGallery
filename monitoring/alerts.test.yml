@@ -105,6 +105,57 @@
           ]
         }
       ]
+    },
+    {
+      "name": "API의 초기 배치 지표는 Worker 정체로 오인하지 않는다",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "happygallery_batch_last_success_seconds{application=\"happygallery\",background_enabled=\"false\",exported_job=\"refund_recovery\"}",
+          "values": "0+0x20"
+        },
+        {
+          "series": "happygallery_batch_last_success_seconds{application=\"happygallery\",background_enabled=\"true\",exported_job=\"refund_recovery\"}",
+          "values": "0+60x20"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "ALERTS{alertname=\"BatchRecoveryStalled\",alertstate=\"firing\"}",
+          "eval_time": "15m",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "API의 최신 초기값이 Worker 개인정보 정리 실패를 숨기지 않는다",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "happygallery_batch_last_success_seconds{application=\"happygallery\",background_enabled=\"false\",exported_job=\"personal_data_retention\"}",
+          "values": "2000+0x20"
+        },
+        {
+          "series": "happygallery_batch_last_success_seconds{application=\"happygallery\",background_enabled=\"true\",exported_job=\"personal_data_retention\"}",
+          "values": "0+0x20"
+        },
+        {
+          "series": "happygallery_batch_last_failure_seconds{application=\"happygallery\",background_enabled=\"true\",exported_job=\"personal_data_retention\",reason=\"image_media\"}",
+          "values": "600+0x20"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "ALERTS{alertname=\"PersonalDataRetentionFailed\",alertstate=\"firing\"}",
+          "eval_time": "15m",
+          "exp_samples": [
+            {
+              "labels": "ALERTS{alertname=\"PersonalDataRetentionFailed\",alertstate=\"firing\",application=\"happygallery\",exported_job=\"personal_data_retention\",reason=\"image_media\",severity=\"warning\"}",
+              "value": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 }

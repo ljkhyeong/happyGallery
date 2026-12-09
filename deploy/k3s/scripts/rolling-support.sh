@@ -2,6 +2,7 @@
 
 # rollout.sh에서 source한다. 실패 시에도 기존 HTTP pod는 삭제하거나 축소하지 않는다.
 rolling_preflight() {
+    python3 "$SCRIPT_DIR/schema_transition.py" rollback "$REPO_ROOT" "$IMAGE_TAG" "$state_root"
     rolling_existing=false
     rolling_schema_reset=
     rolling_current=$(kube -n "$NAMESPACE" get deployment app --ignore-not-found -o name) \
@@ -9,16 +10,21 @@ rolling_preflight() {
     if [ -n "$rolling_current" ]; then
         rolling_existing=true
         [ -f "$state_root/current/manifests.yaml" ] || die "현재 release manifest가 없어 롤링 호환성을 비교할 수 없습니다."
-        rolling_check=$(ruby "$SCRIPT_DIR/rolling-release.rb" check "$REPO_ROOT" "$state_root/current/manifests.yaml" "$manifest")
+        rolling_check=$(python3 "$SCRIPT_DIR/rolling_release.py" check "$REPO_ROOT" "$state_root/current/manifests.yaml" "$manifest")
         rolling_schema_reset=$(printf '%s\n' "$rolling_check" | sed -n 's/^SCHEMA_RESET=//p')
-        for rolling_name in app frontend; do
-            rolling_expected=$(ruby -r "$SCRIPT_DIR/rolling-release.rb" -e \
-                'puts RollingRelease.workload(RollingRelease.documents(ARGV[0]), ARGV[1]).dig("spec", "template", "spec", "containers", 0, "image")' \
+        for rolling_name in $(python3 "$SCRIPT_DIR/ops_commands.py" release-workloads "$state_root/current/manifests.yaml"); do
+            rolling_expected=$(python3 "$SCRIPT_DIR/ops_commands.py" workload-image \
                 "$state_root/current/manifests.yaml" "$rolling_name")
             rolling_live=$(kube -n "$NAMESPACE" get deployment "$rolling_name" -o 'jsonpath={.spec.template.spec.containers[0].image}')
             [ "$rolling_expected" = "$rolling_live" ] || die "$rolling_name 실제 이미지가 현재 release 기록과 다릅니다."
             kube -n "$NAMESPACE" rollout status "deployment/$rolling_name" --timeout=30s
         done
+        if [ -z "$rolling_schema_reset" ]; then
+            NAMESPACE="$NAMESPACE" python3 "$SCRIPT_DIR/schema_transition.py" prepare "$REPO_ROOT" \
+                "$state_root/current/manifests.yaml" "$manifest" "$release_dir" "$state_root"
+        fi
+    else
+        NAMESPACE="$NAMESPACE" python3 "$SCRIPT_DIR/schema_transition.py" first-deploy "$REPO_ROOT" "$IMAGE_TAG"
     fi
     # 남아 있는 확인 변수로 다른 release를 초기화 배포로 오인하지 않도록 감지한 표식과 정확히 같을 때만 진행한다.
     if [ -n "${HAPPYGALLERY_SCHEMA_RESET:-}" ] && [ "$rolling_existing" = false ]; then
@@ -53,7 +59,7 @@ rolling_preflight() {
 }
 
 rolling_prepare_assets() {
-    ruby "$SCRIPT_DIR/rolling-release.rb" assets "$manifest" storage > "$release_dir/assets-storage.yaml"
+    python3 "$SCRIPT_DIR/rolling_release.py" assets "$manifest" storage > "$release_dir/assets-storage.yaml"
     kube apply -f "$release_dir/assets-storage.yaml" >/dev/null
     rolling_asset_helper="assets-publish-$(date +%s)-$$"
     kube -n "$NAMESPACE" apply -f - >/dev/null <<EOF
@@ -102,11 +108,11 @@ EOF
         rm "$release_dir/previous-assets.tar"
     fi
     kube -n "$NAMESPACE" exec "$rolling_asset_helper" -- node /app/publish-assets.mjs /app/build/client/assets /assets
-    ruby "$SCRIPT_DIR/rolling-release.rb" assets "$manifest" server > "$release_dir/assets-server.yaml"
+    python3 "$SCRIPT_DIR/rolling_release.py" assets "$manifest" server > "$release_dir/assets-server.yaml"
     kube apply -f "$release_dir/assets-server.yaml" >/dev/null
     kube -n "$NAMESPACE" rollout status deployment/frontend-assets --timeout=3m
     if [ "$rolling_existing" = true ]; then
-        ruby "$SCRIPT_DIR/rolling-release.rb" assets "$manifest" route > "$release_dir/assets-route.yaml"
+        python3 "$SCRIPT_DIR/rolling_release.py" assets "$manifest" route > "$release_dir/assets-route.yaml"
         kube apply -f "$release_dir/assets-route.yaml" >/dev/null
         rolling_attempt=0
         until [ "$(curl -fsS --connect-timeout 3 --max-time 5 "https://$PUBLIC_HOST/assets/happygallery-asset-store-v1.txt" 2>/dev/null || true)" = shared-assets-v1 ]; do
@@ -127,24 +133,28 @@ rolling_pause_schedulers() {
     kube -n "$NAMESPACE" exec "$MEDIA_HELPER_POD" -- sh -ec \
         'mkdir /media/.deployment-in-progress; printf "%s\n" "$1" > /media/.deployment-in-progress/owner' sh "$rolling_guard_owner"
     rolling_guard_created=true
-    if [ "$rolling_existing" = true ]; then
-        kube -n "$NAMESPACE" get deployment app -o 'jsonpath={.spec.template}' > "$release_dir/previous-app-template.json"
-    fi
-    kube -n "$NAMESPACE" get pods -l app.kubernetes.io/name=app -o name > "$release_dir/previous-app-pods.txt"
+    for rolling_name in app worker; do
+        rolling_present=$(kube -n "$NAMESPACE" get deployment "$rolling_name" --ignore-not-found -o name)
+        if [ -n "$rolling_present" ]; then
+            kube -n "$NAMESPACE" get deployment "$rolling_name" -o 'jsonpath={.spec.template}' > "$release_dir/previous-$rolling_name-template.json"
+            kube -n "$NAMESPACE" get pods -l "app.kubernetes.io/name=$rolling_name" -o name > "$release_dir/previous-$rolling_name-pods.txt"
+        fi
+    done
 }
 
 rolling_wait_old_pods() {
-    if [ -f "$release_dir/previous-app-template.json" ]; then
-        kube -n "$NAMESPACE" get deployment app -o 'jsonpath={.spec.template}' > "$release_dir/applied-app-template.json"
-        if cmp -s "$release_dir/previous-app-template.json" "$release_dir/applied-app-template.json"; then
-            rolling_old_gone=true
-            return
+    for rolling_name in app worker; do
+        [ -f "$release_dir/previous-$rolling_name-template.json" ] || continue
+        kube -n "$NAMESPACE" get deployment "$rolling_name" -o 'jsonpath={.spec.template}' > "$release_dir/applied-$rolling_name-template.json"
+        rolling_replicas=$(kube -n "$NAMESPACE" get deployment "$rolling_name" -o 'jsonpath={.spec.replicas}')
+        if [ "$rolling_replicas" != 0 ] && cmp -s "$release_dir/previous-$rolling_name-template.json" "$release_dir/applied-$rolling_name-template.json"; then
+            continue
         fi
-    fi
-    while IFS= read -r rolling_old_pod; do
-        [ -n "$rolling_old_pod" ] || continue
-        kube -n "$NAMESPACE" wait --for=delete "$rolling_old_pod" --timeout=2m
-    done < "$release_dir/previous-app-pods.txt"
+        while IFS= read -r rolling_old_pod; do
+            [ -n "$rolling_old_pod" ] || continue
+            kube -n "$NAMESPACE" wait --for=delete "$rolling_old_pod" --timeout=2m
+        done < "$release_dir/previous-$rolling_name-pods.txt"
+    done
     rolling_old_gone=true
 }
 
@@ -164,9 +174,18 @@ rolling_finish() {
     kube -n "$NAMESPACE" rollout status statefulset/mysql --timeout=5m
     kube -n "$NAMESPACE" rollout status deployment/redis --timeout=3m
     kube -n "$NAMESPACE" rollout status deployment/app --timeout=8m
+    rolling_worker=$(python3 "$SCRIPT_DIR/ops_commands.py" worker-replicas "$manifest")
+    rolling_worker_live=$(kube -n "$NAMESPACE" get deployment worker --ignore-not-found -o 'jsonpath={.spec.replicas}')
+    [ "${rolling_worker_live:-0}" = "$rolling_worker" ] || die "Worker replica가 release와 다릅니다."
+    if [ "$rolling_worker" = 1 ]; then
+        rolling_expected=$(python3 "$SCRIPT_DIR/ops_commands.py" workload-image "$manifest" worker)
+        [ "$(kube -n "$NAMESPACE" get deployment worker -o 'jsonpath={.spec.template.spec.containers[0].image}')" = "$rolling_expected" ] || die "Worker 이미지가 release와 다릅니다."
+        kube -n "$NAMESPACE" rollout status deployment/worker --timeout=8m
+    fi
     rolling_wait_old_pods
     kube -n "$NAMESPACE" exec deployment/app -- test -f /app/media-backup-guard-v1 \
         || die "새 app 이미지가 온라인 백업 지원 표식을 제공하지 않습니다."
+    NAMESPACE="$NAMESPACE" python3 "$SCRIPT_DIR/schema_transition.py" verify "$REPO_ROOT" "$release_dir"
     for rolling_name in frontend frontend-assets prometheus alertmanager grafana; do
         kube -n "$NAMESPACE" rollout status "deployment/$rolling_name" --timeout=3m
     done

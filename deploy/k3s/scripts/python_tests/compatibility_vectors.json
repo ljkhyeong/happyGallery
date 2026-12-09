@@ -1,0 +1,1689 @@
+{
+  "openapi": [
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "id"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/requestBody/content/application/json/schema/required — 요청 필수 필드 추가: name"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/requestBody/content/application/json/schema/required — 요청 필수 필드 추가: id, name"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Node"
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/Node"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "Node": {
+              "type": "object",
+              "properties": {
+                "next": {
+                  "$ref": "#/components/schemas/Node"
+                },
+                "id": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Node"
+                    }
+                  }
+                }
+              },
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/Node"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "Node": {
+              "type": "object",
+              "properties": {
+                "next": {
+                  "$ref": "#/components/schemas/Node"
+                },
+                "id": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id"
+              ]
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/requestBody/content/application/json/schema/#/components/schemas/Node/required — 요청 필수 필드 추가: id"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "get": {
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "get": {
+              "responses": {
+                "200": {
+                }
+              },
+              "parameters": [
+                {
+                  "$ref": "#/components/parameters/Token"
+                }
+              ],
+              "requestBody": {
+                "$ref": "#/components/requestBodies/Body"
+              }
+            }
+          }
+        },
+        "components": {
+          "parameters": {
+            "Token": {
+              "name": "token",
+              "in": "query",
+              "required": true
+            }
+          },
+          "requestBodies": {
+            "Body": {
+              "required": true,
+              "content": {
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/get/parameters/query/token — 필수 요청 파라미터 추가 또는 참조 불명",
+        "paths//sample/get/requestBody — 필수 요청 본문 추가 또는 참조 불명"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                          "description": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/responses/200/content/application/json/schema/properties/description — 기존 필드·경로 삭제"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                          "summary": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/responses/200/content/application/json/schema/properties/summary — 기존 필드·경로 삭제"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                          "example": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/responses/200/content/application/json/schema/properties/example — 기존 필드·경로 삭제"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                          "required": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/responses/200/content/application/json/schema/properties/required — 기존 필드·경로 삭제"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                          "parameters": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "properties": {
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/responses/200/content/application/json/schema/properties/parameters — 기존 필드·경로 삭제"
+      ]
+    },
+    {
+      "old": {
+        "components": {
+          "schemas": {
+            "description": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "new": {
+        "components": {
+          "schemas": {
+          }
+        }
+      },
+      "errors": [
+        "components/schemas/description — 기존 필드·경로 삭제"
+      ]
+    },
+    {
+      "old": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "a"
+          },
+          {
+            "in": "query",
+            "name": "b"
+          }
+        ],
+        "security": [
+          {
+            "bearer": [
+
+            ]
+          }
+        ]
+      },
+      "new": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "b"
+          },
+          {
+            "in": "query",
+            "name": "a"
+          }
+        ],
+        "security": [
+          {
+            "bearer": [
+
+            ]
+          }
+        ]
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "a"
+          },
+          {
+            "in": "query",
+            "name": "b"
+          }
+        ],
+        "security": [
+          {
+            "bearer": [
+
+            ]
+          }
+        ]
+      },
+      "new": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "b"
+          },
+          {
+            "in": "query",
+            "name": "a"
+          }
+        ],
+        "security": [
+          {
+            "bearer": [
+
+            ]
+          },
+          {
+          }
+        ]
+      },
+      "errors": [
+        "security — 기존 조건 변경"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "description": "old",
+                      "example": {
+                        "id": 1
+                      },
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "id"
+                      ],
+                      "description": "new",
+                      "example": {
+                        "id": 2
+                      },
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "description": "old",
+                        "example": {
+                          "id": 1
+                        },
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "id"
+                        ],
+                        "description": "new",
+                        "example": {
+                          "id": 2
+                        },
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Input"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "Input": {
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Input"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "Input": {
+              "properties": {
+                "id": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Input"
+                    }
+                  }
+                }
+              }
+            },
+            "get": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/Input"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "Input": {
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Input"
+                    }
+                  }
+                }
+              }
+            },
+            "get": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/Input"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "Input": {
+              "properties": {
+                "id": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/get/responses/200/content/application/json/schema/#/components/schemas/Input/required — 응답 필수 보장 제거: id"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                }
+              },
+              "requestBody": {
+                "required": false,
+                "content": {
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                }
+              },
+              "requestBody": {
+                "required": true,
+                "content": {
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/requestBody — 필수 요청 본문 추가 또는 참조 불명"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "allOf": [
+                          {
+                            "type": "object",
+                            "description": "old"
+                          },
+                          {
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "allOf": [
+                          {
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "description": "new"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "allOf": [
+                          {
+                            "type": "object",
+                            "description": "old"
+                          },
+                          {
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "responses": {
+                "200": {
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "allOf": [
+                          {
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/responses/200/content/application/json/schema/allOf — 기존 schema 조합 변경"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/requestBody/content/application/json/schema/type — 기존 값 또는 타입 변경"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "string",
+                      "minLength": 5
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/requestBody/content/application/json/schema/minLength — 기존 계약에 제약 추가"
+      ]
+    },
+    {
+      "old": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "paths": {
+          "/sample": {
+            "post": {
+              "requestBody": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "string",
+                      "pattern": "^A"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        "paths//sample/post/requestBody/content/application/json/schema/pattern — 기존 계약에 제약 추가"
+      ]
+    },
+    {
+      "old": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+          }
+        }
+      },
+      "new": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "parameters": [
+                {
+                  "in": "header",
+                  "name": "X-Bot-Token",
+                  "required": false
+                }
+              ],
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          },
+          "/new": {
+            "get": {
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "New": {
+            }
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+          }
+        }
+      },
+      "new": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "parameters": [
+                {
+                  "in": "query",
+                  "name": "trace",
+                  "required": false,
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                  "description": "정상 응답",
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "type": "object",
+                        "required": [
+                          "healthy"
+                        ],
+                        "properties": {
+                          "healthy": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+            "Health": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+          }
+        }
+      },
+      "new": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "parameters": [
+                {
+                  "in": "header",
+                  "name": "X-Bot-Token",
+                  "required": true
+                }
+              ],
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+          }
+        }
+      },
+      "errors": [
+        "paths//health/get/parameters/header/X-Bot-Token — 필수 요청 파라미터 추가 또는 참조 불명"
+      ]
+    },
+    {
+      "old": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+          }
+        }
+      },
+      "new": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "parameters": [
+                {
+                  "in": "query",
+                  "name": "trace",
+                  "required": true,
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+          }
+        }
+      },
+      "errors": [
+        "paths//health/get/parameters/query/trace — 필수 요청 파라미터 추가 또는 참조 불명"
+      ]
+    },
+    {
+      "old": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+          }
+        }
+      },
+      "new": {
+        "openapi": "3.1.0",
+        "info": {
+          "title": "test",
+          "version": "1"
+        },
+        "paths": {
+          "/health": {
+            "get": {
+              "description": "상태 확인 API",
+              "responses": {
+                "200": {
+                }
+              }
+            }
+          }
+        },
+        "components": {
+          "schemas": {
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    },
+    {
+      "old": {
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "new": {
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+
+      ]
+    }
+  ],
+  "source": [
+
+  ]
+}

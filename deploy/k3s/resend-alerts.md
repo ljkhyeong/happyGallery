@@ -28,10 +28,10 @@ SMTP 호스트·사용자·비밀키·발신 주소는 `/etc/happygallery/app.en
 
 ## 2. SMTP 발송 확인과 Secret 저장
 
-아래 명령은 실제 메일 한 건을 보낸다. SMTP 접수 메시지와 실제 수신함 도착을 모두 확인한다. Ubuntu에서 발송용 `net/smtp`와 검증용 `minitest`가 없다면 `sudo apt install ruby-net-smtp ruby-minitest`로 준비한다.
+아래 명령은 실제 메일 한 건을 보낸다. SMTP 접수 메시지와 실제 수신함 도착을 모두 확인한다. Ubuntu에서는 `sudo apt install python3 python3-yaml`로 준비한다. SMTP·HTTPS 전송은 Python 표준 라이브러리를 사용한다.
 
 ```bash
-ruby deploy/k3s/scripts/alert-delivery.rb send \
+python3 deploy/k3s/scripts/alert_delivery.py send \
   /etc/happygallery/app.env /etc/happygallery/alertmanager.env \
   'happyGallery 장애 알림 테스트' '운영 서버의 이메일 발송 경로 확인입니다.'
 ```
@@ -67,13 +67,15 @@ sudo k3s kubectl -n happygallery port-forward --address 127.0.0.1 service/alertm
 같은 서버에 두 번째 SSH 터미널을 열고 테스트 경보를 등록한다. 외부 포트는 열지 않는다. 매번 고유한 `test_id`를 사용해 직전 검사의 재알림 제한과 구분한다.
 
 ```bash
-ruby -rjson -rtime -e '
-  now = Time.now.utc
-  puts JSON.generate([{
-    labels: {alertname: "ResendDeliveryTest", severity: "warning", test_id: now.iso8601},
-    annotations: {summary: "happyGallery 장애 알림 테스트"},
-    startsAt: now.iso8601, endsAt: (now + 120).iso8601
-  }])
+python3 -c '
+import json
+from datetime import datetime, timedelta, timezone
+now = datetime.now(timezone.utc)
+print(json.dumps([{
+    "labels": {"alertname": "ResendDeliveryTest", "severity": "warning", "test_id": now.isoformat()},
+    "annotations": {"summary": "happyGallery 장애 알림 테스트"},
+    "startsAt": now.isoformat(), "endsAt": (now + timedelta(seconds=120)).isoformat()
+}]))
 ' | curl --fail --silent --show-error \
   -H 'Content-Type: application/json' --data-binary @- \
   http://127.0.0.1:19093/api/v2/alerts

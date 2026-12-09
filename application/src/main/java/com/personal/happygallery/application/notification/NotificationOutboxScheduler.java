@@ -1,10 +1,12 @@
 package com.personal.happygallery.application.notification;
 
 import com.personal.happygallery.application.batch.BatchResult;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(prefix = "app.background", name = "enabled", havingValue = "true", matchIfMissing = true)
 class NotificationOutboxScheduler {
 
     private final NotificationOutboxDispatcher dispatcher;

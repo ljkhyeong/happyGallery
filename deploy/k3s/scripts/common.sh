@@ -425,3 +425,39 @@ stop_media_helper() {
     helper_pod=$(media_helper_pod_name)
     kube -n "$NAMESPACE" delete pod "$helper_pod" --ignore-not-found --wait=true >/dev/null 2>&1 || true
 }
+
+
+# DB·키·이미지를 바꾸는 수동 작업은 Worker가 중지된 상태에서 시작한다.
+require_worker_stopped() {
+    maintenance_worker=$(kube -n "$NAMESPACE" get deployment worker --ignore-not-found -o 'jsonpath={.spec.replicas}') \
+        || die "Worker 상태 조회에 실패했습니다."
+    case "$maintenance_worker" in
+        0|'') ;;
+        *) die "Argo CD 자동 동기화를 중지하고 Worker를 먼저 0 replica로 축소하세요." ;;
+    esac
+    wait_for_no_pods "$NAMESPACE" 'app.kubernetes.io/name=worker' 120
+}
+
+# API/Worker는 같은 보존 app digest를 사용한다. 실행 역할 변경은 전체 GitOps release로 한다.
+prepare_worker_release() {
+    worker_release_manifest=$1/manifests.yaml
+    worker_release_image=$2
+    worker_release_replicas=$(python3 "$SCRIPT_DIR/ops_commands.py" worker-replicas "$worker_release_manifest")
+    if [ "$worker_release_replicas" = 1 ]; then
+        kube -n "$NAMESPACE" get deployment worker >/dev/null \
+            || die "Worker Deployment가 없습니다. 전체 release 전환 절차를 사용하세요."
+        kube -n "$NAMESPACE" set image deployment/worker "worker=$worker_release_image" --dry-run=server -o yaml >/dev/null
+    fi
+    worker_api_expected=$(python3 "$SCRIPT_DIR/ops_commands.py" api-background "$worker_release_manifest")
+    worker_api_actual=$(kube -n "$NAMESPACE" get deployment app -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="APP_BACKGROUND_ENABLED")].value}')
+    [ "${worker_api_actual:-true}" = "$worker_api_expected" ] \
+        || die "API/Worker 역할이 다른 release입니다. 전체 manifest를 사용하는 GitOps 전환이 필요합니다."
+}
+
+finish_worker_release() {
+    if [ "${worker_release_replicas:-0}" = 1 ]; then
+        kube -n "$NAMESPACE" set image deployment/worker "worker=$worker_release_image" >/dev/null
+        kube -n "$NAMESPACE" scale deployment/worker --replicas=1 >/dev/null
+        kube -n "$NAMESPACE" rollout status deployment/worker --timeout=8m
+    fi
+}

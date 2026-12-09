@@ -83,7 +83,7 @@
 | 변경 | 시작할 검사 | 확대 조건 |
 |---|---|---|
 | 문서·주석·테스트 설명만 | diff, 변경한 링크·용어 확인 | 실행 코드나 계약도 바뀐 경우 |
-| 스킬·에이전트 지시 | `ruby tools/check-agent-skills.rb`, 변경한 규칙 검토 | 도구·설정 동작도 바뀐 경우 |
+| 스킬·에이전트 지시 | `python3 tools/check_agent_skills.py`, 변경한 규칙 검토 | 도구·설정 동작도 바뀐 경우 |
 | 화면 문구·상태 안내 | diff와 사용처 확인, JSX를 수정하면 `npm run typecheck` | 문구를 선택자로 쓰는 해당 테스트, 실제 동작·배치 변경 |
 | component·query 로직 | `npm run typecheck`와 해당 단위 테스트 | 라우트·SSR·스타일·번들 설정 변경 시 build, 사용자 흐름 변경 시 해당 E2E |
 | Java 정책·단위 로직 | 해당 모듈·tag의 테스트 클래스 | 트랜잭션·DB·외부 연동도 바뀐 경우 |
@@ -107,12 +107,12 @@
 
 ### 8. 파일 작성 직후와 작업 종료 전의 검증 루프
 
-공통 실행기는 `tools/agent-feedback.rb`다. 별도 패키지 없이 Ruby와 기존 Gradle·ESLint를 사용한다.
+공통 실행기는 `tools/agent_feedback.py`다. `deploy/k3s/scripts/requirements.txt`의 PyYAML과 Python 3.10 이상, 기존 Gradle·ESLint를 사용한다.
 
 | 시점 | 검사 범위 | 명령 |
 |---|---|---|
-| 파일 작성 직후 | 변경 줄 공백, Ruby·Shell·JSON 문법, 해당 프론트 파일 ESLint, Java 해당 모듈·소스 세트 컴파일 | `ruby tools/agent-feedback.rb local <파일...>` |
-| 작업 종료 전 | 작업 시작 이후 전체 diff, 위 지역 검사, 변경에 따른 ArchUnit·프론트 타입·스킬·검사 도구 테스트 | `ruby tools/agent-feedback.rb final <작업 시작 SHA>` |
+| 파일 작성 직후 | 변경 줄 공백, Python·Shell·JSON 문법, 해당 프론트 파일 ESLint, Java 해당 모듈·소스 세트 컴파일 | `python3 tools/agent_feedback.py local <파일...>` |
+| 작업 종료 전 | 작업 시작 이후 전체 diff, 위 지역 검사, 변경에 따른 ArchUnit·프론트 타입·스킬·검사 도구 테스트 | `python3 tools/agent_feedback.py final <작업 시작 SHA>` |
 
 - 시작 SHA는 편집 전에 `git rev-parse HEAD`로 얻는다. 생략하면 `HEAD`부터 검사하므로, 이미 커밋한 작업 변경을 포함하려면 반드시 시작 SHA를 전달한다.
 - 종료 검사는 삭제·새 파일·스테이징·중간 커밋을 포함한다. 전체 diff는 `.gradle/agent-feedback/review.diff`, 실행 로그는 같은 폴더에 저장한다. 에이전트는 diff의 의존 방향·누락·중복을 별도로 검토한다. 부분 스테이징 상태에서는 컴파일이 작업 트리를 검사한다는 점도 확인한다.

@@ -22,6 +22,8 @@ for key in KUBECONFIG KUBECTL_BIN; do
     [ -z "$configured_value" ] || export "$key=$configured_value"
 done
 
+require_worker_stopped
+
 target_key_id=$(require_env_value FIELD_ENCRYPTION_KEY_ID "$rotation_file")
 new_encrypt_key=$(require_env_value ENCRYPT_KEY "$rotation_file")
 new_hmac_key=$(require_env_value HMAC_KEY "$rotation_file")

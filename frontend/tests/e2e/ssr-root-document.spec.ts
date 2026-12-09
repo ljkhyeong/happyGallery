@@ -6,7 +6,7 @@ import {
 } from "./ssr-upstream-fixture";
 
 // 운영 배포 후 점검(deploy/k3s/scripts/verify.sh)과 같은 조건이다. 화면을 바꾸다 조건을 깨면
-// 롤아웃 뒤가 아니라 PR smoke에서 실패한다. 정규식 문자열은 validate.sh가 verify.sh와 같은지 확인한다.
+// 롤아웃 뒤가 아니라 별도 SEO CI에서 실패한다. 정규식 문자열은 validate.sh가 verify.sh와 같은지 확인한다.
 const ROOT_H1_PATTERN = new RegExp("<h1[^>]*>[^<]*해피갤러리[^<]*</h1>");
 const SITE_ORIGIN = "https://happy-gallery.com";
 
@@ -14,7 +14,7 @@ test.afterEach(async () => {
   await clearSsrUpstreamFixtures();
 });
 
-test("@smoke 홈 SSR 문서는 운영 배포 후 점검의 H1·canonical·CSP nonce 조건을 만족한다", async ({ request }) => {
+test("@seo 홈 SSR 문서는 운영 배포 후 점검의 H1·canonical·CSP nonce 조건을 만족한다", async ({ request }) => {
   await replaceSsrUpstreamFixtures(...homeSsrFixtures({ workshop: { name: "해피갤러리" } }));
 
   const response = await request.get("/");

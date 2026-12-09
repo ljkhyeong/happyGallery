@@ -40,14 +40,17 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          ruby-version: '3.3'
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: deploy/k3s/scripts/requirements.txt
+      - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
       - name: Check source compatibility before builds
         env:
           GH_TOKEN: ${{ github.token }}
           PRODUCTION_RELEASE: ${{ inputs.production_release }}
-        run: ruby deploy/k3s/scripts/ci-compatibility.rb
+        run: python3 deploy/k3s/scripts/ci_compatibility.py
 
   agent-feedback:
     name: Agent Feedback Checks
@@ -57,9 +60,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          ruby-version: '3.3'
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: deploy/k3s/scripts/requirements.txt
+      - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
       - name: Validate GitHub Actions workflows
         env:
           ACTIONLINT_VERSION: '1.7.12'
@@ -71,10 +77,31 @@ jobs:
           printf '%s  %s\n' "$ACTIONLINT_SHA256" "$archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
+      - name: Validate Prometheus alert behavior
+        run: |
+          docker run --rm --network none --entrypoint /bin/promtool \
+            -v "$PWD/monitoring:/rules:ro" -w /rules \
+            prom/prometheus:v3.12.0 test rules alerts.test.yml
       - name: Validate feedback loop and agent instructions
         run: |
-          ruby tools/agent-feedback-test.rb
-          ruby tools/check-agent-skills.rb
+          python3 -m unittest discover -s tools/tests
+          python3 tools/check_agent_skills.py
+
+  dependency-policy:
+    name: Dependency Update Policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out trusted base policy for Renovate security PRs
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && startsWith(github.event.pull_request.head.ref, 'codex/work-renovate-security-')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify security patch scope with base branch code
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && startsWith(github.event.pull_request.head.ref, 'codex/work-renovate-security-')
+        run: python3 deploy/k3s/scripts/renovate_policy.py
 
   dependency-review:
     name: Dependency Review
@@ -219,13 +246,45 @@ jobs:
           npm run api:check
           npm run build
 
-      - name: Setup Ruby for deployment validation
-        uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1
+      - name: Setup Python for deployment validation
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          ruby-version: '3.3'
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: deploy/k3s/scripts/requirements.txt
+      - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
 
       - name: Validate deployment manifests and CSP
         run: ./deploy/k3s/scripts/validate.sh
+
+  seo:
+    name: SEO Contract Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build and check production SSR contracts
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npm run test:seo
+      - name: Upload SEO diagnostics
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: seo-contract-diagnostics
+          path: |
+            frontend/seo-report/
+            frontend/test-results/
+          retention-days: 7
 
   e2e-smoke:
     name: Browser Smoke E2E
@@ -369,7 +428,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     if: always()
-    needs: [compatibility, agent-feedback, dependency-review, backend, frontend, e2e-smoke, container-security]
+    needs: [compatibility, agent-feedback, dependency-review, dependency-policy, backend, frontend, seo, e2e-smoke, container-security]
     steps:
       - name: Require all applicable checks
         env:
@@ -377,13 +436,15 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PRODUCTION_RELEASE: ${{ inputs.production_release }}
         run: |
-          ruby -rjson <<'RUBY'
-          expected_skips = []
-          expected_skips << 'dependency-review' unless ENV.fetch('EVENT_NAME') == 'pull_request'
-          expected_skips << 'container-security' if ENV.fetch('PRODUCTION_RELEASE') == 'true'
-          failed = JSON.parse(ENV.fetch('NEEDS_JSON')).reject do |name, job|
-            expected = expected_skips.include?(name) ? 'skipped' : 'success'
-            job.fetch('result') == expected
-          end
-          abort "필수 CI 검사 실패: #{failed.transform_values { |job| job.fetch('result') }}" unless failed.empty?
-          RUBY
+          python3 - <<'PYTHON'
+          import json, os, sys
+          skipped = set()
+          if os.environ['EVENT_NAME'] != 'pull_request':
+              skipped.add('dependency-review')
+          if os.environ['PRODUCTION_RELEASE'] == 'true':
+              skipped.add('container-security')
+          failed = {name: job['result'] for name, job in json.loads(os.environ['NEEDS_JSON']).items()
+                    if job['result'] != ('skipped' if name in skipped else 'success')}
+          if failed:
+              sys.exit(f'필수 CI 검사 실패: {failed}')
+          PYTHON
