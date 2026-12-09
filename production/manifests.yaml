@@ -7,7 +7,7 @@ metadata:
   name: happygallery
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 ---
 allowVolumeExpansion: true
 apiVersion: storage.k8s.io/v1
@@ -16,7 +16,7 @@ metadata:
   name: local-path-retain
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 provisioner: rancher.io/local-path
 reclaimPolicy: Retain
 volumeBindingMode: WaitForFirstConsumer
@@ -32,7 +32,7 @@ data:
   KAKAO_OAUTH_REDIRECT_URI: https://happy-gallery.com/api/v1/auth/social/callback/kakao
   MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: 'true'
   MANAGEMENT_PORT: '8081'
-  MEDIA_STORAGE_PATH: "/var/lib/happygallery/media"
+  MEDIA_STORAGE_PATH: /var/lib/happygallery/media
   NAVER_OAUTH_REDIRECT_URI: https://happy-gallery.com/api/v1/auth/social/callback/naver
   ORDER_SHIPPING_FEE: '0'
   PASS_TOTAL_PRICE: '300000'
@@ -41,7 +41,7 @@ data:
   REDIS_HOST: redis
   REDIS_PORT: '6379'
   SENTRY_ENVIRONMENT: production
-  SENTRY_RELEASE: happygallery@55612a22b36c4144a6130d40bfb9be977b9b00e1
+  SENTRY_RELEASE: happygallery@efb087cb28d26a7cb5a4e1ebe601f030ae53277a
   SPRING_PROFILES_ACTIVE: prod
 kind: ConfigMap
 metadata:
@@ -51,32 +51,17 @@ metadata:
   name: app-config
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 ---
 apiVersion: v1
 data:
-  dashboards.yml: |-
-    apiVersion: 1
-    providers:
-      - name: happygallery
-        orgId: 1
-        folder: ""
-        type: file
-        disableDeletion: true
-        allowUiUpdates: false
-        updateIntervalSeconds: 30
-        options:
-          path: /var/lib/grafana/dashboards
-          foldersFromFilesStructure: false
-  prometheus.yml: |-
-    apiVersion: 1
-    datasources:
-      - name: Prometheus
-        type: prometheus
-        access: proxy
-        url: http://prometheus:9090
-        isDefault: true
-        editable: false
+  dashboards.yml: "apiVersion: 1\nproviders:\n  - name: happygallery\n    orgId: 1\n\
+    \    folder: \"\"\n    type: file\n    disableDeletion: true\n    allowUiUpdates:\
+    \ false\n    updateIntervalSeconds: 30\n    options:\n      path: /var/lib/grafana/dashboards\n\
+    \      foldersFromFilesStructure: false"
+  prometheus.yml: "apiVersion: 1\ndatasources:\n  - name: Prometheus\n    type: prometheus\n\
+    \    access: proxy\n    url: http://prometheus:9090\n    isDefault: true\n   \
+    \ editable: false"
 kind: ConfigMap
 metadata:
   labels:
@@ -85,1008 +70,498 @@ metadata:
   name: grafana-config
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 ---
 apiVersion: v1
 data:
-  funnel.json: |
-    {
-      "uid": "happygallery-funnel",
-      "title": "happyGallery — Product Funnel",
-      "tags": ["happygallery", "funnel"],
-      "timezone": "Asia/Seoul",
-      "refresh": "30s",
-      "time": { "from": "now-1h", "to": "now" },
-      "panels": [
-        {
-          "id": 1,
-          "title": "Client Funnel Events (5m rate)",
-          "type": "timeseries",
-          "gridPos": { "h": 10, "w": 24, "x": 0, "y": 0 },
-          "targets": [
-            {
-              "expr": "rate(happygallery_funnel_client_event_total{application=\"happygallery\"}[5m])",
-              "legendFormat": "{{event_type}}"
-            }
-          ]
-        },
-        {
-          "id": 2,
-          "title": "Client Event Totals",
-          "type": "stat",
-          "gridPos": { "h": 6, "w": 24, "x": 0, "y": 10 },
-          "targets": [
-            {
-              "expr": "happygallery_funnel_client_event_total{application=\"happygallery\"}",
-              "legendFormat": "{{event_type}}"
-            }
-          ],
-          "options": { "graphMode": "none", "textMode": "value_and_name" }
-        },
-        {
-          "id": 3,
-          "title": "Guest Claim Completed (5m rate)",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
-          "targets": [
-            {
-              "expr": "rate(happygallery_funnel_guest_claim_completed_total{application=\"happygallery\"}[5m])",
-              "legendFormat": "claims/sec"
-            }
-          ]
-        },
-        {
-          "id": 4,
-          "title": "Guest Claim Completed (cumulative)",
-          "type": "stat",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
-          "targets": [
-            {
-              "expr": "happygallery_funnel_guest_claim_completed_total{application=\"happygallery\"}",
-              "legendFormat": "total claims"
-            }
-          ],
-          "options": { "graphMode": "area" }
-        },
-        {
-          "id": 5,
-          "title": "Conversion: Guest Hub View -> Claim",
-          "description": "guest_lookup_hub_viewed 대비 guest_claim_completed 비율",
-          "type": "gauge",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
-          "targets": [
-            {
-              "expr": "happygallery_funnel_guest_claim_completed_total / (happygallery_funnel_client_event_total{event_type=\"guest_lookup_hub_viewed\"} > 0)",
-              "legendFormat": "conversion"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } }
-        },
-        {
-          "id": 6,
-          "title": "Member CTA Click Rate (5m)",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
-          "targets": [
-            {
-              "expr": "rate(happygallery_funnel_client_event_total{event_type=~\".*member_cta.*|.*signup.*|.*claim.*\"}[5m])",
-              "legendFormat": "{{event_type}}"
-            }
-          ]
-        }
-      ],
-      "schemaVersion": 39
-    }
-  system.json: |
-    {
-      "uid": "happygallery-system",
-      "title": "happyGallery — System",
-      "tags": ["happygallery", "system"],
-      "timezone": "Asia/Seoul",
-      "refresh": "30s",
-      "time": { "from": "now-1h", "to": "now" },
-      "panels": [
-        {
-          "id": 1,
-          "title": "HTTP Request Rate (5m avg)",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
-          "targets": [
-            {
-              "expr": "rate(http_server_requests_seconds_count{application=\"happygallery\"}[5m])",
-              "legendFormat": "{{method}} {{uri}} {{status}}"
-            }
-          ]
-        },
-        {
-          "id": 2,
-          "title": "HTTP Response Time p95 (5m)",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{application=\"happygallery\"}[5m]))",
-              "legendFormat": "{{method}} {{uri}}"
-            }
-          ]
-        },
-        {
-          "id": 3,
-          "title": "HTTP 5xx Ratio (5m)",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
-          "targets": [
-            {
-              "expr": "sum(rate(http_server_requests_seconds_count{application=\"happygallery\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{application=\"happygallery\"}[5m])), 0.001)",
-              "legendFormat": "5xx ratio"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "percentunit" } }
-        },
-        {
-          "id": 4,
-          "title": "JVM Heap Used",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
-          "targets": [
-            {
-              "expr": "jvm_memory_used_bytes{application=\"happygallery\",area=\"heap\"}",
-              "legendFormat": "{{id}}"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "bytes" } }
-        },
-        {
-          "id": 5,
-          "title": "JVM GC Pause (5m rate)",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
-          "targets": [
-            {
-              "expr": "rate(jvm_gc_pause_seconds_sum{application=\"happygallery\"}[5m])",
-              "legendFormat": "{{action}} {{cause}}"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "s" } }
-        },
-        {
-          "id": 6,
-          "title": "HikariCP Active Connections",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
-          "targets": [
-            {
-              "expr": "hikaricp_connections_active{application=\"happygallery\"}",
-              "legendFormat": "active"
-            },
-            {
-              "expr": "hikaricp_connections_idle{application=\"happygallery\"}",
-              "legendFormat": "idle"
-            },
-            {
-              "expr": "hikaricp_connections_max{application=\"happygallery\"}",
-              "legendFormat": "max"
-            }
-          ]
-        },
-        {
-          "id": 7,
-          "title": "Tomcat Threads",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
-          "targets": [
-            {
-              "expr": "tomcat_threads_current_threads{application=\"happygallery\"}",
-              "legendFormat": "current"
-            },
-            {
-              "expr": "tomcat_threads_busy_threads{application=\"happygallery\"}",
-              "legendFormat": "busy"
-            },
-            {
-              "expr": "tomcat_threads_config_max_threads{application=\"happygallery\"}",
-              "legendFormat": "max"
-            }
-          ]
-        },
-        {
-          "id": 8,
-          "title": "Notification Executor Threads",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
-          "targets": [
-            {
-              "expr": "executor_active_threads{application=\"happygallery\",name=\"notificationExecutor\"}",
-              "legendFormat": "active"
-            },
-            {
-              "expr": "executor_pool_size_threads{application=\"happygallery\",name=\"notificationExecutor\"}",
-              "legendFormat": "pool size"
-            },
-            {
-              "expr": "executor_pool_max_threads{application=\"happygallery\",name=\"notificationExecutor\"}",
-              "legendFormat": "max"
-            }
-          ]
-        },
-        {
-          "id": 9,
-          "title": "Payment Executor Threads & Queue",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
-          "targets": [
-            {
-              "expr": "executor_active_threads{application=\"happygallery\",name=\"paymentTimeoutExecutor\"}",
-              "legendFormat": "active"
-            },
-            {
-              "expr": "executor_pool_size_threads{application=\"happygallery\",name=\"paymentTimeoutExecutor\"}",
-              "legendFormat": "pool size"
-            },
-            {
-              "expr": "executor_pool_max_threads{application=\"happygallery\",name=\"paymentTimeoutExecutor\"}",
-              "legendFormat": "max"
-            },
-            {
-              "expr": "executor_queued_tasks{application=\"happygallery\",name=\"paymentTimeoutExecutor\"}",
-              "legendFormat": "queued"
-            },
-            {
-              "expr": "executor_queue_remaining_tasks{application=\"happygallery\",name=\"paymentTimeoutExecutor\"}",
-              "legendFormat": "queue remaining"
-            },
-            {
-              "expr": "increase(happygallery_payment_executor_rejected_total{application=\"happygallery\"}[5m])",
-              "legendFormat": "rejected (5m)"
-            }
-          ]
-        },
-        {
-          "id": 10,
-          "title": "JVM Threads",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 32 },
-          "targets": [
-            {
-              "expr": "jvm_threads_live_threads{application=\"happygallery\"}",
-              "legendFormat": "live"
-            },
-            {
-              "expr": "jvm_threads_peak_threads{application=\"happygallery\"}",
-              "legendFormat": "peak"
-            }
-          ]
-        },
-        {
-          "id": 11,
-          "title": "Process CPU Usage",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 40 },
-          "targets": [
-            {
-              "expr": "process_cpu_usage{application=\"happygallery\"}",
-              "legendFormat": "app"
-            },
-            {
-              "expr": "system_cpu_usage{application=\"happygallery\"}",
-              "legendFormat": "system"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "percentunit" } }
-        },
-        {
-          "id": 12,
-          "title": "Notification Channel Executor Threads & Queue",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 48 },
-          "targets": [
-            {
-              "expr": "executor_active_threads{application=\"happygallery\",name=~\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\"}",
-              "legendFormat": "{{name}} active"
-            },
-            {
-              "expr": "executor_pool_size_threads{application=\"happygallery\",name=~\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\"}",
-              "legendFormat": "{{name}} pool size"
-            },
-            {
-              "expr": "executor_queued_tasks{application=\"happygallery\",name=~\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\"}",
-              "legendFormat": "{{name}} queued"
-            },
-            {
-              "expr": "executor_queue_remaining_tasks{application=\"happygallery\",name=~\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\"}",
-              "legendFormat": "{{name}} queue remaining"
-            },
-            {
-              "expr": "increase({application=\"happygallery\",__name__=~\"happygallery_notification_(alimtalk|sms|phone_verification|email_verification)_executor_rejected_total\"}[5m])",
-              "legendFormat": "{{__name__}} (5m)"
-            }
-          ]
-        },
-        {
-          "id": 13,
-          "title": "Refund Backlog by Status",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 56 },
-          "targets": [
-            {
-              "expr": "max by (status) (happygallery_refund_backlog_count{application=\"happygallery\"})",
-              "legendFormat": "{{status}}"
-            }
-          ]
-        },
-        {
-          "id": 14,
-          "title": "Refund Backlog Oldest Action Age",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 56 },
-          "targets": [
-            {
-              "expr": "max by (status) (happygallery_refund_backlog_oldest_age_seconds{application=\"happygallery\"})",
-              "legendFormat": "{{status}}"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "s" } }
-        },
-        {
-          "id": 15,
-          "title": "Notification Outbox Backlog by Status",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 64 },
-          "targets": [
-            {
-              "expr": "max by (status) (happygallery_notification_outbox_backlog_count{application=\"happygallery\"})",
-              "legendFormat": "{{status}}"
-            }
-          ]
-        },
-        {
-          "id": 16,
-          "title": "Notification Outbox Oldest Action Age",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 64 },
-          "targets": [
-            {
-              "expr": "max by (status) (happygallery_notification_outbox_backlog_oldest_age_seconds{application=\"happygallery\"})",
-              "legendFormat": "{{status}}"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "s" } }
-        },
-        {
-          "id": 17,
-          "title": "Operational Backlog Snapshot Freshness",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 72 },
-          "targets": [
-            {
-              "expr": "max by (source) (happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\"})",
-              "legendFormat": "{{source}}"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "s" } }
-        },
-        {
-          "id": 18,
-          "title": "External Circuit Breaker State",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 80 },
-          "targets": [
-            {
-              "expr": "resilience4j_circuitbreaker_state{application=\"happygallery\",name=~\"paymentProvider|alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\"} == 1",
-              "legendFormat": "{{name}} {{state}}"
-            }
-          ]
-        },
-        {
-          "id": 19,
-          "title": "External Circuit Breaker Failure Rate",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 80 },
-          "targets": [
-            {
-              "expr": "resilience4j_circuitbreaker_failure_rate{application=\"happygallery\",name=~\"paymentProvider|alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\"}",
-              "legendFormat": "{{name}}"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "percent" } }
-        },
-        {
-          "id": 20,
-          "title": "External Circuit Breaker Calls (5m)",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 88 },
-          "targets": [
-            {
-              "expr": "sum by (name, kind) (increase(resilience4j_circuitbreaker_calls_seconds_count{application=\"happygallery\",name=~\"paymentProvider|alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\"}[5m]))",
-              "legendFormat": "{{name}} {{kind}}"
-            },
-            {
-              "expr": "sum by (name) (increase(resilience4j_circuitbreaker_not_permitted_calls_total{application=\"happygallery\",name=~\"paymentProvider|alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\"}[5m]))",
-              "legendFormat": "{{name}} not_permitted"
-            }
-          ]
-        },
-        {
-          "id": 21,
-          "title": "Payment Reconciliation Backlog",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 96 },
-          "targets": [
-            {
-              "expr": "max(happygallery_payment_confirm_reconciliation_backlog_count{application=\"happygallery\"})",
-              "legendFormat": "reconciliation required"
-            }
-          ]
-        },
-        {
-          "id": 22,
-          "title": "Payment Reconciliation Oldest Action Age",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 96 },
-          "targets": [
-            {
-              "expr": "max(happygallery_payment_confirm_reconciliation_backlog_oldest_age_seconds{application=\"happygallery\"})",
-              "legendFormat": "oldest action"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "s" } }
-        },
-        {
-          "id": 23,
-          "title": "Order Approval Backlog",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 104 },
-          "targets": [
-            {
-              "expr": "max(happygallery_order_approval_backlog_count{application=\"happygallery\"})",
-              "legendFormat": "pending approval"
-            }
-          ]
-        },
-        {
-          "id": 24,
-          "title": "Order Approval Oldest Age",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 104 },
-          "targets": [
-            {
-              "expr": "max(happygallery_order_approval_backlog_oldest_age_seconds{application=\"happygallery\"})",
-              "legendFormat": "oldest paid order"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "s" } }
-        },
-        {
-          "id": 25,
-          "title": "Booking Cancellation Task Backlog",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 112 },
-          "targets": [
-            {
-              "expr": "max(happygallery_booking_cancellation_task_backlog_count{application=\"happygallery\"})",
-              "legendFormat": "pending task"
-            }
-          ]
-        },
-        {
-          "id": 26,
-          "title": "Booking Cancellation Task Oldest Age",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 112 },
-          "targets": [
-            {
-              "expr": "max(happygallery_booking_cancellation_task_backlog_oldest_age_seconds{application=\"happygallery\"})",
-              "legendFormat": "oldest task"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "s" } }
-        },
-        {
-          "id": 27,
-          "title": "Customer Session Revocation Failures",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 120 },
-          "targets": [
-            {
-              "expr": "increase(happygallery_customer_session_revocation_failed_total{application=\"happygallery\"}[5m])",
-              "legendFormat": "failed revocations"
-            }
-          ]
-        },
-        {
-          "id": 28,
-          "title": "SmartStore Order Action Reconciliation Backlog",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 128 },
-          "targets": [
-            {
-              "expr": "max(happygallery_smartstore_order_action_reconciliation_backlog_count{application=\"happygallery\"})",
-              "legendFormat": "unresolved actions"
-            }
-          ]
-        },
-        {
-          "id": 29,
-          "title": "SmartStore Order Action Reconciliation Oldest Age",
-          "type": "timeseries",
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 128 },
-          "targets": [
-            {
-              "expr": "max(happygallery_smartstore_order_action_reconciliation_backlog_oldest_age_seconds{application=\"happygallery\"})",
-              "legendFormat": "oldest unresolved action"
-            }
-          ],
-          "fieldConfig": { "defaults": { "unit": "s" } }
-        },
-        {
-          "id": 30,
-          "title": "개인정보 정리 실패 항목",
-          "type": "timeseries",
-          "gridPos": {
-            "h": 8,
-            "w": 24,
-            "x": 0,
-            "y": 136
-          },
-          "targets": [
-            {
-              "expr": "max by (application, exported_job, reason) (max_over_time(happygallery_batch_last_failure_seconds{application=\"happygallery\",exported_job=\"personal_data_retention\"}[7d])) > bool on (application, exported_job) group_left max by (application, exported_job) (max_over_time(happygallery_batch_last_success_seconds{application=\"happygallery\",exported_job=\"personal_data_retention\"}[7d]))",
-              "legendFormat": "{{reason}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short"
-            }
-          },
-          "description": "최근 7일의 항목별 실패 시각이 마지막 전체 정상 완료보다 늦으면 1. Pod 교체 후에도 Prometheus 이력을 비교한다."
-        }
-      ],
-      "schemaVersion": 39
-    }
+  funnel.json: "{\n  \"uid\": \"happygallery-funnel\",\n  \"title\": \"happyGallery\
+    \ — Product Funnel\",\n  \"tags\": [\"happygallery\", \"funnel\"],\n  \"timezone\"\
+    : \"Asia/Seoul\",\n  \"refresh\": \"30s\",\n  \"time\": { \"from\": \"now-1h\"\
+    , \"to\": \"now\" },\n  \"panels\": [\n    {\n      \"id\": 1,\n      \"title\"\
+    : \"Client Funnel Events (5m rate)\",\n      \"type\": \"timeseries\",\n     \
+    \ \"gridPos\": { \"h\": 10, \"w\": 24, \"x\": 0, \"y\": 0 },\n      \"targets\"\
+    : [\n        {\n          \"expr\": \"rate(happygallery_funnel_client_event_total{application=\\\
+    \"happygallery\\\"}[5m])\",\n          \"legendFormat\": \"{{event_type}}\"\n\
+    \        }\n      ]\n    },\n    {\n      \"id\": 2,\n      \"title\": \"Client\
+    \ Event Totals\",\n      \"type\": \"stat\",\n      \"gridPos\": { \"h\": 6, \"\
+    w\": 24, \"x\": 0, \"y\": 10 },\n      \"targets\": [\n        {\n          \"\
+    expr\": \"happygallery_funnel_client_event_total{application=\\\"happygallery\\\
+    \"}\",\n          \"legendFormat\": \"{{event_type}}\"\n        }\n      ],\n\
+    \      \"options\": { \"graphMode\": \"none\", \"textMode\": \"value_and_name\"\
+    \ }\n    },\n    {\n      \"id\": 3,\n      \"title\": \"Guest Claim Completed\
+    \ (5m rate)\",\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8,\
+    \ \"w\": 12, \"x\": 0, \"y\": 16 },\n      \"targets\": [\n        {\n       \
+    \   \"expr\": \"rate(happygallery_funnel_guest_claim_completed_total{application=\\\
+    \"happygallery\\\"}[5m])\",\n          \"legendFormat\": \"claims/sec\"\n    \
+    \    }\n      ]\n    },\n    {\n      \"id\": 4,\n      \"title\": \"Guest Claim\
+    \ Completed (cumulative)\",\n      \"type\": \"stat\",\n      \"gridPos\": { \"\
+    h\": 8, \"w\": 12, \"x\": 12, \"y\": 16 },\n      \"targets\": [\n        {\n\
+    \          \"expr\": \"happygallery_funnel_guest_claim_completed_total{application=\\\
+    \"happygallery\\\"}\",\n          \"legendFormat\": \"total claims\"\n       \
+    \ }\n      ],\n      \"options\": { \"graphMode\": \"area\" }\n    },\n    {\n\
+    \      \"id\": 5,\n      \"title\": \"Conversion: Guest Hub View -> Claim\",\n\
+    \      \"description\": \"guest_lookup_hub_viewed 대비 guest_claim_completed 비율\"\
+    ,\n      \"type\": \"gauge\",\n      \"gridPos\": { \"h\": 8, \"w\": 12, \"x\"\
+    : 0, \"y\": 24 },\n      \"targets\": [\n        {\n          \"expr\": \"happygallery_funnel_guest_claim_completed_total\
+    \ / (happygallery_funnel_client_event_total{event_type=\\\"guest_lookup_hub_viewed\\\
+    \"} > 0)\",\n          \"legendFormat\": \"conversion\"\n        }\n      ],\n\
+    \      \"fieldConfig\": { \"defaults\": { \"unit\": \"percentunit\", \"min\":\
+    \ 0, \"max\": 1 } }\n    },\n    {\n      \"id\": 6,\n      \"title\": \"Member\
+    \ CTA Click Rate (5m)\",\n      \"type\": \"timeseries\",\n      \"gridPos\":\
+    \ { \"h\": 8, \"w\": 12, \"x\": 12, \"y\": 24 },\n      \"targets\": [\n     \
+    \   {\n          \"expr\": \"rate(happygallery_funnel_client_event_total{event_type=~\\\
+    \".*member_cta.*|.*signup.*|.*claim.*\\\"}[5m])\",\n          \"legendFormat\"\
+    : \"{{event_type}}\"\n        }\n      ]\n    }\n  ],\n  \"schemaVersion\": 39\n\
+    }\n"
+  system.json: "{\n  \"uid\": \"happygallery-system\",\n  \"title\": \"happyGallery\
+    \ — System\",\n  \"tags\": [\"happygallery\", \"system\"],\n  \"timezone\": \"\
+    Asia/Seoul\",\n  \"refresh\": \"30s\",\n  \"time\": { \"from\": \"now-1h\", \"\
+    to\": \"now\" },\n  \"panels\": [\n    {\n      \"id\": 1,\n      \"title\": \"\
+    HTTP Request Rate (5m avg)\",\n      \"type\": \"timeseries\",\n      \"gridPos\"\
+    : { \"h\": 8, \"w\": 12, \"x\": 0, \"y\": 0 },\n      \"targets\": [\n       \
+    \ {\n          \"expr\": \"rate(http_server_requests_seconds_count{application=\\\
+    \"happygallery\\\"}[5m])\",\n          \"legendFormat\": \"{{method}} {{uri}}\
+    \ {{status}}\"\n        }\n      ]\n    },\n    {\n      \"id\": 2,\n      \"\
+    title\": \"HTTP Response Time p95 (5m)\",\n      \"type\": \"timeseries\",\n \
+    \     \"gridPos\": { \"h\": 8, \"w\": 12, \"x\": 12, \"y\": 0 },\n      \"targets\"\
+    : [\n        {\n          \"expr\": \"histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{application=\\\
+    \"happygallery\\\"}[5m]))\",\n          \"legendFormat\": \"{{method}} {{uri}}\"\
+    \n        }\n      ]\n    },\n    {\n      \"id\": 3,\n      \"title\": \"HTTP\
+    \ 5xx Ratio (5m)\",\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"\
+    h\": 8, \"w\": 12, \"x\": 0, \"y\": 8 },\n      \"targets\": [\n        {\n  \
+    \        \"expr\": \"sum(rate(http_server_requests_seconds_count{application=\\\
+    \"happygallery\\\",status=~\\\"5..\\\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{application=\\\
+    \"happygallery\\\"}[5m])), 0.001)\",\n          \"legendFormat\": \"5xx ratio\"\
+    \n        }\n      ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"percentunit\"\
+    \ } }\n    },\n    {\n      \"id\": 4,\n      \"title\": \"JVM Heap Used\",\n\
+    \      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 12, \"\
+    x\": 12, \"y\": 8 },\n      \"targets\": [\n        {\n          \"expr\": \"\
+    jvm_memory_used_bytes{application=\\\"happygallery\\\",area=\\\"heap\\\"}\",\n\
+    \          \"legendFormat\": \"{{id}}\"\n        }\n      ],\n      \"fieldConfig\"\
+    : { \"defaults\": { \"unit\": \"bytes\" } }\n    },\n    {\n      \"id\": 5,\n\
+    \      \"title\": \"JVM GC Pause (5m rate)\",\n      \"type\": \"timeseries\"\
+    ,\n      \"gridPos\": { \"h\": 8, \"w\": 12, \"x\": 0, \"y\": 16 },\n      \"\
+    targets\": [\n        {\n          \"expr\": \"rate(jvm_gc_pause_seconds_sum{application=\\\
+    \"happygallery\\\"}[5m])\",\n          \"legendFormat\": \"{{action}} {{cause}}\"\
+    \n        }\n      ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"s\"\
+    \ } }\n    },\n    {\n      \"id\": 6,\n      \"title\": \"HikariCP Active Connections\"\
+    ,\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 12,\
+    \ \"x\": 12, \"y\": 16 },\n      \"targets\": [\n        {\n          \"expr\"\
+    : \"hikaricp_connections_active{application=\\\"happygallery\\\"}\",\n       \
+    \   \"legendFormat\": \"active\"\n        },\n        {\n          \"expr\": \"\
+    hikaricp_connections_idle{application=\\\"happygallery\\\"}\",\n          \"legendFormat\"\
+    : \"idle\"\n        },\n        {\n          \"expr\": \"hikaricp_connections_max{application=\\\
+    \"happygallery\\\"}\",\n          \"legendFormat\": \"max\"\n        }\n     \
+    \ ]\n    },\n    {\n      \"id\": 7,\n      \"title\": \"Tomcat Threads\",\n \
+    \     \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 12, \"\
+    x\": 0, \"y\": 24 },\n      \"targets\": [\n        {\n          \"expr\": \"\
+    tomcat_threads_current_threads{application=\\\"happygallery\\\"}\",\n        \
+    \  \"legendFormat\": \"current\"\n        },\n        {\n          \"expr\": \"\
+    tomcat_threads_busy_threads{application=\\\"happygallery\\\"}\",\n          \"\
+    legendFormat\": \"busy\"\n        },\n        {\n          \"expr\": \"tomcat_threads_config_max_threads{application=\\\
+    \"happygallery\\\"}\",\n          \"legendFormat\": \"max\"\n        }\n     \
+    \ ]\n    },\n    {\n      \"id\": 8,\n      \"title\": \"Notification Executor\
+    \ Threads\",\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8,\
+    \ \"w\": 12, \"x\": 12, \"y\": 24 },\n      \"targets\": [\n        {\n      \
+    \    \"expr\": \"executor_active_threads{application=\\\"happygallery\\\",name=\\\
+    \"notificationExecutor\\\"}\",\n          \"legendFormat\": \"active\"\n     \
+    \   },\n        {\n          \"expr\": \"executor_pool_size_threads{application=\\\
+    \"happygallery\\\",name=\\\"notificationExecutor\\\"}\",\n          \"legendFormat\"\
+    : \"pool size\"\n        },\n        {\n          \"expr\": \"executor_pool_max_threads{application=\\\
+    \"happygallery\\\",name=\\\"notificationExecutor\\\"}\",\n          \"legendFormat\"\
+    : \"max\"\n        }\n      ]\n    },\n    {\n      \"id\": 9,\n      \"title\"\
+    : \"Payment Executor Threads & Queue\",\n      \"type\": \"timeseries\",\n   \
+    \   \"gridPos\": { \"h\": 8, \"w\": 12, \"x\": 0, \"y\": 32 },\n      \"targets\"\
+    : [\n        {\n          \"expr\": \"executor_active_threads{application=\\\"\
+    happygallery\\\",name=\\\"paymentTimeoutExecutor\\\"}\",\n          \"legendFormat\"\
+    : \"active\"\n        },\n        {\n          \"expr\": \"executor_pool_size_threads{application=\\\
+    \"happygallery\\\",name=\\\"paymentTimeoutExecutor\\\"}\",\n          \"legendFormat\"\
+    : \"pool size\"\n        },\n        {\n          \"expr\": \"executor_pool_max_threads{application=\\\
+    \"happygallery\\\",name=\\\"paymentTimeoutExecutor\\\"}\",\n          \"legendFormat\"\
+    : \"max\"\n        },\n        {\n          \"expr\": \"executor_queued_tasks{application=\\\
+    \"happygallery\\\",name=\\\"paymentTimeoutExecutor\\\"}\",\n          \"legendFormat\"\
+    : \"queued\"\n        },\n        {\n          \"expr\": \"executor_queue_remaining_tasks{application=\\\
+    \"happygallery\\\",name=\\\"paymentTimeoutExecutor\\\"}\",\n          \"legendFormat\"\
+    : \"queue remaining\"\n        },\n        {\n          \"expr\": \"increase(happygallery_payment_executor_rejected_total{application=\\\
+    \"happygallery\\\"}[5m])\",\n          \"legendFormat\": \"rejected (5m)\"\n \
+    \       }\n      ]\n    },\n    {\n      \"id\": 10,\n      \"title\": \"JVM Threads\"\
+    ,\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 12,\
+    \ \"x\": 12, \"y\": 32 },\n      \"targets\": [\n        {\n          \"expr\"\
+    : \"jvm_threads_live_threads{application=\\\"happygallery\\\"}\",\n          \"\
+    legendFormat\": \"live\"\n        },\n        {\n          \"expr\": \"jvm_threads_peak_threads{application=\\\
+    \"happygallery\\\"}\",\n          \"legendFormat\": \"peak\"\n        }\n    \
+    \  ]\n    },\n    {\n      \"id\": 11,\n      \"title\": \"Process CPU Usage\"\
+    ,\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 24,\
+    \ \"x\": 0, \"y\": 40 },\n      \"targets\": [\n        {\n          \"expr\"\
+    : \"process_cpu_usage{application=\\\"happygallery\\\"}\",\n          \"legendFormat\"\
+    : \"app\"\n        },\n        {\n          \"expr\": \"system_cpu_usage{application=\\\
+    \"happygallery\\\"}\",\n          \"legendFormat\": \"system\"\n        }\n  \
+    \    ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"percentunit\" }\
+    \ }\n    },\n    {\n      \"id\": 12,\n      \"title\": \"Notification Channel\
+    \ Executor Threads & Queue\",\n      \"type\": \"timeseries\",\n      \"gridPos\"\
+    : { \"h\": 8, \"w\": 24, \"x\": 0, \"y\": 48 },\n      \"targets\": [\n      \
+    \  {\n          \"expr\": \"executor_active_threads{application=\\\"happygallery\\\
+    \",name=~\\\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\\\
+    \"}\",\n          \"legendFormat\": \"{{name}} active\"\n        },\n        {\n\
+    \          \"expr\": \"executor_pool_size_threads{application=\\\"happygallery\\\
+    \",name=~\\\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\\\
+    \"}\",\n          \"legendFormat\": \"{{name}} pool size\"\n        },\n     \
+    \   {\n          \"expr\": \"executor_queued_tasks{application=\\\"happygallery\\\
+    \",name=~\\\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\\\
+    \"}\",\n          \"legendFormat\": \"{{name}} queued\"\n        },\n        {\n\
+    \          \"expr\": \"executor_queue_remaining_tasks{application=\\\"happygallery\\\
+    \",name=~\\\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\\\
+    \"}\",\n          \"legendFormat\": \"{{name}} queue remaining\"\n        },\n\
+    \        {\n          \"expr\": \"increase({application=\\\"happygallery\\\",__name__=~\\\
+    \"happygallery_notification_(alimtalk|sms|phone_verification|email_verification)_executor_rejected_total\\\
+    \"}[5m])\",\n          \"legendFormat\": \"{{__name__}} (5m)\"\n        }\n  \
+    \    ]\n    },\n    {\n      \"id\": 13,\n      \"title\": \"Refund Backlog by\
+    \ Status\",\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"\
+    w\": 12, \"x\": 0, \"y\": 56 },\n      \"targets\": [\n        {\n          \"\
+    expr\": \"max by (status) (happygallery_refund_backlog_count{application=\\\"\
+    happygallery\\\"})\",\n          \"legendFormat\": \"{{status}}\"\n        }\n\
+    \      ]\n    },\n    {\n      \"id\": 14,\n      \"title\": \"Refund Backlog\
+    \ Oldest Action Age\",\n      \"type\": \"timeseries\",\n      \"gridPos\": {\
+    \ \"h\": 8, \"w\": 12, \"x\": 12, \"y\": 56 },\n      \"targets\": [\n       \
+    \ {\n          \"expr\": \"max by (status) (happygallery_refund_backlog_oldest_age_seconds{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"{{status}}\"\n        }\n\
+    \      ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"s\" } }\n    },\n\
+    \    {\n      \"id\": 15,\n      \"title\": \"Notification Outbox Backlog by Status\"\
+    ,\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 12,\
+    \ \"x\": 0, \"y\": 64 },\n      \"targets\": [\n        {\n          \"expr\"\
+    : \"max by (status) (happygallery_notification_outbox_backlog_count{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"{{status}}\"\n        }\n\
+    \      ]\n    },\n    {\n      \"id\": 16,\n      \"title\": \"Notification Outbox\
+    \ Oldest Action Age\",\n      \"type\": \"timeseries\",\n      \"gridPos\": {\
+    \ \"h\": 8, \"w\": 12, \"x\": 12, \"y\": 64 },\n      \"targets\": [\n       \
+    \ {\n          \"expr\": \"max by (status) (happygallery_notification_outbox_backlog_oldest_age_seconds{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"{{status}}\"\n        }\n\
+    \      ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"s\" } }\n    },\n\
+    \    {\n      \"id\": 17,\n      \"title\": \"Operational Backlog Snapshot Freshness\"\
+    ,\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 24,\
+    \ \"x\": 0, \"y\": 72 },\n      \"targets\": [\n        {\n          \"expr\"\
+    : \"max by (source) (happygallery_operational_backlog_refresh_age_seconds{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"{{source}}\"\n        }\n\
+    \      ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"s\" } }\n    },\n\
+    \    {\n      \"id\": 18,\n      \"title\": \"External Circuit Breaker State\"\
+    ,\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 12,\
+    \ \"x\": 0, \"y\": 80 },\n      \"targets\": [\n        {\n          \"expr\"\
+    : \"resilience4j_circuitbreaker_state{application=\\\"happygallery\\\",name=~\\\
+    \"paymentProvider|alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\\\
+    \"} == 1\",\n          \"legendFormat\": \"{{name}} {{state}}\"\n        }\n \
+    \     ]\n    },\n    {\n      \"id\": 19,\n      \"title\": \"External Circuit\
+    \ Breaker Failure Rate\",\n      \"type\": \"timeseries\",\n      \"gridPos\"\
+    : { \"h\": 8, \"w\": 12, \"x\": 12, \"y\": 80 },\n      \"targets\": [\n     \
+    \   {\n          \"expr\": \"resilience4j_circuitbreaker_failure_rate{application=\\\
+    \"happygallery\\\",name=~\\\"paymentProvider|alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\\\
+    \"}\",\n          \"legendFormat\": \"{{name}}\"\n        }\n      ],\n      \"\
+    fieldConfig\": { \"defaults\": { \"unit\": \"percent\" } }\n    },\n    {\n  \
+    \    \"id\": 20,\n      \"title\": \"External Circuit Breaker Calls (5m)\",\n\
+    \      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 24, \"\
+    x\": 0, \"y\": 88 },\n      \"targets\": [\n        {\n          \"expr\": \"\
+    sum by (name, kind) (increase(resilience4j_circuitbreaker_calls_seconds_count{application=\\\
+    \"happygallery\\\",name=~\\\"paymentProvider|alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\\\
+    \"}[5m]))\",\n          \"legendFormat\": \"{{name}} {{kind}}\"\n        },\n\
+    \        {\n          \"expr\": \"sum by (name) (increase(resilience4j_circuitbreaker_not_permitted_calls_total{application=\\\
+    \"happygallery\\\",name=~\\\"paymentProvider|alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\\\
+    \"}[5m]))\",\n          \"legendFormat\": \"{{name}} not_permitted\"\n       \
+    \ }\n      ]\n    },\n    {\n      \"id\": 21,\n      \"title\": \"Payment Reconciliation\
+    \ Backlog\",\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8,\
+    \ \"w\": 12, \"x\": 0, \"y\": 96 },\n      \"targets\": [\n        {\n       \
+    \   \"expr\": \"max(happygallery_payment_confirm_reconciliation_backlog_count{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"reconciliation required\"\
+    \n        }\n      ]\n    },\n    {\n      \"id\": 22,\n      \"title\": \"Payment\
+    \ Reconciliation Oldest Action Age\",\n      \"type\": \"timeseries\",\n     \
+    \ \"gridPos\": { \"h\": 8, \"w\": 12, \"x\": 12, \"y\": 96 },\n      \"targets\"\
+    : [\n        {\n          \"expr\": \"max(happygallery_payment_confirm_reconciliation_backlog_oldest_age_seconds{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"oldest action\"\n     \
+    \   }\n      ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"s\" } }\n\
+    \    },\n    {\n      \"id\": 23,\n      \"title\": \"Order Approval Backlog\"\
+    ,\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 12,\
+    \ \"x\": 0, \"y\": 104 },\n      \"targets\": [\n        {\n          \"expr\"\
+    : \"max(happygallery_order_approval_backlog_count{application=\\\"happygallery\\\
+    \"})\",\n          \"legendFormat\": \"pending approval\"\n        }\n      ]\n\
+    \    },\n    {\n      \"id\": 24,\n      \"title\": \"Order Approval Oldest Age\"\
+    ,\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8, \"w\": 12,\
+    \ \"x\": 12, \"y\": 104 },\n      \"targets\": [\n        {\n          \"expr\"\
+    : \"max(happygallery_order_approval_backlog_oldest_age_seconds{application=\\\"\
+    happygallery\\\"})\",\n          \"legendFormat\": \"oldest paid order\"\n   \
+    \     }\n      ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"s\" }\
+    \ }\n    },\n    {\n      \"id\": 25,\n      \"title\": \"Booking Cancellation\
+    \ Task Backlog\",\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\"\
+    : 8, \"w\": 12, \"x\": 0, \"y\": 112 },\n      \"targets\": [\n        {\n   \
+    \       \"expr\": \"max(happygallery_booking_cancellation_task_backlog_count{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"pending task\"\n      \
+    \  }\n      ]\n    },\n    {\n      \"id\": 26,\n      \"title\": \"Booking Cancellation\
+    \ Task Oldest Age\",\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"\
+    h\": 8, \"w\": 12, \"x\": 12, \"y\": 112 },\n      \"targets\": [\n        {\n\
+    \          \"expr\": \"max(happygallery_booking_cancellation_task_backlog_oldest_age_seconds{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"oldest task\"\n       \
+    \ }\n      ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"s\" } }\n\
+    \    },\n    {\n      \"id\": 27,\n      \"title\": \"Customer Session Revocation\
+    \ Failures\",\n      \"type\": \"timeseries\",\n      \"gridPos\": { \"h\": 8,\
+    \ \"w\": 24, \"x\": 0, \"y\": 120 },\n      \"targets\": [\n        {\n      \
+    \    \"expr\": \"increase(happygallery_customer_session_revocation_failed_total{application=\\\
+    \"happygallery\\\"}[5m])\",\n          \"legendFormat\": \"failed revocations\"\
+    \n        }\n      ]\n    },\n    {\n      \"id\": 28,\n      \"title\": \"SmartStore\
+    \ Order Action Reconciliation Backlog\",\n      \"type\": \"timeseries\",\n  \
+    \    \"gridPos\": { \"h\": 8, \"w\": 12, \"x\": 0, \"y\": 128 },\n      \"targets\"\
+    : [\n        {\n          \"expr\": \"max(happygallery_smartstore_order_action_reconciliation_backlog_count{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"unresolved actions\"\n\
+    \        }\n      ]\n    },\n    {\n      \"id\": 29,\n      \"title\": \"SmartStore\
+    \ Order Action Reconciliation Oldest Age\",\n      \"type\": \"timeseries\",\n\
+    \      \"gridPos\": { \"h\": 8, \"w\": 12, \"x\": 12, \"y\": 128 },\n      \"\
+    targets\": [\n        {\n          \"expr\": \"max(happygallery_smartstore_order_action_reconciliation_backlog_oldest_age_seconds{application=\\\
+    \"happygallery\\\"})\",\n          \"legendFormat\": \"oldest unresolved action\"\
+    \n        }\n      ],\n      \"fieldConfig\": { \"defaults\": { \"unit\": \"s\"\
+    \ } }\n    },\n    {\n      \"id\": 30,\n      \"title\": \"개인정보 정리 실패 항목\",\n\
+    \      \"type\": \"timeseries\",\n      \"gridPos\": {\n        \"h\": 8,\n  \
+    \      \"w\": 24,\n        \"x\": 0,\n        \"y\": 136\n      },\n      \"targets\"\
+    : [\n        {\n          \"expr\": \"max by (application, exported_job, reason)\
+    \ (max_over_time(happygallery_batch_last_failure_seconds{application=\\\"happygallery\\\
+    \",background_enabled!=\\\"false\\\",exported_job=\\\"personal_data_retention\\\
+    \"}[7d])) > bool on (application, exported_job) group_left max by (application,\
+    \ exported_job) (max_over_time(happygallery_batch_last_success_seconds{application=\\\
+    \"happygallery\\\",background_enabled!=\\\"false\\\",exported_job=\\\"personal_data_retention\\\
+    \"}[7d]))\",\n          \"legendFormat\": \"{{reason}}\",\n          \"refId\"\
+    : \"A\"\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\":\
+    \ {\n          \"unit\": \"short\"\n        }\n      },\n      \"description\"\
+    : \"최근 7일의 항목별 실패 시각이 마지막 전체 정상 완료보다 늦으면 1. Pod 교체 후에도 Prometheus 이력을 비교한다.\"\n\
+    \    }\n  ],\n  \"schemaVersion\": 39\n}\n"
 kind: ConfigMap
 metadata:
   name: grafana-dashboards
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 ---
 apiVersion: v1
 data:
-  alerts.yml: |
-    groups:
-      - name: happygallery-system
-        rules:
-          - alert: HighErrorRate
-            expr: |
-              (
-                sum(rate(http_server_requests_seconds_count{application="happygallery",status=~"5.."}[5m]))
-                /
-                clamp_min(sum(rate(http_server_requests_seconds_count{application="happygallery"}[5m])), 0.001)
-              ) > 0.1
-              and
-              sum(increase(http_server_requests_seconds_count{application="happygallery"}[5m])) >= 20
-            for: 2m
-            labels:
-              severity: critical
-            annotations:
-              summary: "최근 5분 HTTP 요청 20건 이상에서 5xx 비율이 10%를 초과했습니다"
-
-          - alert: LowTrafficHttpErrors
-            expr: |
-              sum(increase(http_server_requests_seconds_count{application="happygallery",status=~"5.."}[15m])) >= 3
-              and
-              sum(increase(http_server_requests_seconds_count{application="happygallery"}[5m])) < 20
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "저트래픽 구간에서 최근 15분 5xx가 3건 이상 발생했습니다"
-
-          - alert: HighResponseLatency
-            expr: histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{application="happygallery"}[5m])) > 2
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "HTTP p95 응답 시간이 2초를 초과합니다 ({{ $value | printf \"%.2f\" }}s)"
-
-          - alert: HikariPoolExhaustion
-            expr: hikaricp_connections_active{application="happygallery"} / hikaricp_connections_max{application="happygallery"} > 0.8
-            for: 3m
-            labels:
-              severity: warning
-            annotations:
-              summary: "HikariCP 커넥션 풀 사용률이 80%를 초과합니다"
-
-          - alert: JvmHeapHigh
-            expr: jvm_memory_used_bytes{application="happygallery",area="heap"} / jvm_memory_max_bytes{application="happygallery",area="heap"} > 0.85
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "JVM 힙 사용률이 85%를 초과합니다"
-
-          - alert: PaymentExecutorQueueHigh
-            expr: |
-              executor_queued_tasks{application="happygallery",name="paymentTimeoutExecutor"}
-              /
-              clamp_min(
-                executor_queued_tasks{application="happygallery",name="paymentTimeoutExecutor"}
-                + executor_queue_remaining_tasks{application="happygallery",name="paymentTimeoutExecutor"},
-                1
-              ) > 0.8
-            for: 2m
-            labels:
-              severity: warning
-            annotations:
-              summary: "PG 호출 대기열 사용률이 80%를 초과합니다"
-
-          - alert: PaymentExecutorRejected
-            expr: increase(happygallery_payment_executor_rejected_total{application="happygallery"}[5m]) > 0
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "최근 5분 동안 PG 호출 대기열 거절이 발생했습니다 ({{ $value | printf \"%.0f\" }}건)"
-
-          - alert: DurableSignalExecutorRejected
-            expr: |
-              sum by (executor) (
-                increase(happygallery_async_executor_rejected_total{application="happygallery"}[5m])
-              ) > 0
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "{{ $labels.executor }} 커밋 후 실행 신호가 거절되어 DB 복구 경로로 이관됐습니다 ({{ $value | printf \"%.0f\" }}건)"
-
-          - alert: DurableSignalExecutorQueueHigh
-            expr: |
-              max by (name) (
-                executor_queued_tasks{application="happygallery",name=~"notificationExecutor|refundExecutor"}
-                /
-                clamp_min(
-                  executor_queued_tasks{application="happygallery",name=~"notificationExecutor|refundExecutor"}
-                  + executor_queue_remaining_tasks{application="happygallery",name=~"notificationExecutor|refundExecutor"},
-                  1
-                )
-              ) > 0.8
-            for: 2m
-            labels:
-              severity: warning
-            annotations:
-              summary: "{{ $labels.name }} 커밋 후 실행 신호 대기열 사용률이 80%를 초과했습니다"
-
-          - alert: PaymentCircuitBreakerOpen
-            expr: |
-              max by (name) (resilience4j_circuitbreaker_state{application="happygallery",name="paymentProvider",state="open"}) == 1
-              or
-              sum by (name) (increase(resilience4j_circuitbreaker_not_permitted_calls_total{application="happygallery",name="paymentProvider"}[2m])) > 0
-            labels:
-              severity: critical
-            annotations:
-              summary: "PG 서킷 브레이커가 열렸거나 최근 호출을 차단했습니다"
-
-          - alert: PaymentConfirmReconciliationRequired
-            expr: increase(happygallery_payment_confirm_reconciliation_required_total{application="happygallery"}[5m]) > 0
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "PG 멱등 안전 기간을 지나 수동 대사가 필요한 결제가 발생했습니다 ({{ $value | printf \"%.0f\" }}건)"
-
-          - alert: PaymentReconciliationRequiredBacklog
-            expr: max(happygallery_payment_confirm_reconciliation_backlog_count{application="happygallery"}) > 0
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "운영자 대사가 필요한 결제가 DB backlog에 남아 있습니다"
-
-          - alert: RefundActionRequiredBacklog
-            expr: max(happygallery_refund_backlog_count{application="happygallery",status=~"failed|reconciliation_required"}) > 0
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "운영자 확인이 필요한 환불이 DB backlog에 남아 있습니다"
-
-          - alert: RefundRecoveryBacklogStalled
-            expr: max(happygallery_refund_backlog_oldest_age_seconds{application="happygallery",status=~"requested|processing|retryable"}) > 300
-            for: 2m
-            labels:
-              severity: critical
-            annotations:
-              summary: "자동 복구 대상 환불이 상태별 처리 기준 시각을 5분 넘겼습니다"
-
-          - alert: NotificationTimeoutExecutorQueueHigh
-            expr: |
-              max by (name) (
-                executor_queued_tasks{application="happygallery",name=~"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor"}
-                /
-                clamp_min(
-                  executor_queued_tasks{application="happygallery",name=~"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor"}
-                  + executor_queue_remaining_tasks{application="happygallery",name=~"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor"},
-                  1
-                )
-              ) > 0.8
-            for: 2m
-            labels:
-              severity: warning
-            annotations:
-              summary: "{{ $labels.name }} 대기열 사용률이 80%를 초과합니다"
-
-          - alert: NotificationTimeoutExecutorRejected
-            expr: |
-              sum by (__name__) (
-                increase({application="happygallery",__name__=~"happygallery_notification_(alimtalk|sms|phone_verification|email_verification)_executor_rejected_total"}[5m])
-              ) > 0
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "{{ $labels.__name__ }} 대기열 거절이 발생했습니다 ({{ $value | printf \"%.0f\" }}건)"
-
-          - alert: NotificationCircuitBreakerOpen
-            expr: |
-              max by (name) (resilience4j_circuitbreaker_state{application="happygallery",name=~"alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification",state="open"}) == 1
-              or
-              sum by (name) (increase(resilience4j_circuitbreaker_not_permitted_calls_total{application="happygallery",name=~"alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification"}[2m])) > 0
-            labels:
-              severity: warning
-            annotations:
-              summary: "{{ $labels.name }} 서킷 브레이커가 열렸거나 최근 호출을 차단했습니다"
-
-          - alert: NotificationOutboxFailed
-            expr: increase(happygallery_notification_outbox_failed_total{application="happygallery"}[5m]) > 0
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "자동 재시도를 모두 소진한 알림이 발생했습니다 ({{ $value | printf \"%.0f\" }}건)"
-
-          - alert: NotificationOutboxFailedBacklog
-            expr: max(happygallery_notification_outbox_backlog_count{application="happygallery",status="failed"}) > 0
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "운영자 재처리를 기다리는 실패 알림이 남아 있습니다"
-
-          - alert: NotificationOutboxProcessingStalled
-            expr: max(happygallery_notification_outbox_backlog_oldest_age_seconds{application="happygallery",status="processing"}) > 120
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "알림 outbox 선점이 2분 넘게 완료되지 않았습니다"
-
-          - alert: NotificationOutboxPendingStalled
-            expr: max(happygallery_notification_outbox_backlog_oldest_age_seconds{application="happygallery",status="pending"}) > 60
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "알림 outbox가 재시도 예정 시각을 1분 넘겼습니다"
-
-          - alert: NotificationDeliveryResultCheckStalled
-            expr: max(happygallery_notification_outbox_backlog_oldest_age_seconds{application="happygallery",status="delivery_checking"}) > 120
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "알림 최종 수신 결과 조회가 2분 넘게 완료되지 않았습니다"
-
-          - alert: NotificationDeliveryResultPendingStalled
-            expr: max(happygallery_notification_outbox_backlog_oldest_age_seconds{application="happygallery",status="delivery_pending"}) > 60
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "알림 최종 수신 결과 조회 예정 시각을 1분 넘겼습니다"
-
-          - alert: NotificationLogPersistenceFailed
-            expr: increase(happygallery_notification_log_persistence_failed_total{application="happygallery"}[5m]) > 0
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "외부 알림 결과의 감사 이력 저장이 실패했습니다 ({{ $value | printf \"%.0f\" }}건)"
-
-          - alert: AdminSessionValidationFailed
-            expr: increase(happygallery_admin_session_validation_failures_total{application="happygallery"}[5m]) > 0
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "저장된 관리자 세션 복호화 또는 역직렬화가 실패했습니다"
-
-          - alert: CustomerSessionRevocationFailed
-            expr: increase(happygallery_customer_session_revocation_failed_total{application="happygallery"}[5m]) > 0
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "회원 자격 증명 변경 후 이전 Redis 세션 폐기가 실패했습니다 ({{ $value | printf \"%.0f\" }}건)"
-
-          - alert: OrderApprovalPending
-            expr: max(happygallery_order_approval_backlog_count{application="happygallery"}) > 0
-            for: 1m
-            labels:
-              severity: warning
-              category: business
-            annotations:
-              summary: "승인 대기 주문이 DB에 남아 있습니다. 관리자 오늘 할 일에서 확인하세요"
-
-          - alert: BookingCancellationTaskPending
-            expr: max(happygallery_booking_cancellation_task_backlog_count{application="happygallery"}) > 0
-            for: 1m
-            labels:
-              severity: warning
-              category: business
-            annotations:
-              summary: "운영자가 마무리해야 하는 예약 취소 후속 작업이 DB에 남아 있습니다"
-
-          - alert: OrderApprovalDeadlineApproaching
-            expr: max(happygallery_order_approval_backlog_oldest_age_seconds{application="happygallery"}) > 64800
-            for: 5m
-            labels:
-              severity: critical
-              category: business
-            annotations:
-              summary: "승인 마감까지 6시간 이하로 남은 결제 주문이 있습니다"
-
-          - alert: BatchExecutionFailed
-            expr: >-
-              (increase(happygallery_batch_duration_seconds_count{application="happygallery",status=~"partial|failed"}[10m]) > 0)
-              unless on (application, exported_job)
-              happygallery_batch_last_failure_seconds{application="happygallery",exported_job="personal_data_retention"}
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "최근 10분 동안 배치 실패 또는 부분 실패가 발생했습니다 ({{ $value | printf \"%.0f\" }}회)"
-
-          - alert: PersonalDataRetentionFailed
-            expr: >-
-              max by (application, exported_job, reason) (
-                max_over_time(happygallery_batch_last_failure_seconds{application="happygallery",exported_job="personal_data_retention"}[7d])
-              )
-              > on (application, exported_job) group_left
-              max by (application, exported_job) (
-                max_over_time(happygallery_batch_last_success_seconds{application="happygallery",exported_job="personal_data_retention"}[7d])
-              )
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "개인정보 보존 정리 실패: {{ $labels.reason }}"
-              description: "최근 7일의 마지막 실패가 마지막 정상 완료보다 늦습니다. Pod 교체 후에도 보존된 지표로 비교하며 전체 배치 정상 완료 시 해제합니다. 실패 시각(UTC): {{ $value | humanizeTimestamp }}. 7일간 지표가 없으면 감지가 종료될 수 있으므로 수집 상태도 확인하세요."
-
-          - alert: BatchRecoveryStalled
-            expr: time() - min(happygallery_batch_last_success_seconds{application="happygallery",exported_job=~"refund_recovery|payment_confirm_recovery|payment_attempt_expiry"}) > 300
-            for: 2m
-            labels:
-              severity: critical
-            annotations:
-              summary: "결제·환불 복구 배치가 5분 넘게 정상 완료되지 않았습니다"
-
-          - alert: SmartStoreRealtimeBatchStalled
-            expr: (time() - min(happygallery_batch_last_success_seconds{application="happygallery",exported_job=~"smartstore_order_sync|smartstore_stock_sync"}) > 300) and (time() - min(process_start_time_seconds{application="happygallery"}) > 300)
-            for: 2m
-            labels:
-              severity: critical
-            annotations:
-              summary: "스마트스토어 주문·재고 동기화가 5분 넘게 정상 완료되지 않았습니다"
-
-          - alert: SmartStoreOrderActionReconciliationRequired
-            expr: max(happygallery_smartstore_order_action_reconciliation_backlog_count{application="happygallery"}) > 0
-            for: 2m
-            labels:
-              severity: warning
-              category: business
-            annotations:
-              summary: "처리 결과를 확인해야 하는 스마트스토어 주문 요청이 있습니다"
-
-          - alert: SmartStoreSettlementBatchStalled
-            expr: (time() - min(happygallery_batch_last_success_seconds{application="happygallery",exported_job="smartstore_settlement_sync"}) > 7200) and (time() - min(process_start_time_seconds{application="happygallery"}) > 7200)
-            for: 5m
-            labels:
-              severity: critical
-            annotations:
-              summary: "스마트스토어 정산 대사가 2시간 넘게 정상 완료되지 않았습니다"
-
-          - alert: HourlyBusinessBatchStalled
-            expr: (time() - min(happygallery_batch_last_success_seconds{application="happygallery",exported_job=~"order_auto_refund|pickup_expire|pickup_deadline_reminder|pass_expiry_notification|booking_d1_reminder|booking_same_day_reminder"}) > 7200) and (time() - min(process_start_time_seconds{application="happygallery"}) > 7200)
-            for: 5m
-            labels:
-              severity: critical
-            annotations:
-              summary: "시간 단위 주문·픽업 배치가 2시간 넘게 정상 완료되지 않았습니다"
-
-          - alert: DailyBusinessBatchStalled
-            expr: (time() - min(happygallery_batch_last_success_seconds{application="happygallery",exported_job=~"pass_expiry|personal_data_retention"}) > 108000) and (time() - min(process_start_time_seconds{application="happygallery"}) > 108000)
-            for: 10m
-            labels:
-              severity: warning
-            annotations:
-              summary: "일 단위 만료·리마인드·보존 배치가 30시간 넘게 정상 완료되지 않았습니다"
-
-          - alert: MediaStorageCapacityHigh
-            expr: max(happygallery_media_storage_bytes{application="happygallery"}) > 4294967296
-            for: 10m
-            labels:
-              severity: warning
-            annotations:
-              summary: "이미지 저장소 사용량이 5Gi PVC의 80%를 넘었습니다"
-
-          - alert: MediaStorageRefreshFailed
-            expr: increase(happygallery_media_storage_refresh_failed_total{application="happygallery"}[10m]) > 0
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "최근 10분 동안 이미지 저장소 사용량 갱신이 실패했습니다"
-
-          - alert: MediaStorageRefreshStalled
-            expr: (time() - max(happygallery_media_storage_last_success_seconds{application="happygallery"}) > 900) and (time() - min(process_start_time_seconds{application="happygallery"}) > 900)
-            for: 2m
-            labels:
-              severity: warning
-            annotations:
-              summary: "이미지 저장소 사용량이 15분 넘게 갱신되지 않았습니다"
-
-          - alert: OperationalBacklogRefreshFailed
-            expr: increase(happygallery_operational_backlog_refresh_failures_total{application="happygallery"}[5m]) > 0
-            for: 1m
-            labels:
-              severity: warning
-            annotations:
-              summary: "최근 5분 동안 운영 backlog DB 스냅샷 갱신이 실패했습니다"
-
-          - alert: OperationalBacklogRefreshStalled
-            expr: max by (source) (happygallery_operational_backlog_refresh_age_seconds{application="happygallery"}) > 60
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "{{ $labels.source }} backlog 스냅샷이 1분 넘게 갱신되지 않았습니다"
-
-          - alert: AppDown
-            expr: up{job="happygallery"} == 0
-            for: 1m
-            labels:
-              severity: critical
-            annotations:
-              summary: "happyGallery 앱 또는 필수 DB·Redis 의존성이 준비되지 않았습니다"
+  alerts.yml: "groups:\n  - name: happygallery-system\n    rules:\n      - alert:\
+    \ HighErrorRate\n        expr: |\n          (\n            sum(rate(http_server_requests_seconds_count{application=\"\
+    happygallery\",status=~\"5..\"}[5m]))\n            /\n            clamp_min(sum(rate(http_server_requests_seconds_count{application=\"\
+    happygallery\"}[5m])), 0.001)\n          ) > 0.1\n          and\n          sum(increase(http_server_requests_seconds_count{application=\"\
+    happygallery\"}[5m])) >= 20\n        for: 2m\n        labels:\n          severity:\
+    \ critical\n        annotations:\n          summary: \"최근 5분 HTTP 요청 20건 이상에서\
+    \ 5xx 비율이 10%를 초과했습니다\"\n\n      - alert: LowTrafficHttpErrors\n        expr:\
+    \ |\n          sum(increase(http_server_requests_seconds_count{application=\"\
+    happygallery\",status=~\"5..\"}[15m])) >= 3\n          and\n          sum(increase(http_server_requests_seconds_count{application=\"\
+    happygallery\"}[5m])) < 20\n        for: 1m\n        labels:\n          severity:\
+    \ warning\n        annotations:\n          summary: \"저트래픽 구간에서 최근 15분 5xx가 3건\
+    \ 이상 발생했습니다\"\n\n      - alert: HighResponseLatency\n        expr: histogram_quantile(0.95,\
+    \ rate(http_server_requests_seconds_bucket{application=\"happygallery\"}[5m]))\
+    \ > 2\n        for: 5m\n        labels:\n          severity: warning\n       \
+    \ annotations:\n          summary: \"HTTP p95 응답 시간이 2초를 초과합니다 ({{ $value | printf\
+    \ \\\"%.2f\\\" }}s)\"\n\n      - alert: HikariPoolExhaustion\n        expr: hikaricp_connections_active{application=\"\
+    happygallery\"} / hikaricp_connections_max{application=\"happygallery\"} > 0.8\n\
+    \        for: 3m\n        labels:\n          severity: warning\n        annotations:\n\
+    \          summary: \"HikariCP 커넥션 풀 사용률이 80%를 초과합니다\"\n\n      - alert: JvmHeapHigh\n\
+    \        expr: jvm_memory_used_bytes{application=\"happygallery\",area=\"heap\"\
+    } / jvm_memory_max_bytes{application=\"happygallery\",area=\"heap\"} > 0.85\n\
+    \        for: 5m\n        labels:\n          severity: warning\n        annotations:\n\
+    \          summary: \"JVM 힙 사용률이 85%를 초과합니다\"\n\n      - alert: PaymentExecutorQueueHigh\n\
+    \        expr: |\n          executor_queued_tasks{application=\"happygallery\"\
+    ,name=\"paymentTimeoutExecutor\"}\n          /\n          clamp_min(\n       \
+    \     executor_queued_tasks{application=\"happygallery\",name=\"paymentTimeoutExecutor\"\
+    }\n            + executor_queue_remaining_tasks{application=\"happygallery\",name=\"\
+    paymentTimeoutExecutor\"},\n            1\n          ) > 0.8\n        for: 2m\n\
+    \        labels:\n          severity: warning\n        annotations:\n        \
+    \  summary: \"PG 호출 대기열 사용률이 80%를 초과합니다\"\n\n      - alert: PaymentExecutorRejected\n\
+    \        expr: increase(happygallery_payment_executor_rejected_total{application=\"\
+    happygallery\"}[5m]) > 0\n        for: 1m\n        labels:\n          severity:\
+    \ warning\n        annotations:\n          summary: \"최근 5분 동안 PG 호출 대기열 거절이 발생했습니다\
+    \ ({{ $value | printf \\\"%.0f\\\" }}건)\"\n\n      - alert: DurableSignalExecutorRejected\n\
+    \        expr: |\n          sum by (executor) (\n            increase(happygallery_async_executor_rejected_total{application=\"\
+    happygallery\"}[5m])\n          ) > 0\n        for: 1m\n        labels:\n    \
+    \      severity: warning\n        annotations:\n          summary: \"{{ $labels.executor\
+    \ }} 커밋 후 실행 신호가 거절되어 DB 복구 경로로 이관됐습니다 ({{ $value | printf \\\"%.0f\\\" }}건)\"\
+    \n\n      - alert: DurableSignalExecutorQueueHigh\n        expr: |\n         \
+    \ max by (name) (\n            executor_queued_tasks{application=\"happygallery\"\
+    ,name=~\"notificationExecutor|refundExecutor\"}\n            /\n            clamp_min(\n\
+    \              executor_queued_tasks{application=\"happygallery\",name=~\"notificationExecutor|refundExecutor\"\
+    }\n              + executor_queue_remaining_tasks{application=\"happygallery\"\
+    ,name=~\"notificationExecutor|refundExecutor\"},\n              1\n          \
+    \  )\n          ) > 0.8\n        for: 2m\n        labels:\n          severity:\
+    \ warning\n        annotations:\n          summary: \"{{ $labels.name }} 커밋 후\
+    \ 실행 신호 대기열 사용률이 80%를 초과했습니다\"\n\n      - alert: PaymentCircuitBreakerOpen\n \
+    \       expr: |\n          max by (name) (resilience4j_circuitbreaker_state{application=\"\
+    happygallery\",name=\"paymentProvider\",state=\"open\"}) == 1\n          or\n\
+    \          sum by (name) (increase(resilience4j_circuitbreaker_not_permitted_calls_total{application=\"\
+    happygallery\",name=\"paymentProvider\"}[2m])) > 0\n        labels:\n        \
+    \  severity: critical\n        annotations:\n          summary: \"PG 서킷 브레이커가\
+    \ 열렸거나 최근 호출을 차단했습니다\"\n\n      - alert: PaymentConfirmReconciliationRequired\n\
+    \        expr: increase(happygallery_payment_confirm_reconciliation_required_total{application=\"\
+    happygallery\"}[5m]) > 0\n        for: 1m\n        labels:\n          severity:\
+    \ critical\n        annotations:\n          summary: \"PG 멱등 안전 기간을 지나 수동 대사가\
+    \ 필요한 결제가 발생했습니다 ({{ $value | printf \\\"%.0f\\\" }}건)\"\n\n      - alert: PaymentReconciliationRequiredBacklog\n\
+    \        expr: max(happygallery_payment_confirm_reconciliation_backlog_count{application=\"\
+    happygallery\"}) > 0\n        for: 1m\n        labels:\n          severity: critical\n\
+    \        annotations:\n          summary: \"운영자 대사가 필요한 결제가 DB backlog에 남아 있습니다\"\
+    \n\n      - alert: RefundActionRequiredBacklog\n        expr: max(happygallery_refund_backlog_count{application=\"\
+    happygallery\",status=~\"failed|reconciliation_required\"}) > 0\n        for:\
+    \ 1m\n        labels:\n          severity: critical\n        annotations:\n  \
+    \        summary: \"운영자 확인이 필요한 환불이 DB backlog에 남아 있습니다\"\n\n      - alert: RefundRecoveryBacklogStalled\n\
+    \        expr: max(happygallery_refund_backlog_oldest_age_seconds{application=\"\
+    happygallery\",status=~\"requested|processing|retryable\"}) > 300\n        for:\
+    \ 2m\n        labels:\n          severity: critical\n        annotations:\n  \
+    \        summary: \"자동 복구 대상 환불이 상태별 처리 기준 시각을 5분 넘겼습니다\"\n\n      - alert: NotificationTimeoutExecutorQueueHigh\n\
+    \        expr: |\n          max by (name) (\n            executor_queued_tasks{application=\"\
+    happygallery\",name=~\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\"\
+    }\n            /\n            clamp_min(\n              executor_queued_tasks{application=\"\
+    happygallery\",name=~\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\"\
+    }\n              + executor_queue_remaining_tasks{application=\"happygallery\"\
+    ,name=~\"alimtalkNotificationTimeoutExecutor|smsNotificationTimeoutExecutor|phoneVerificationTimeoutExecutor|emailVerificationTimeoutExecutor\"\
+    },\n              1\n            )\n          ) > 0.8\n        for: 2m\n     \
+    \   labels:\n          severity: warning\n        annotations:\n          summary:\
+    \ \"{{ $labels.name }} 대기열 사용률이 80%를 초과합니다\"\n\n      - alert: NotificationTimeoutExecutorRejected\n\
+    \        expr: |\n          sum by (__name__) (\n            increase({application=\"\
+    happygallery\",__name__=~\"happygallery_notification_(alimtalk|sms|phone_verification|email_verification)_executor_rejected_total\"\
+    }[5m])\n          ) > 0\n        for: 1m\n        labels:\n          severity:\
+    \ warning\n        annotations:\n          summary: \"{{ $labels.__name__ }} 대기열\
+    \ 거절이 발생했습니다 ({{ $value | printf \\\"%.0f\\\" }}건)\"\n\n      - alert: NotificationCircuitBreakerOpen\n\
+    \        expr: |\n          max by (name) (resilience4j_circuitbreaker_state{application=\"\
+    happygallery\",name=~\"alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\"\
+    ,state=\"open\"}) == 1\n          or\n          sum by (name) (increase(resilience4j_circuitbreaker_not_permitted_calls_total{application=\"\
+    happygallery\",name=~\"alimtalkNotification|smsNotification|phoneVerificationSms|emailVerification\"\
+    }[2m])) > 0\n        labels:\n          severity: warning\n        annotations:\n\
+    \          summary: \"{{ $labels.name }} 서킷 브레이커가 열렸거나 최근 호출을 차단했습니다\"\n\n   \
+    \   - alert: NotificationOutboxFailed\n        expr: increase(happygallery_notification_outbox_failed_total{application=\"\
+    happygallery\"}[5m]) > 0\n        for: 1m\n        labels:\n          severity:\
+    \ warning\n        annotations:\n          summary: \"자동 재시도를 모두 소진한 알림이 발생했습니다\
+    \ ({{ $value | printf \\\"%.0f\\\" }}건)\"\n\n      - alert: NotificationOutboxFailedBacklog\n\
+    \        expr: max(happygallery_notification_outbox_backlog_count{application=\"\
+    happygallery\",status=\"failed\"}) > 0\n        for: 5m\n        labels:\n   \
+    \       severity: warning\n        annotations:\n          summary: \"운영자 재처리를\
+    \ 기다리는 실패 알림이 남아 있습니다\"\n\n      - alert: NotificationOutboxProcessingStalled\n\
+    \        expr: max(happygallery_notification_outbox_backlog_oldest_age_seconds{application=\"\
+    happygallery\",status=\"processing\"}) > 120\n        for: 1m\n        labels:\n\
+    \          severity: critical\n        annotations:\n          summary: \"알림 outbox\
+    \ 선점이 2분 넘게 완료되지 않았습니다\"\n\n      - alert: NotificationOutboxPendingStalled\n\
+    \        expr: max(happygallery_notification_outbox_backlog_oldest_age_seconds{application=\"\
+    happygallery\",status=\"pending\"}) > 60\n        for: 1m\n        labels:\n \
+    \         severity: critical\n        annotations:\n          summary: \"알림 outbox가\
+    \ 재시도 예정 시각을 1분 넘겼습니다\"\n\n      - alert: NotificationDeliveryResultCheckStalled\n\
+    \        expr: max(happygallery_notification_outbox_backlog_oldest_age_seconds{application=\"\
+    happygallery\",status=\"delivery_checking\"}) > 120\n        for: 1m\n       \
+    \ labels:\n          severity: critical\n        annotations:\n          summary:\
+    \ \"알림 최종 수신 결과 조회가 2분 넘게 완료되지 않았습니다\"\n\n      - alert: NotificationDeliveryResultPendingStalled\n\
+    \        expr: max(happygallery_notification_outbox_backlog_oldest_age_seconds{application=\"\
+    happygallery\",status=\"delivery_pending\"}) > 60\n        for: 1m\n        labels:\n\
+    \          severity: critical\n        annotations:\n          summary: \"알림 최종\
+    \ 수신 결과 조회 예정 시각을 1분 넘겼습니다\"\n\n      - alert: NotificationLogPersistenceFailed\n\
+    \        expr: increase(happygallery_notification_log_persistence_failed_total{application=\"\
+    happygallery\"}[5m]) > 0\n        for: 1m\n        labels:\n          severity:\
+    \ warning\n        annotations:\n          summary: \"외부 알림 결과의 감사 이력 저장이 실패했습니다\
+    \ ({{ $value | printf \\\"%.0f\\\" }}건)\"\n\n      - alert: AdminSessionValidationFailed\n\
+    \        expr: increase(happygallery_admin_session_validation_failures_total{application=\"\
+    happygallery\"}[5m]) > 0\n        for: 1m\n        labels:\n          severity:\
+    \ critical\n        annotations:\n          summary: \"저장된 관리자 세션 복호화 또는 역직렬화가\
+    \ 실패했습니다\"\n\n      - alert: CustomerSessionRevocationFailed\n        expr: increase(happygallery_customer_session_revocation_failed_total{application=\"\
+    happygallery\"}[5m]) > 0\n        for: 1m\n        labels:\n          severity:\
+    \ critical\n        annotations:\n          summary: \"회원 자격 증명 변경 후 이전 Redis\
+    \ 세션 폐기가 실패했습니다 ({{ $value | printf \\\"%.0f\\\" }}건)\"\n\n      - alert: OrderApprovalPending\n\
+    \        expr: max(happygallery_order_approval_backlog_count{application=\"happygallery\"\
+    }) > 0\n        for: 1m\n        labels:\n          severity: warning\n      \
+    \    category: business\n        annotations:\n          summary: \"승인 대기 주문이\
+    \ DB에 남아 있습니다. 관리자 오늘 할 일에서 확인하세요\"\n\n      - alert: BookingCancellationTaskPending\n\
+    \        expr: max(happygallery_booking_cancellation_task_backlog_count{application=\"\
+    happygallery\"}) > 0\n        for: 1m\n        labels:\n          severity: warning\n\
+    \          category: business\n        annotations:\n          summary: \"운영자가\
+    \ 마무리해야 하는 예약 취소 후속 작업이 DB에 남아 있습니다\"\n\n      - alert: OrderApprovalDeadlineApproaching\n\
+    \        expr: max(happygallery_order_approval_backlog_oldest_age_seconds{application=\"\
+    happygallery\"}) > 64800\n        for: 5m\n        labels:\n          severity:\
+    \ critical\n          category: business\n        annotations:\n          summary:\
+    \ \"승인 마감까지 6시간 이하로 남은 결제 주문이 있습니다\"\n\n      - alert: BatchExecutionFailed\n\
+    \        expr: >-\n          (increase(happygallery_batch_duration_seconds_count{application=\"\
+    happygallery\",background_enabled!=\"false\",status=~\"partial|failed\"}[10m])\
+    \ > 0)\n          unless on (application, exported_job)\n          happygallery_batch_last_failure_seconds{application=\"\
+    happygallery\",background_enabled!=\"false\",exported_job=\"personal_data_retention\"\
+    }\n        for: 1m\n        labels:\n          severity: warning\n        annotations:\n\
+    \          summary: \"최근 10분 동안 배치 실패 또는 부분 실패가 발생했습니다 ({{ $value | printf \\\"\
+    %.0f\\\" }}회)\"\n\n      - alert: PersonalDataRetentionFailed\n        expr: >-\n\
+    \          max by (application, exported_job, reason) (\n            max_over_time(happygallery_batch_last_failure_seconds{application=\"\
+    happygallery\",background_enabled!=\"false\",exported_job=\"personal_data_retention\"\
+    }[7d])\n          )\n          > on (application, exported_job) group_left\n \
+    \         max by (application, exported_job) (\n            max_over_time(happygallery_batch_last_success_seconds{application=\"\
+    happygallery\",background_enabled!=\"false\",exported_job=\"personal_data_retention\"\
+    }[7d])\n          )\n        for: 1m\n        labels:\n          severity: warning\n\
+    \        annotations:\n          summary: \"개인정보 보존 정리 실패: {{ $labels.reason }}\"\
+    \n          description: \"최근 7일의 마지막 실패가 마지막 정상 완료보다 늦습니다. Pod 교체 후에도 보존된 지표로\
+    \ 비교하며 전체 배치 정상 완료 시 해제합니다. 실패 시각(UTC): {{ $value | humanizeTimestamp }}. 7일간\
+    \ 지표가 없으면 감지가 종료될 수 있으므로 수집 상태도 확인하세요.\"\n\n      - alert: BatchRecoveryStalled\n\
+    \        expr: time() - min(happygallery_batch_last_success_seconds{application=\"\
+    happygallery\",background_enabled!=\"false\",exported_job=~\"refund_recovery|payment_confirm_recovery|payment_attempt_expiry\"\
+    }) > 300\n        for: 2m\n        labels:\n          severity: critical\n   \
+    \     annotations:\n          summary: \"결제·환불 복구 배치가 5분 넘게 정상 완료되지 않았습니다\"\n\n\
+    \      - alert: SmartStoreRealtimeBatchStalled\n        expr: (time() - min(happygallery_batch_last_success_seconds{application=\"\
+    happygallery\",background_enabled!=\"false\",exported_job=~\"smartstore_order_sync|smartstore_stock_sync\"\
+    }) > 300) and (time() - min(process_start_time_seconds{application=\"happygallery\"\
+    ,background_enabled!=\"false\"}) > 300)\n        for: 2m\n        labels:\n  \
+    \        severity: critical\n        annotations:\n          summary: \"스마트스토어\
+    \ 주문·재고 동기화가 5분 넘게 정상 완료되지 않았습니다\"\n\n      - alert: SmartStoreOrderActionReconciliationRequired\n\
+    \        expr: max(happygallery_smartstore_order_action_reconciliation_backlog_count{application=\"\
+    happygallery\"}) > 0\n        for: 2m\n        labels:\n          severity: warning\n\
+    \          category: business\n        annotations:\n          summary: \"처리 결과를\
+    \ 확인해야 하는 스마트스토어 주문 요청이 있습니다\"\n\n      - alert: SmartStoreSettlementBatchStalled\n\
+    \        expr: (time() - min(happygallery_batch_last_success_seconds{application=\"\
+    happygallery\",background_enabled!=\"false\",exported_job=\"smartstore_settlement_sync\"\
+    }) > 7200) and (time() - min(process_start_time_seconds{application=\"happygallery\"\
+    ,background_enabled!=\"false\"}) > 7200)\n        for: 5m\n        labels:\n \
+    \         severity: critical\n        annotations:\n          summary: \"스마트스토어\
+    \ 정산 대사가 2시간 넘게 정상 완료되지 않았습니다\"\n\n      - alert: HourlyBusinessBatchStalled\n\
+    \        expr: (time() - min(happygallery_batch_last_success_seconds{application=\"\
+    happygallery\",background_enabled!=\"false\",exported_job=~\"order_auto_refund|pickup_expire|pickup_deadline_reminder|pass_expiry_notification|booking_d1_reminder|booking_same_day_reminder\"\
+    }) > 7200) and (time() - min(process_start_time_seconds{application=\"happygallery\"\
+    ,background_enabled!=\"false\"}) > 7200)\n        for: 5m\n        labels:\n \
+    \         severity: critical\n        annotations:\n          summary: \"시간 단위\
+    \ 주문·픽업 배치가 2시간 넘게 정상 완료되지 않았습니다\"\n\n      - alert: DailyBusinessBatchStalled\n\
+    \        expr: (time() - min(happygallery_batch_last_success_seconds{application=\"\
+    happygallery\",background_enabled!=\"false\",exported_job=~\"pass_expiry|personal_data_retention\"\
+    }) > 108000) and (time() - min(process_start_time_seconds{application=\"happygallery\"\
+    ,background_enabled!=\"false\"}) > 108000)\n        for: 10m\n        labels:\n\
+    \          severity: warning\n        annotations:\n          summary: \"일 단위\
+    \ 만료·리마인드·보존 배치가 30시간 넘게 정상 완료되지 않았습니다\"\n\n      - alert: MediaStorageCapacityHigh\n\
+    \        expr: max(happygallery_media_storage_bytes{application=\"happygallery\"\
+    }) > 4294967296\n        for: 10m\n        labels:\n          severity: warning\n\
+    \        annotations:\n          summary: \"이미지 저장소 사용량이 5Gi PVC의 80%를 넘었습니다\"\
+    \n\n      - alert: MediaStorageRefreshFailed\n        expr: increase(happygallery_media_storage_refresh_failed_total{application=\"\
+    happygallery\"}[10m]) > 0\n        for: 1m\n        labels:\n          severity:\
+    \ warning\n        annotations:\n          summary: \"최근 10분 동안 이미지 저장소 사용량 갱신이\
+    \ 실패했습니다\"\n\n      - alert: MediaStorageRefreshStalled\n        expr: (time()\
+    \ - max(happygallery_media_storage_last_success_seconds{application=\"happygallery\"\
+    }) > 900) and (time() - min(process_start_time_seconds{application=\"happygallery\"\
+    }) > 900)\n        for: 2m\n        labels:\n          severity: warning\n   \
+    \     annotations:\n          summary: \"이미지 저장소 사용량이 15분 넘게 갱신되지 않았습니다\"\n\n\
+    \      - alert: OperationalBacklogRefreshFailed\n        expr: increase(happygallery_operational_backlog_refresh_failures_total{application=\"\
+    happygallery\"}[5m]) > 0\n        for: 1m\n        labels:\n          severity:\
+    \ warning\n        annotations:\n          summary: \"최근 5분 동안 운영 backlog DB 스냅샷\
+    \ 갱신이 실패했습니다\"\n\n      - alert: OperationalBacklogRefreshStalled\n        expr:\
+    \ max by (source) (happygallery_operational_backlog_refresh_age_seconds{application=\"\
+    happygallery\"}) > 60\n        for: 1m\n        labels:\n          severity: critical\n\
+    \        annotations:\n          summary: \"{{ $labels.source }} backlog 스냅샷이\
+    \ 1분 넘게 갱신되지 않았습니다\"\n\n      - alert: AppDown\n        expr: up{job=\"happygallery\"\
+    } == 0\n        for: 1m\n        labels:\n          severity: critical\n     \
+    \   annotations:\n          summary: \"happyGallery 앱 또는 필수 DB·Redis 의존성이 준비되지\
+    \ 않았습니다\"\n\n      - alert: WorkerDown\n        expr: up{job=\"happygallery-worker\"\
+    } == 0\n        for: 2m\n        labels:\n          severity: critical\n     \
+    \   annotations:\n          summary: \"happyGallery Worker 수집에 실패했습니다. Pod와 배치\
+    \ 진행 상태를 확인하세요\"\n"
 kind: ConfigMap
 metadata:
   name: prometheus-alerts
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 ---
 apiVersion: v1
 data:
-  prometheus.yml: |-
-    global:
-      scrape_interval: 15s
-      evaluation_interval: 15s
-    rule_files:
-      - /etc/prometheus/rules/alerts.yml
-    alerting:
-      alertmanagers:
-        - static_configs:
-            - targets:
-                - alertmanager:9093
-    scrape_configs:
-      - job_name: happygallery
-        metrics_path: /actuator/prometheus
-        static_configs:
-          - targets:
-              - app-management:8081
+  prometheus.yml: "global:\n  scrape_interval: 15s\n  evaluation_interval: 15s\nrule_files:\n\
+    \  - /etc/prometheus/rules/alerts.yml\nalerting:\n  alertmanagers:\n    - static_configs:\n\
+    \        - targets:\n            - alertmanager:9093\nscrape_configs:\n  - job_name:\
+    \ happygallery\n    metrics_path: /actuator/prometheus\n    static_configs:\n\
+    \      - targets:\n          - app-management:8081\n  - job_name: happygallery-worker\n\
+    \    metrics_path: /actuator/prometheus\n    static_configs:\n      - targets:\
+    \ []"
 kind: ConfigMap
 metadata:
   labels:
@@ -1095,7 +570,7 @@ metadata:
   name: prometheus-config
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 ---
 apiVersion: v1
 kind: Service
@@ -1106,7 +581,7 @@ metadata:
   name: alertmanager
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ports:
   - name: http
@@ -1145,7 +620,7 @@ metadata:
   name: app-management
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ports:
   - name: management
@@ -1180,7 +655,7 @@ metadata:
   name: frontend-assets
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ports:
   - name: http
@@ -1199,7 +674,7 @@ metadata:
   name: grafana
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ports:
   - name: http
@@ -1218,7 +693,7 @@ metadata:
   name: mysql
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   clusterIP: None
   ports:
@@ -1237,7 +712,7 @@ metadata:
   name: prometheus
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ports:
   - name: http
@@ -1256,7 +731,7 @@ metadata:
   name: redis
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ports:
   - name: redis
@@ -1264,6 +739,22 @@ spec:
     targetPort: redis
   selector:
     app.kubernetes.io/name: redis
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker-management
+  namespace: happygallery
+  annotations:
+    argocd.argoproj.io/sync-wave: '-10'
+spec:
+  ports:
+  - name: management
+    port: 8081
+    targetPort: management
+  selector:
+    app.kubernetes.io/name: worker
   type: ClusterIP
 ---
 apiVersion: v1
@@ -1276,7 +767,7 @@ metadata:
   namespace: happygallery
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   accessModes:
   - ReadWriteOnce
@@ -1295,7 +786,7 @@ metadata:
   namespace: happygallery
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   accessModes:
   - ReadWriteOnce
@@ -1311,7 +802,7 @@ metadata:
   namespace: happygallery
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   accessModes:
   - ReadWriteOnce
@@ -1330,7 +821,7 @@ metadata:
   namespace: happygallery
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   accessModes:
   - ReadWriteOnce
@@ -1349,7 +840,7 @@ metadata:
   namespace: happygallery
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   accessModes:
   - ReadWriteOnce
@@ -1367,7 +858,7 @@ metadata:
   name: alertmanager
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   replicas: 1
   revisionHistoryLimit: 2
@@ -1385,15 +876,15 @@ spec:
       automountServiceAccountToken: false
       containers:
       - args:
-        - "--config.file=/etc/alertmanager/secrets/alertmanager.yml"
-        - "--storage.path=/alertmanager"
-        - "--cluster.listen-address="
+        - --config.file=/etc/alertmanager/secrets/alertmanager.yml
+        - --storage.path=/alertmanager
+        - --cluster.listen-address=
         image: prom/alertmanager:v0.32.1
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/-/healthy"
+            path: /-/healthy
             port: http
           periodSeconds: 20
           timeoutSeconds: 2
@@ -1404,7 +895,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/-/ready"
+            path: /-/ready
             port: http
           periodSeconds: 10
           timeoutSeconds: 2
@@ -1424,15 +915,15 @@ spec:
         startupProbe:
           failureThreshold: 20
           httpGet:
-            path: "/-/ready"
+            path: /-/ready
             port: http
           periodSeconds: 5
           timeoutSeconds: 2
         volumeMounts:
-        - mountPath: "/etc/alertmanager/secrets"
+        - mountPath: /etc/alertmanager/secrets
           name: notification-config
           readOnly: true
-        - mountPath: "/alertmanager"
+        - mountPath: /alertmanager
           name: data
       securityContext:
         fsGroup: 65532
@@ -1484,6 +975,8 @@ spec:
       - env:
         - name: HAPPYGALLERY_RUNTIME_MODE
           value: production
+        - name: APP_BACKGROUND_ENABLED
+          value: 'true'
         - name: APP_DEPLOYMENT_GUARD_ENABLED
           value: 'true'
         - name: SPRING_PROFILES_ACTIVE
@@ -1504,25 +997,25 @@ spec:
               key: REDIS_PASSWORD
               name: happygallery-redis
         - name: JAVA_TOOL_OPTIONS
-          value: "-XX:MaxRAMPercentage=75 -Djava.io.tmpdir=/tmp"
+          value: -XX:MaxRAMPercentage=75 -Djava.io.tmpdir=/tmp
         envFrom:
         - configMapRef:
             name: app-config
         - secretRef:
             name: happygallery-app
-        image: ghcr.io/ljkhyeong/happygallery-app:55612a22b36c4144a6130d40bfb9be977b9b00e1@sha256:ea6e93d971d0810cbe4a126e738e735823297aa76fe87bc40361f24d5e255845
+        image: ghcr.io/ljkhyeong/happygallery-app:efb087cb28d26a7cb5a4e1ebe601f030ae53277a@sha256:4ada807f5f6ceb4f4a498b8f951a1494352d78db143f7a5f329b8013322a528b
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
             exec:
               command:
               - sh
-              - "-ec"
+              - -ec
               - sleep 10
         livenessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/actuator/health/liveness"
+            path: /actuator/health/liveness
             port: management
           periodSeconds: 15
           timeoutSeconds: 3
@@ -1535,7 +1028,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/actuator/health/readiness"
+            path: /actuator/health/readiness
             port: management
           periodSeconds: 10
           timeoutSeconds: 3
@@ -1555,14 +1048,14 @@ spec:
         startupProbe:
           failureThreshold: 30
           httpGet:
-            path: "/actuator/health"
+            path: /actuator/health
             port: management
           periodSeconds: 10
           timeoutSeconds: 3
         volumeMounts:
-        - mountPath: "/tmp"
+        - mountPath: /tmp
           name: tmp
-        - mountPath: "/var/lib/happygallery/media"
+        - mountPath: /var/lib/happygallery/media
           name: media
       securityContext:
         fsGroup: 10001
@@ -1619,19 +1112,19 @@ spec:
               key: INDEXNOW_KEY
               name: happygallery-app
               optional: true
-        image: ghcr.io/ljkhyeong/happygallery-frontend:55612a22b36c4144a6130d40bfb9be977b9b00e1@sha256:2a92f90199128d9c6e954d24bab5e5c072497afb4bf3d3929a27afaa8026df14
+        image: ghcr.io/ljkhyeong/happygallery-frontend:efb087cb28d26a7cb5a4e1ebe601f030ae53277a@sha256:635dda9892bcd149281e6d39fb13a7de907d7a2bece7bef42c070757964b9beb
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
             exec:
               command:
               - sh
-              - "-ec"
+              - -ec
               - sleep 10
         livenessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/healthz"
+            path: /healthz
             port: http
           periodSeconds: 20
           timeoutSeconds: 2
@@ -1642,7 +1135,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/healthz"
+            path: /healthz
             port: http
           periodSeconds: 10
           timeoutSeconds: 2
@@ -1662,12 +1155,12 @@ spec:
         startupProbe:
           failureThreshold: 12
           httpGet:
-            path: "/healthz"
+            path: /healthz
             port: http
           periodSeconds: 5
           timeoutSeconds: 2
         volumeMounts:
-        - mountPath: "/tmp"
+        - mountPath: /tmp
           name: tmp
       securityContext:
         fsGroup: 101
@@ -1688,7 +1181,7 @@ metadata:
   name: frontend-assets
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   minReadySeconds: 10
   replicas: 1
@@ -1711,19 +1204,19 @@ spec:
       containers:
       - command:
         - node
-        - "/app/assets-server.mjs"
-        image: ghcr.io/ljkhyeong/happygallery-frontend:55612a22b36c4144a6130d40bfb9be977b9b00e1@sha256:2a92f90199128d9c6e954d24bab5e5c072497afb4bf3d3929a27afaa8026df14
+        - /app/assets-server.mjs
+        image: ghcr.io/ljkhyeong/happygallery-frontend:efb087cb28d26a7cb5a4e1ebe601f030ae53277a@sha256:635dda9892bcd149281e6d39fb13a7de907d7a2bece7bef42c070757964b9beb
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
             exec:
               command:
               - sh
-              - "-ec"
+              - -ec
               - sleep 10
         livenessProbe:
           httpGet:
-            path: "/healthz"
+            path: /healthz
             port: http
           periodSeconds: 20
         name: frontend-assets
@@ -1732,7 +1225,7 @@ spec:
           name: http
         readinessProbe:
           httpGet:
-            path: "/healthz"
+            path: /healthz
             port: http
           periodSeconds: 5
         resources:
@@ -1749,16 +1242,16 @@ spec:
             - ALL
           readOnlyRootFilesystem: true
         volumeMounts:
-        - mountPath: "/assets"
+        - mountPath: /assets
           name: assets
           readOnly: true
       initContainers:
       - command:
         - node
-        - "/app/publish-assets.mjs"
-        - "/app/build/client/assets"
-        - "/assets"
-        image: ghcr.io/ljkhyeong/happygallery-frontend:55612a22b36c4144a6130d40bfb9be977b9b00e1@sha256:2a92f90199128d9c6e954d24bab5e5c072497afb4bf3d3929a27afaa8026df14
+        - /app/publish-assets.mjs
+        - /app/build/client/assets
+        - /assets
+        image: ghcr.io/ljkhyeong/happygallery-frontend:efb087cb28d26a7cb5a4e1ebe601f030ae53277a@sha256:635dda9892bcd149281e6d39fb13a7de907d7a2bece7bef42c070757964b9beb
         imagePullPolicy: IfNotPresent
         name: publish-assets
         resources:
@@ -1775,7 +1268,7 @@ spec:
             - ALL
           readOnlyRootFilesystem: true
         volumeMounts:
-        - mountPath: "/assets"
+        - mountPath: /assets
           name: assets
       securityContext:
         fsGroup: 101
@@ -1799,7 +1292,7 @@ metadata:
   name: grafana
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   replicas: 1
   revisionHistoryLimit: 2
@@ -1834,13 +1327,13 @@ spec:
         - name: GF_SECURITY_DISABLE_GRAVATAR
           value: 'true'
         - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
-          value: "/var/lib/grafana/dashboards/system.json"
+          value: /var/lib/grafana/dashboards/system.json
         image: grafana/grafana:13.1.0
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/api/health"
+            path: /api/health
             port: http
           periodSeconds: 20
           timeoutSeconds: 2
@@ -1851,7 +1344,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/api/health"
+            path: /api/health
             port: http
           periodSeconds: 10
           timeoutSeconds: 2
@@ -1871,25 +1364,25 @@ spec:
         startupProbe:
           failureThreshold: 30
           httpGet:
-            path: "/api/health"
+            path: /api/health
             port: http
           periodSeconds: 5
           timeoutSeconds: 2
         volumeMounts:
-        - mountPath: "/etc/grafana/provisioning/datasources/prometheus.yml"
+        - mountPath: /etc/grafana/provisioning/datasources/prometheus.yml
           name: config
           readOnly: true
           subPath: prometheus.yml
-        - mountPath: "/etc/grafana/provisioning/dashboards/dashboards.yml"
+        - mountPath: /etc/grafana/provisioning/dashboards/dashboards.yml
           name: config
           readOnly: true
           subPath: dashboards.yml
-        - mountPath: "/var/lib/grafana/dashboards"
+        - mountPath: /var/lib/grafana/dashboards
           name: dashboards
           readOnly: true
-        - mountPath: "/var/lib/grafana"
+        - mountPath: /var/lib/grafana
           name: data
-        - mountPath: "/tmp"
+        - mountPath: /tmp
           name: tmp
       securityContext:
         fsGroup: 472
@@ -1922,7 +1415,7 @@ metadata:
   name: prometheus
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   replicas: 1
   revisionHistoryLimit: 2
@@ -1940,15 +1433,15 @@ spec:
       automountServiceAccountToken: false
       containers:
       - args:
-        - "--config.file=/etc/prometheus/prometheus.yml"
-        - "--storage.tsdb.path=/prometheus"
-        - "--storage.tsdb.retention.time=7d"
+        - --config.file=/etc/prometheus/prometheus.yml
+        - --storage.tsdb.path=/prometheus
+        - --storage.tsdb.retention.time=7d
         image: prom/prometheus:v3.12.0-distroless
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/-/healthy"
+            path: /-/healthy
             port: http
           periodSeconds: 20
           timeoutSeconds: 2
@@ -1959,7 +1452,7 @@ spec:
         readinessProbe:
           failureThreshold: 3
           httpGet:
-            path: "/-/ready"
+            path: /-/ready
             port: http
           periodSeconds: 10
           timeoutSeconds: 2
@@ -1979,20 +1472,20 @@ spec:
         startupProbe:
           failureThreshold: 20
           httpGet:
-            path: "/-/ready"
+            path: /-/ready
             port: http
           periodSeconds: 5
           timeoutSeconds: 2
         volumeMounts:
-        - mountPath: "/etc/prometheus/prometheus.yml"
+        - mountPath: /etc/prometheus/prometheus.yml
           name: config
           readOnly: true
           subPath: prometheus.yml
-        - mountPath: "/etc/prometheus/rules/alerts.yml"
+        - mountPath: /etc/prometheus/rules/alerts.yml
           name: rules
           readOnly: true
           subPath: alerts.yml
-        - mountPath: "/prometheus"
+        - mountPath: /prometheus
           name: data
       securityContext:
         fsGroup: 65532
@@ -2022,7 +1515,7 @@ metadata:
   name: redis
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   replicas: 1
   revisionHistoryLimit: 2
@@ -2041,7 +1534,7 @@ spec:
       containers:
       - args:
         - sh
-        - "-ec"
+        - -ec
         - exec redis-server --save "" --appendonly no --notify-keyspace-events Egx
           --maxmemory 192mb --maxmemory-policy noeviction --requirepass "$REDIS_PASSWORD"
         envFrom:
@@ -2053,7 +1546,7 @@ spec:
           exec:
             command:
             - sh
-            - "-ec"
+            - -ec
             - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG
           failureThreshold: 3
           periodSeconds: 20
@@ -2066,7 +1559,7 @@ spec:
           exec:
             command:
             - sh
-            - "-ec"
+            - -ec
             - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG
           failureThreshold: 3
           periodSeconds: 10
@@ -2088,13 +1581,13 @@ spec:
           exec:
             command:
             - sh
-            - "-ec"
+            - -ec
             - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG
           failureThreshold: 20
           periodSeconds: 5
           timeoutSeconds: 3
         volumeMounts:
-        - mountPath: "/data"
+        - mountPath: /data
           name: data
       securityContext:
         fsGroup: 999
@@ -2110,6 +1603,140 @@ spec:
         name: data
 ---
 apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: worker
+    app.kubernetes.io/part-of: happygallery
+  name: worker
+  namespace: happygallery
+  annotations:
+    argocd.argoproj.io/sync-wave: '-1'
+spec:
+  minReadySeconds: 10
+  replicas: 0
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: worker
+        app.kubernetes.io/part-of: happygallery
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - env:
+        - name: HAPPYGALLERY_RUNTIME_MODE
+          value: production
+        - name: APP_DEPLOYMENT_GUARD_ENABLED
+          value: 'true'
+        - name: SPRING_PROFILES_ACTIVE
+          value: prod
+        - name: RATE_LIMIT_ENABLED
+          value: 'true'
+        - name: SESSION_SECURE_COOKIE
+          value: 'true'
+        - name: MANAGEMENT_PORT
+          value: '8081'
+        - name: FORWARD_HEADERS_STRATEGY
+          value: native
+        - name: ACTUATOR_HEALTH_SHOW_DETAILS
+          value: never
+        - name: SPRING_DATA_REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: REDIS_PASSWORD
+              name: happygallery-redis
+        - name: JAVA_TOOL_OPTIONS
+          value: -XX:MaxRAMPercentage=75 -Djava.io.tmpdir=/tmp
+        - name: APP_BACKGROUND_ENABLED
+          value: 'true'
+        - name: SERVER_PORT
+          value: '-1'
+        - name: SPRING_FLYWAY_ENABLED
+          value: 'false'
+        - name: DB_HIKARI_MAXIMUM_POOL_SIZE
+          value: '4'
+        - name: SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE
+          value: '1'
+        envFrom:
+        - configMapRef:
+            name: app-config
+        - secretRef:
+            name: happygallery-app
+        image: ghcr.io/ljkhyeong/happygallery-app:efb087cb28d26a7cb5a4e1ebe601f030ae53277a@sha256:4ada807f5f6ceb4f4a498b8f951a1494352d78db143f7a5f329b8013322a528b
+        imagePullPolicy: IfNotPresent
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - sh
+              - -ec
+              - sleep 10
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /actuator/health/liveness
+            port: management
+          periodSeconds: 15
+          timeoutSeconds: 3
+        name: worker
+        ports:
+        - containerPort: 8081
+          name: management
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /actuator/health/readiness
+            port: management
+          periodSeconds: 10
+          timeoutSeconds: 3
+        resources:
+          limits:
+            cpu: '1'
+            memory: 1Gi
+          requests:
+            cpu: 100m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health
+            port: management
+          periodSeconds: 10
+          timeoutSeconds: 3
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /var/lib/happygallery/media
+          name: media
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 45
+      volumes:
+      - emptyDir:
+          sizeLimit: 256Mi
+        name: tmp
+      - name: media
+        persistentVolumeClaim:
+          claimName: app-media
+---
+apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   labels:
@@ -2119,7 +1746,7 @@ metadata:
   namespace: happygallery
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   persistentVolumeClaimRetentionPolicy:
     whenDeleted: Retain
@@ -2138,11 +1765,11 @@ spec:
       automountServiceAccountToken: false
       containers:
       - args:
-        - "--character-set-server=utf8mb4"
-        - "--collation-server=utf8mb4_unicode_ci"
-        - "--default-time-zone=+00:00"
-        - "--wait_timeout=600"
-        - "--interactive_timeout=600"
+        - --character-set-server=utf8mb4
+        - --collation-server=utf8mb4_unicode_ci
+        - --default-time-zone=+00:00
+        - --wait_timeout=600
+        - --interactive_timeout=600
         envFrom:
         - secretRef:
             name: happygallery-mysql
@@ -2152,7 +1779,7 @@ spec:
           exec:
             command:
             - sh
-            - "-ec"
+            - -ec
             - mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent
           failureThreshold: 3
           periodSeconds: 20
@@ -2165,7 +1792,7 @@ spec:
           exec:
             command:
             - sh
-            - "-ec"
+            - -ec
             - mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent
           failureThreshold: 3
           periodSeconds: 10
@@ -2192,13 +1819,13 @@ spec:
           exec:
             command:
             - sh
-            - "-ec"
+            - -ec
             - mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent
           failureThreshold: 30
           periodSeconds: 10
           timeoutSeconds: 5
         volumeMounts:
-        - mountPath: "/var/lib/mysql"
+        - mountPath: /var/lib/mysql
           name: data
       securityContext:
         fsGroup: 999
@@ -2228,7 +1855,7 @@ metadata:
   name: happygallery-tls
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   dnsNames:
   - happy-gallery.com
@@ -2244,7 +1871,7 @@ metadata:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.middlewares: happygallery-security-headers@kubernetescrd
     traefik.ingress.kubernetes.io/router.priority: '100'
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
   name: happygallery-assets
   namespace: happygallery
 spec:
@@ -2258,7 +1885,7 @@ spec:
             name: frontend-assets
             port:
               name: http
-        path: "/assets"
+        path: /assets
         pathType: Prefix
   tls:
   - hosts:
@@ -2271,7 +1898,7 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web
     traefik.ingress.kubernetes.io/router.middlewares: happygallery-redirect-https@kubernetescrd
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
   labels:
     app.kubernetes.io/part-of: happygallery
   name: happygallery-http
@@ -2287,7 +1914,7 @@ spec:
             name: frontend
             port:
               name: http
-        path: "/"
+        path: /
         pathType: Prefix
 ---
 apiVersion: networking.k8s.io/v1
@@ -2296,7 +1923,7 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.middlewares: happygallery-security-headers@kubernetescrd
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
   labels:
     app.kubernetes.io/part-of: happygallery
   name: happygallery-https
@@ -2312,14 +1939,14 @@ spec:
             name: app
             port:
               name: http
-        path: "/api"
+        path: /api
         pathType: Prefix
       - backend:
           service:
             name: frontend
             port:
               name: http
-        path: "/"
+        path: /
         pathType: Prefix
   tls:
   - hosts:
@@ -2332,7 +1959,7 @@ metadata:
   name: allow-acme-http01-solver
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ingress:
   - from:
@@ -2357,13 +1984,16 @@ metadata:
   name: allow-app-to-mysql
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ingress:
   - from:
     - podSelector:
         matchLabels:
           app.kubernetes.io/name: app
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: worker
     - podSelector:
         matchLabels:
           app.kubernetes.io/name: key-rotation
@@ -2382,13 +2012,16 @@ metadata:
   name: allow-app-to-redis
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ingress:
   - from:
     - podSelector:
         matchLabels:
           app.kubernetes.io/name: app
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: worker
     - podSelector:
         matchLabels:
           app.kubernetes.io/name: key-rotation
@@ -2407,7 +2040,7 @@ metadata:
   name: allow-grafana-to-prometheus
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ingress:
   - from:
@@ -2429,7 +2062,7 @@ metadata:
   name: allow-ingress-to-app
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ingress:
   - from:
@@ -2468,7 +2101,7 @@ metadata:
   name: allow-ingress-to-assets
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ingress:
   - from:
@@ -2493,7 +2126,7 @@ metadata:
   name: allow-ingress-to-frontend
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ingress:
   - from:
@@ -2518,7 +2151,7 @@ metadata:
   name: allow-prometheus-to-alertmanager
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   ingress:
   - from:
@@ -2537,10 +2170,32 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: allow-prometheus-to-worker
+  namespace: happygallery
+  annotations:
+    argocd.argoproj.io/sync-wave: '-10'
+spec:
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+    ports:
+    - port: 8081
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  policyTypes:
+  - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: default-deny-ingress
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   podSelector: {}
   policyTypes:
@@ -2552,7 +2207,7 @@ metadata:
   name: redirect-https
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   redirectScheme:
     permanent: true
@@ -2564,7 +2219,7 @@ metadata:
   name: security-headers
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   headers:
     contentTypeNosniff: true
@@ -2581,7 +2236,7 @@ metadata:
   name: app-upstream
   namespace: happygallery
   annotations:
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   forwardingTimeouts:
     dialTimeout: 3s
@@ -2594,7 +2249,7 @@ metadata:
   name: letsencrypt-production
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
-    argocd.argoproj.io/sync-wave: "-10"
+    argocd.argoproj.io/sync-wave: '-10'
 spec:
   acme:
     email: jolri24@gmail.com
