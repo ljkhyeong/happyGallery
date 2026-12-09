@@ -8,8 +8,8 @@
 | CI | 기존 백엔드·웹 계약·프런트·브라우저 smoke·운영 구성 검사 |
 | 이미지 | 동일 실행에서 만든 이미지를 취약점 검사 후 재빌드 없이 GHCR에 게시 |
 | GitOps 승격 | 최신 main만 app/frontend digest·manifest·훅을 같은 commit으로 `gitops-production`에 게시 |
-| PreSync | 실제 운영 manifest 기준 호환성, 새 백업·R2 복구 묶음, 이미지 출처·digest, 정적 파일 보존, 배치 일시정지 |
-| Sync | Argo CD가 공통 리소스 → app → frontend 순서로 적용하고 health 확인 |
+| PreSync | 실제 운영 manifest 기준 호환성, 단계별 DB 전환의 Flyway 이력·데이터·실행 버전, 새 백업·R2 복구 묶음, 이미지 출처·digest, 정적 파일 보존, 배치 일시정지 |
+| Sync | Argo CD가 공통 리소스 → app → 활성 Worker → frontend 순서로 적용하고 health 확인 |
 | PostSync | 실제 이미지·구 Pod 종료·온라인 백업 표식·인증서·공개 경로 확인, current 기록과 배치 재개 |
 | SyncFail | 진행 중 release와 혼합 상태의 배치 일시정지 표식을 보존 |
 
@@ -58,8 +58,13 @@ Application은 `gitops-production`의 `production/*.yaml`만 읽는다. 이미�
 
 ```bash
 sudo install -d -m 755 /usr/local/lib/happygallery
-sudo install -o root -g root -m 644 deploy/k3s/scripts/gitops-control.rb /usr/local/lib/happygallery/gitops-control.rb
-sudo install -o root -g root -m 644 deploy/k3s/scripts/gitops-release.rb /usr/local/lib/happygallery/gitops-release.rb
+sudo apt-get install python3 python3-yaml
+python3 -c 'import yaml; import sys; assert sys.version_info >= (3, 10)'
+sudo install -o root -g root -m 644 \
+  deploy/k3s/scripts/gitops_control.py deploy/k3s/scripts/gitops_release.py \
+  deploy/k3s/scripts/ops_common.py deploy/k3s/scripts/gitops_hook.js \
+  deploy/k3s/scripts/schema_guard.py \
+  /usr/local/lib/happygallery/
 sudo install -o root -g root -m 755 deploy/k3s/scripts/cd-kubectl.sh /usr/local/libexec/happygallery-kubectl
 sudo install -o root -g root -m 644 deploy/k3s/systemd/happygallery-gitops.socket.example /etc/systemd/system/happygallery-gitops.socket
 sudo install -o root -g root -m 644 deploy/k3s/systemd/happygallery-gitops@.service.example /etc/systemd/system/happygallery-gitops@.service
@@ -68,7 +73,9 @@ sudo systemctl enable --now happygallery-gitops.socket
 sudo systemctl status happygallery-gitops.socket
 ```
 
-호스트에는 기존 Docker·k3s·Git·Ruby·flock·백업 도구가 필요하다. 운영 계정은 HTTPS origin에서 소스를 받을 수 있어야 한다. 실행기는 main에 포함된 소스와 현재 GitOps 브랜치의 release가 일치할 때만 준비한다. 요청은 단계·소스 SHA·두 digest·ACME 이메일·manifest 해시로 제한하고 임의 명령은 받지 않는다.
+호스트에는 기존 Docker·k3s·Git·Python 3.10 이상·PyYAML·flock·백업 도구가 필요하다. 운영 계정은 HTTPS origin에서 소스를 받을 수 있어야 한다. 실행기는 main에 포함된 소스와 현재 GitOps 브랜치의 release가 일치할 때만 준비한다. 요청은 단계·소스 SHA·두 digest·ACME 이메일·manifest 해시로 제한하고 임의 명령은 받지 않는다.
+
+단계별 DB 전환을 처음 배포하기 전에 위 설치 목록의 `gitops_control.py`와 `schema_guard.py`도 갱신한다. 호스트가 구버전 후보의 스크립트를 실행하기 전에 보존된 DB 전환 롤백 하한을 검사한다. 전환 JSON과 데이터 검증·재시도·복구 절차는 [롤링 배포 문서](rolling-deployments.md#flyway-이력을-이용한-확장축소)를 따른다.
 
 socket mode는 UID 101인 훅 Job이 접속하도록 `0666`, 부모 디렉터리는 `0755`다. 훅은 해당 디렉터리만 read-only hostPath로 마운트하고 API token·Secret·호스트 root 권한을 받지 않는다. 이 socket에 접근할 수 있는 호스트 사용자와 Pod는 게시된 release의 배포를 요청할 수 있으므로, 이 hostPath 사용 권한은 배포 운영 권한으로 관리한다. 노드 공용 `/run`이나 container runtime socket을 마운트하지 않는다.
 
@@ -88,8 +95,8 @@ GitOps manifest와 release 메타데이터는 `ghcr.io/ljkhyeong/happygallery-<�
 준비한 app/frontend 이미지가 이미 실행 중이면 구 Pod 종료 상태를 확인한 뒤 아래와 같이 저장된 요청의 complete 단계만 다시 실행할 수도 있다. 수동으로 진행 표식이나 배치 잠금 파일을 삭제하지 않는다.
 
 ```bash
-sudo -u ronaldo ruby -rjson -e 'request = JSON.parse(File.read("/home/ronaldo/.local/state/happygallery/cd/gitops-request.json")); puts JSON.generate(request.merge("phase" => "complete"))' |
-  sudo -u ronaldo env HOME=/home/ronaldo ruby /usr/local/lib/happygallery/gitops-control.rb
+sudo -u ronaldo python3 -c 'import json; request = json.load(open("/home/ronaldo/.local/state/happygallery/cd/gitops-request.json")); print(json.dumps(dict(request, phase="complete")))' |
+  sudo -u ronaldo env HOME=/home/ronaldo python3 /usr/local/lib/happygallery/gitops_control.py
 ```
 
 응답 `ok=true`와 실제 검증 성공을 확인하고 Application의 자동 동기화를 재개한다. 48시간이 지난 준비 상태나 적용되지 않은 서로 다른 이미지가 섞인 실패는 상태를 진단한 뒤 기존 복구 절차로 처리한다.
@@ -111,3 +118,5 @@ actionlint .github/workflows/ci.yml .github/workflows/production.yml
 - [Argo CD 배포 훅과 wave](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/)
 - [Argo CD 설치](https://argo-cd.readthedocs.io/en/stable/operator-manual/installation/)
 - [Argo CD v3.6.1](https://github.com/argoproj/argo-cd/releases/tag/v3.6.1)
+
+API·Worker 전환은 [worker.md](worker.md)를 따른다. 비활성화할 Worker는 app보다 먼저 축소한다. 실행 역할이 다른 release 간 image-only rollback은 사용하지 않는다.

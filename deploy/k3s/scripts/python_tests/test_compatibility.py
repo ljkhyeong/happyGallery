@@ -1,0 +1,84 @@
+"""이전 구현의 40개 회귀 테스트에서 수집한 계약 판정과 실제 Git 동작을 검증한다."""
+import copy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import rolling_release as rolling
+from openapi_compatibility import OpenapiCompatibility
+from ops_common import git
+
+VECTORS = json.loads(Path(__file__).with_name('compatibility_vectors.json').read_text())
+
+
+class CompatibilityTest(unittest.TestCase):
+    def test_openapi_기존_요청_응답_순환참조_판정을_유지한다(self):
+        for index, vector in enumerate(VECTORS['openapi']):
+            with self.subTest(index=index):
+                errors = OpenapiCompatibility(vector['old'], vector['new']).differences()
+                self.assertEqual(bool(vector['errors']), bool(errors), vector)
+
+    def test_SQL_보호설정_초기화_검토해시의_기존_판정을_유지한다(self):
+        for index, vector in enumerate(VECTORS['source']):
+            with self.subTest(index=index):
+                def blob(repo, revision, path):
+                    value = vector['blobs'].get(revision + ':' + path)
+                    if value is None:
+                        raise RuntimeError('Git 파일을 읽을 수 없습니다: ' + path)
+                    return value
+                def optional(repo, revision, path):
+                    return vector['blobs'].get(revision + ':' + path)
+                with patch.object(rolling, 'git_blob', blob), patch.object(rolling, 'git_blob_if_present', optional), patch.object(rolling, 'git_diff_statuses', return_value=vector['statuses']):
+                    if vector['failed']:
+                        with self.assertRaises((ValueError, RuntimeError, KeyError, TypeError)):
+                            rolling.validate_source_compatibility('.', 'old', 'new', vector['paths'])
+                    else:
+                        self.assertEqual(vector.get('result'), rolling.validate_source_compatibility('.', 'old', 'new', vector['paths']))
+
+    def test_SQL_문자열과_주석이_파괴적인_명령을_숨기지_못한다(self):
+        for sql in ["ALTER TABLE t ADD x INT NULL; DROP TABLE users", "/*! DROP TABLE users */", '/* unfinished']:
+            with self.subTest(sql=sql):
+                try:
+                    statements = rolling.sql_statements(sql)
+                    self.assertFalse(all(rolling.expand_statement(statement) for statement in statements))
+                except ValueError:
+                    pass
+        self.assertEqual(["CREATE TABLE t (x VARCHAR(10) DEFAULT ';')"], rolling.sql_statements("-- start\nCREATE TABLE t (x VARCHAR(10) DEFAULT ';');"))
+
+    def test_기반_서비스의_이미지_변경과_probe_삭제를_차단한다(self):
+        original = {'spec': {'template': {'spec': {'containers': [{'image': 'mysql:8.4', 'readinessProbe': {'periodSeconds': 3}, 'resources': {'limits': {'memory': '1Gi'}}}]}}}}
+        modified = copy.deepcopy(original)
+        modified['spec']['template']['spec']['containers'][0]['resources'] = {}
+        self.assertEqual(rolling.workload_contract(original), rolling.workload_contract(modified))
+        for field in ('image', 'readinessProbe'):
+            changed = copy.deepcopy(original)
+            changed['spec']['template']['spec']['containers'][0].pop(field)
+            self.assertNotEqual(rolling.workload_contract(original), rolling.workload_contract(changed))
+
+    def test_사용자_스테이징을_보존하면서_새_migration을_검사한다(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'tools'))
+        from check_working_compatibility import check
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, 'init', '-q')
+            git(root, 'config', 'user.name', '검증')
+            git(root, 'config', 'user.email', 'test@example.invalid')
+            (root / 'README').write_text('base')
+            git(root, 'add', '.')
+            git(root, 'commit', '-qm', '기준')
+            base = git(root, 'rev-parse', 'HEAD')
+            (root / 'staged').write_text('보존')
+            git(root, 'add', 'staged')
+            before = git(root, 'write-tree')
+            path = root / 'bootstrap/src/main/resources/db/migration/V2__new.sql'
+            path.parent.mkdir(parents=True)
+            path.write_text('DROP TABLE samples;')
+            with self.assertRaises(ValueError):
+                check(root, base)
+            self.assertEqual(before, git(root, 'write-tree'))
+            path.write_text('CREATE TABLE samples (id BIGINT);')
+            check(root, base)
+            self.assertEqual(before, git(root, 'write-tree'))

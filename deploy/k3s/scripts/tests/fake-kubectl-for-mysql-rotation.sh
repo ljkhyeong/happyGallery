@@ -26,6 +26,8 @@ case "${1:-}" in
         name=${3:-}
         arguments=$*
         case "$resource:$name:$arguments" in
+            deployment:worker:*) exit 0 ;;
+            pods:*:*app.kubernetes.io/name=worker*) exit 0 ;;
             secret:happygallery-mysql:*MYSQL_USER*)
                 printf '%s' "$(read_state mysql_user)" | base64 | tr -d '\n'
                 ;;

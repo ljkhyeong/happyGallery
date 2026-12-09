@@ -23,6 +23,11 @@ data:
         static_configs:
           - targets:
               - app-management:8081
+      - job_name: happygallery-worker
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: __WORKER_METRICS_TARGETS__
+
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

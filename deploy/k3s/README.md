@@ -324,7 +324,7 @@ Cloudflare R2에는 [R2 백업 설정](r2-backups.md)을 따른다. `BACKUP_STOR
 
 DB 스냅샷과 삭제 보호 구간의 미디어를 하나의 복구 단위로 보관한다. `happygallery-<시각>.recovery.env`의 `DATABASE_BACKUP`과 `MEDIA_BACKUP`은 함께 복원한다. 백업 중 배포·키 변경을 감지하면 완료 marker를 게시하지 않는다. 배포·스키마 변경·키 회전 전에는 백업 service 실행이 끝난 뒤 진행한다. MySQL 스냅샷은 동시 DDL에 안전하지 않으므로 수동 `ALTER/CREATE/DROP/RENAME/TRUNCATE TABLE`도 함께 실행하지 않는다. 전환과 장애 정리는 [온라인 백업 운영](online-backups.md)을 따른다.
 
-DB만 복원되고 실행할 바이너리가 사라지는 상황을 막기 위해 같은 외부 매체의 `releases/<IMAGE_TAG>/`에는 호환 app/frontend와 MySQL·Redis·Prometheus·Alertmanager·Grafana 이미지 archive, digest metadata와 렌더링 manifest를 commit SHA별 한 번 보존한다. runtime workload 목록은 `runtime-images-from-manifest.rb` 한 곳만 소유하며, 백업과 복원은 해당 release의 `manifests.yaml`과 `runtime-images.env`를 parser가 대조해 만든 key·image·digest inventory를 순서대로 처리한다. 추출한 참조는 고정 tag 또는 SHA-256 digest 형식이어야 하며, containerd의 실제 digest와 archive checksum을 기존과 같이 검증한다. 각 복구 백업의 `happygallery-<시각>.recovery.env`는 DB·미디어 파일, release 경로, Flyway schema version, active 암호화 키 ID·keyring SHA-256 fingerprint와 키 회전 단계를 묶는다. fingerprint는 키 원문을 저장하지 않으면서 같은 ID에 잘못된 키를 넣은 복구도 차단한다. 모든 산출물은 먼저 `.partial`로 완성하고 DB·미디어 archive와 sidecar, recovery sidecar 순서로 이름을 확정한 뒤 `recovery.env`를 마지막에 게시한다. 따라서 같은 시각의 `recovery.env`가 없는 중단 산출물은 완성된 복구 묶음으로 사용하지 않는다. release archive는 여러 복구 백업이 공유하므로 자동 보존 정리에서 삭제하지 않는다. 해당 release를 가리키는 복구 백업이 더 없고 별도 복원 검증을 마친 뒤에만 수동 삭제한다.
+DB만 복원되고 실행할 바이너리가 사라지는 상황을 막기 위해 같은 외부 매체의 `releases/<IMAGE_TAG>/`에는 호환 app/frontend와 MySQL·Redis·Prometheus·Alertmanager·Grafana 이미지 archive, digest metadata와 렌더링 manifest를 commit SHA별 한 번 보존한다. runtime workload 목록은 `runtime_images_from_manifest.py` 한 곳만 소유하며, 백업과 복원은 해당 release의 `manifests.yaml`과 `runtime-images.env`를 parser가 대조해 만든 key·image·digest inventory를 순서대로 처리한다. 추출한 참조는 고정 tag 또는 SHA-256 digest 형식이어야 하며, containerd의 실제 digest와 archive checksum을 기존과 같이 검증한다. 각 복구 백업의 `happygallery-<시각>.recovery.env`는 DB·미디어 파일, release 경로, Flyway schema version, active 암호화 키 ID·keyring SHA-256 fingerprint와 키 회전 단계를 묶는다. fingerprint는 키 원문을 저장하지 않으면서 같은 ID에 잘못된 키를 넣은 복구도 차단한다. 모든 산출물은 먼저 `.partial`로 완성하고 DB·미디어 archive와 sidecar, recovery sidecar 순서로 이름을 확정한 뒤 `recovery.env`를 마지막에 게시한다. 따라서 같은 시각의 `recovery.env`가 없는 중단 산출물은 완성된 복구 묶음으로 사용하지 않는다. release archive는 여러 복구 백업이 공유하므로 자동 보존 정리에서 삭제하지 않는다. 해당 release를 가리키는 복구 백업이 더 없고 별도 복원 검증을 마친 뒤에만 수동 삭제한다.
 
 1. 복원 전용 age identity를 운영 호스트와 분리해 보관하고 public recipient만 운영 호스트에 둔다.
 2. 외부 매체가 실제 mount된 상태에서 전용 백업 디렉터리에 marker를 한 번 만든다.
@@ -418,7 +418,7 @@ export CONFIRM_RESTORED_PRIVACY_REQUEST_RECONCILIATION="$RESTORE_RECONCILIATION_
 
 ## 9. 롤백
 
-release 디렉터리에는 생성한 매니페스트와 tag/digest 이미지 식별자만 저장하며 비밀값은 남기지 않는다. 이미지 롤백은 DB와 Flyway 적용 내역을 되돌리지 않으므로 아래 확인값이 있어야 실행된다.
+release 디렉터리에는 생성한 매니페스트·tag/digest 이미지 식별자·DB 전환 검증 계획을 저장하며 비밀값은 남기지 않는다. 이미지 롤백은 DB와 Flyway 적용 내역을 되돌리지 않으므로 아래 확인값이 있어야 실행된다. 단계별 DB 전환이 시작됐다면 확인값과 별도로 호환 commit 하한을 검사한다. 이전 스키마를 사용하는 이미지로의 롤백은 차단하며, 진행 중인 GitOps 동기화를 먼저 완료해야 한다. 전환 순서와 기록 대사는 [Flyway 이력을 이용한 확장·축소](rolling-deployments.md#flyway-이력을-이용한-확장축소)를 따른다.
 
 ```bash
 export CONFIRM_ROLLBACK='<이전 IMAGE_TAG>'
@@ -453,3 +453,17 @@ V102 이후 DB는 V102 이전 애플리케이션과 호환되지 않는다. 이�
 - 키 교체: app 중단 → 새 백업 → 동일 digest의 Job → 실행용 Secret → Redis → app 순서를 확인한다. finalize는 소셜 데이터 변환 완료, 비회원 토큰 보존기한, 실패 시 app 중단을 검사한다.
 
 실제 TLS·DNS·방화벽, containerd 이미지 반입, PVC 연결, SSR nonce 일치, 브라우저 CSP 콘솔, 백업 마운트와 복원·키 교체 성공 여부는 운영 호스트에서 확인해야 한다.
+
+
+## 운영 도구의 Python 전환
+
+배포·백업·알림 도구는 Python 3.10 이상과 PyYAML을 사용한다. 기존 Shell 진입점은 유지한다. Ubuntu 호스트는 `sudo apt install python3 python3-yaml`, 개발 환경·CI는 `python3 -m pip install -r deploy/k3s/scripts/requirements.txt`로 준비한다. 시스템 Python이 pip 설치를 제한하면 venv를 만들고 활성화한다. systemd 실행 계정에서도 `python3 -c 'import yaml'`이 성공해야 한다.
+
+GitOps 호스트 실행기는 [cicd.md의 설치 절차](cicd.md#3-호스트-실행기-설치)에 따라 공통 모듈과 Node 훅 파일까지 함께 재설치한다. IndexNow systemd unit도 새 Python 경로로 갱신하고 `systemctl daemon-reload`한다. 첫 Python release 승격 전에 준비한다. 기존 Ruby 도구를 삭제하는 작업과 호스트의 Ruby 패키지 제거는 별개이며, 다른 서비스가 사용하는 패키지를 제거하지 않는다.
+
+의존성 PR과 자동병합 정책은 [업데이트 운영 절차](dependency-updates.md)를 따른다.
+
+
+## API·Worker 실행 분리
+
+[자원 예산·전환·유지보수](worker.md)를 따른다. 기본은 기존 합본이며 서버 여유 자원을 확인한 뒤 `background-mode.json`을 true로 바꾸는 PR로 Worker를 활성화한다. 복원·자격증명 회전 전에는 Worker도 중지한다.

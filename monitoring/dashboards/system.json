@@ -450,7 +450,7 @@
       },
       "targets": [
         {
-          "expr": "max by (application, exported_job, reason) (max_over_time(happygallery_batch_last_failure_seconds{application=\"happygallery\",exported_job=\"personal_data_retention\"}[7d])) > bool on (application, exported_job) group_left max by (application, exported_job) (max_over_time(happygallery_batch_last_success_seconds{application=\"happygallery\",exported_job=\"personal_data_retention\"}[7d]))",
+          "expr": "max by (application, exported_job, reason) (max_over_time(happygallery_batch_last_failure_seconds{application=\"happygallery\",background_enabled!=\"false\",exported_job=\"personal_data_retention\"}[7d])) > bool on (application, exported_job) group_left max by (application, exported_job) (max_over_time(happygallery_batch_last_success_seconds{application=\"happygallery\",background_enabled!=\"false\",exported_job=\"personal_data_retention\"}[7d]))",
           "legendFormat": "{{reason}}",
           "refId": "A"
         }

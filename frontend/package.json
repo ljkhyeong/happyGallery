@@ -17,14 +17,16 @@
     "api:generate": "rm -rf src/generated/api && orval --config orval.config.ts",
     "api:check": "npm run api:generate && git diff --exit-code -- src/generated/api && test -z \"$(git ls-files --others --exclude-standard -- src/generated/api)\"",
     "preview": "npm run start",
-    "e2e": "PLAYWRIGHT_SKIP_MFA_WEB_SERVER=1 playwright test --grep @smoke",
+    "e2e": "PLAYWRIGHT_SKIP_MFA_WEB_SERVER=1 playwright test --grep @smoke --grep-invert @seo",
     "e2e:full": "playwright test",
     "e2e:payment": "PLAYWRIGHT_SKIP_MFA_WEB_SERVER=1 playwright test --grep @payment",
     "e2e:identity": "PLAYWRIGHT_SKIP_MFA_WEB_SERVER=1 playwright test --grep @identity",
     "e2e:admin": "playwright test --grep @admin",
     "e2e:headed": "PLAYWRIGHT_SKIP_MFA_WEB_SERVER=1 playwright test --grep @smoke --headed",
     "e2e:full:headed": "playwright test --headed",
-    "e2e:install": "playwright install chromium"
+    "e2e:install": "playwright install chromium",
+    "test:seo:unit": "node --test tests/seo/*.test.mjs",
+    "test:seo": "npm run test:seo:unit && playwright test --config playwright.seo.config.ts"
   },
   "dependencies": {
     "@marsidev/react-turnstile": "^1.6.1",

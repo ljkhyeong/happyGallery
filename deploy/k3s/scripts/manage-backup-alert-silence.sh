@@ -8,7 +8,7 @@ action=$1
 state_file=$2
 
 require_command curl
-require_command ruby
+require_command python3
 
 alertmanager_ip=$(kube -n "$NAMESPACE" get service alertmanager \
     -o jsonpath='{.spec.clusterIP}')
@@ -20,28 +20,12 @@ case "$action" in
     start)
         [ ! -e "$state_file" ] \
             || die "이전 백업 AppDown silence 상태 파일이 남아 있습니다: $state_file"
-        payload=$(ruby -rjson -rtime -e '
-          now = Time.now.utc
-          puts JSON.generate(
-            matchers: [
-              {name: "alertname", value: "AppDown", isRegex: false, isEqual: true}
-            ],
-            startsAt: now.iso8601,
-            endsAt: (now + 45 * 60).iso8601,
-            createdBy: "happygallery-backup.service",
-            comment: "DB와 미디어의 일관 백업을 위한 계획 app 중단"
-          )
-        ')
+        payload=$(python3 "$SCRIPT_DIR/ops_commands.py" silence-payload)
         response=$(curl --fail --silent --show-error \
             -H 'Content-Type: application/json' \
             -d "$payload" \
             "$alertmanager_url/api/v2/silences")
-        silence_id=$(printf '%s' "$response" | ruby -rjson -e '
-          parsed = JSON.parse(STDIN.read)
-          value = parsed["silenceID"]
-          abort unless value.is_a?(String) && value.match?(/\A[0-9a-f-]{36}\z/)
-          print value
-        ') || die "Alertmanager가 유효한 silence ID를 반환하지 않았습니다."
+        silence_id=$(printf '%s' "$response" | python3 "$SCRIPT_DIR/ops_commands.py" silence-id) || die "Alertmanager가 유효한 silence ID를 반환하지 않았습니다."
         umask 077
         printf '%s\n' "$silence_id" > "$state_file"
         info "계획 백업 동안 AppDown 경보를 최대 45분 silence 처리합니다."

@@ -6,7 +6,7 @@ set -eu
 [ "$#" -eq 1 ] || die "사용법: $0 <공개 DNS 이름>"
 public_host=$1
 require_command curl
-require_command ruby
+require_command python3
 
 kube get node >/dev/null
 traefik_pods=$(kube -n kube-system get pods \
@@ -24,6 +24,16 @@ for workload in statefulset/mysql deployment/redis deployment/app deployment/fro
     ready=$(kube -n "$NAMESPACE" get "$workload" -o jsonpath='{.status.readyReplicas}')
     [ "${ready:-0}" -eq 1 ] || die "$workload ready replica가 1이 아닙니다."
 done
+
+worker_replicas=$(kube -n "$NAMESPACE" get deployment worker --ignore-not-found -o 'jsonpath={.spec.replicas}')
+case "$worker_replicas" in
+    ''|0) ;;
+    1)
+        worker_ready=$(kube -n "$NAMESPACE" get deployment worker -o 'jsonpath={.status.readyReplicas}')
+        [ "${worker_ready:-0}" = 1 ] || die "Worker가 Ready가 아닙니다."
+        ;;
+    *) die "Worker는 0 또는 1 replica여야 합니다." ;;
+esac
 
 if kube -n "$NAMESPACE" get service -o jsonpath='{range .items[*]}{.spec.type}{"\n"}{end}' \
     | grep -Eq 'NodePort|LoadBalancer'; then
@@ -140,7 +150,7 @@ public_api_code=$(curl -sS --connect-timeout 5 --max-time 15 \
 [ "$public_api_code" -eq 200 ] || die "공개 상품 API가 200을 반환하지 않았습니다: $public_api_code"
 grep -qi '^content-type: application/json' "$public_check_dir/public-api.headers" \
     || die "공개 상품 API가 JSON이 아닌 응답을 반환했습니다."
-ruby -rjson -e 'exit(JSON.parse(File.read(ARGV.fetch(0))).is_a?(Array) ? 0 : 1)' \
+python3 "$SCRIPT_DIR/ops_commands.py" json-array \
     "$public_check_dir/public-api.body" \
     || die "공개 상품 API 응답이 JSON 배열이 아닙니다."
 
@@ -151,10 +161,7 @@ denied_api_code=$(curl -sS --connect-timeout 5 --max-time 15 \
 [ "$denied_api_code" -eq 401 ] || die "허용되지 않은 API 경로가 401을 반환하지 않았습니다: $denied_api_code"
 grep -qi '^content-type: application/json' "$public_check_dir/denied-api.headers" \
     || die "허용되지 않은 API 경로가 JSON이 아닌 응답을 반환했습니다."
-ruby -rjson -e '
-    body = JSON.parse(File.read(ARGV.fetch(0)))
-    exit(body.is_a?(Hash) && body["code"] == "UNAUTHORIZED" ? 0 : 1)
-' "$public_check_dir/denied-api.body" \
+python3 "$SCRIPT_DIR/ops_commands.py" json-unauthorized "$public_check_dir/denied-api.body" \
     || die "허용되지 않은 API 응답이 UNAUTHORIZED JSON 오류가 아닙니다."
 
 info "Pod/PVC/Actuator/HTTP redirect/TLS/SSR SEO/API 경계 검증 완료"

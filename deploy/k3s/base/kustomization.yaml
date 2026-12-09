@@ -9,6 +9,7 @@ resources:
   - mysql.yaml
   - redis.yaml
   - app.yaml
+  - worker.yaml
   - frontend.yaml
   - frontend-assets.yaml
   - prometheus.yaml

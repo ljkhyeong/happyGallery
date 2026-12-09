@@ -38,6 +38,16 @@ esac
 app_image_ref="$APP_IMAGE@$APP_IMAGE_DIGEST"
 frontend_image_ref="$FRONTEND_IMAGE@$FRONTEND_IMAGE_DIGEST"
 
+worker_enabled=$(python3 "$SCRIPT_DIR/ops_commands.py" background-mode)
+worker_replicas=0
+api_background=true
+worker_targets='[]'
+if [ "$worker_enabled" = true ]; then
+    worker_replicas=1
+    api_background=false
+    worker_targets='[worker-management:8081]'
+fi
+
 require_command awk
 mkdir -p "$(dirname -- "$output")"
 tmp=$(mktemp "${TMPDIR:-/tmp}/happygallery-manifests.XXXXXX")
@@ -50,6 +60,9 @@ trap 'rm -f "$tmp" "$tmp.rendered"' EXIT HUP INT TERM
 } > "$tmp"
 
 awk \
+    -v worker_replicas="$worker_replicas" \
+    -v api_background="$api_background" \
+    -v worker_targets="$worker_targets" \
     -v host="$PUBLIC_HOST" \
     -v email="$ACME_EMAIL" \
     -v app_image="$app_image_ref" \
@@ -57,6 +70,9 @@ awk \
     -v image_tag="$IMAGE_TAG" \
     -v image_pull_policy="$image_pull_policy" '
     {
+        gsub(/__WORKER_REPLICAS__/, worker_replicas)
+        gsub(/__API_BACKGROUND_ENABLED__/, "\"" api_background "\"")
+        gsub(/__WORKER_METRICS_TARGETS__/, worker_targets)
         gsub(/__PUBLIC_HOST__/, host)
         gsub(/__ACME_EMAIL__/, email)
         gsub(/__APP_IMAGE__/, app_image)

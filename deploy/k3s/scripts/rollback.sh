@@ -3,6 +3,8 @@
 set -eu
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/common.sh"
 
+require_worker_stopped
+
 [ "$#" -eq 1 ] || die "사용법: $0 <이전 release 디렉터리>"
 release_dir=$1
 metadata="$release_dir/metadata.env"
@@ -20,6 +22,14 @@ IMAGE_TAG=$(require_env_value IMAGE_TAG "$metadata")
 [ "${ACKNOWLEDGE_DATABASE_NOT_ROLLED_BACK:-false}" = true ] \
     || die "DB/Flyway는 되돌아가지 않습니다. 호환성을 확인하고 ACKNOWLEDGE_DATABASE_NOT_ROLLED_BACK=true를 지정하세요."
 
+state_root=${HAPPYGALLERY_RELEASE_DIR:-$HOME/.local/state/happygallery/releases}
+require_command flock
+mkdir -p "$state_root"
+exec 8> "$state_root/.deploy.lock"
+flock -n 8 || die "다른 자동 배포가 진행 중입니다."
+[ ! -f "$state_root/gitops-active" ] || die "진행 중인 Argo CD 동기화를 먼저 완료하세요."
+python3 "$SCRIPT_DIR/schema_transition.py" rollback "$REPO_ROOT" "$IMAGE_TAG" "$state_root"
+
 for image_and_digest in \
     "$APP_IMAGE|$APP_IMAGE_DIGEST" \
     "$FRONTEND_IMAGE|$FRONTEND_IMAGE_DIGEST"; do
@@ -35,6 +45,7 @@ app_ref="$APP_IMAGE@$APP_IMAGE_DIGEST"
 frontend_ref="$FRONTEND_IMAGE@$FRONTEND_IMAGE_DIGEST"
 
 info "stateful/cluster 리소스는 건드리지 않고 app/frontend 이미지만 rollback합니다."
+prepare_worker_release "$release_dir" "$app_ref"
 kube -n "$NAMESPACE" set image deployment/app "app=$app_ref" --dry-run=server -o yaml >/dev/null
 kube -n "$NAMESPACE" set image deployment/frontend "frontend=$frontend_ref" --dry-run=server -o yaml >/dev/null
 kube -n "$NAMESPACE" patch configmap app-config --type merge \
@@ -43,8 +54,8 @@ kube -n "$NAMESPACE" set image deployment/app "app=$app_ref"
 kube -n "$NAMESPACE" set image deployment/frontend "frontend=$frontend_ref"
 kube -n "$NAMESPACE" rollout status deployment/app --timeout=8m
 kube -n "$NAMESPACE" rollout status deployment/frontend --timeout=3m
+finish_worker_release
 "$SCRIPT_DIR/verify.sh" "$PUBLIC_HOST"
 
-state_root=${HAPPYGALLERY_RELEASE_DIR:-$HOME/.local/state/happygallery/releases}
 ln -sfn "$release_dir" "$state_root/current"
 info "app/frontend digest rollback 완료. 데이터베이스와 stateful/cluster 리소스는 변경하지 않았습니다."

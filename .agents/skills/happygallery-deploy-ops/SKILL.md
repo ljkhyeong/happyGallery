@@ -18,7 +18,7 @@ description: happyGallery의 노트북 서버·k3s·Docker Compose·Ingress·TLS
 - `ENCRYPT_KEY`·`HMAC_KEY`는 저장 데이터와 연결된다. 키만 바꾸지 말고 호환 migration·검증한 백업·이전/새 키 복구본을 준비한다.
 - 기존 MySQL PVC의 비밀번호 회전은 앱 중지 → DB 계정과 Secret 동시 변경 → MySQL 재시작·확인 → 앱 시작 순서로 한다. 일부 실패하면 앱을 중지 상태로 둔다.
 - Redis 비밀번호는 시작 시 읽는다. 앱 중지 후 공유 Secret을 변경하고 Redis를 재시작한 다음 앱을 시작한다.
-- 이미지는 commit SHA·digest로 지정하고 이전 이미지·release manifest를 보존한다. 복구용 기반 이미지는 `runtime-images-from-manifest.rb`로 해당 manifest에서 구한다.
+- 이미지는 commit SHA·digest로 지정하고 이전 이미지·release manifest를 보존한다. 복구용 기반 이미지는 `runtime_images_from_manifest.py`로 해당 manifest에서 구한다.
 - image rollback은 DB를 되돌리지 않는다. 복구할 때 앱 replica를 0으로 두고 Redis를 비우며, 백업 schema·데이터 키와 호환되는 이미지로 복구한 뒤 앱을 시작한다.
 - startup/readiness/liveness probe와 최소 30초 종료 유예를 유지한다.
 - 같은 origin에서 SSR과 `/api/*`를 분기한다. Node loader는 `INTERNAL_API_ORIGIN=http://app:8080`을 사용하고 API 오류를 HTML로 바꾸지 않는다. `PUBLIC_HOST`와 대표 주소 `https://happy-gallery.com`을 맞춘다.

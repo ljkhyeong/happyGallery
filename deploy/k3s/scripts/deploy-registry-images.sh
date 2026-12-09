@@ -14,7 +14,7 @@ done
 cd "$REPO_ROOT"
 [[ $(git rev-parse HEAD) == "$registry_revision" ]] || die "배포 소스와 이미지 commit이 다릅니다."
 [[ -z $(git status --porcelain) ]] || die "배포 checkout에 수정 사항이 있습니다."
-ruby "$SCRIPT_DIR/update-release-images.rb" --check "$release_env"
+python3 "$SCRIPT_DIR/update_release_images.py" --check "$release_env"
 
 # 일반 배포의 복구 묶음은 deploy.sh가 새 백업을 만든 뒤 검증한다.
 [[ $(kube get nodes -o 'jsonpath={.items[0].status.nodeInfo.architecture}') == amd64 ]] || die "amd64 노드가 아닙니다."
@@ -38,14 +38,7 @@ for registry_component in app frontend; do
         docker pull --platform linux/amd64 "$registry_ref" \
         || die "GHCR에서 $registry_ref 를 인증 없이 받지 못했습니다. 패키지가 공개인지 확인하세요."
     docker image inspect "$registry_ref" > "$registry_tmp/image.json"
-    ruby -rjson - "$registry_tmp/image.json" "$registry_revision" "$registry_ref" <<'RUBY'
-image = JSON.parse(File.read(ARGV[0])).fetch(0)
-abort 'amd64 Linux 이미지가 아닙니다.' unless image['Architecture'] == 'amd64' && image['Os'] == 'linux'
-labels = image.dig('Config', 'Labels') || {}
-abort '이미지 commit/source label이 다릅니다.' unless labels['org.opencontainers.image.revision'] == ARGV[1] &&
-  labels['org.opencontainers.image.source'] == 'https://github.com/ljkhyeong/happyGallery'
-abort '다운로드한 registry digest가 다릅니다.' unless image.fetch('RepoDigests', []).include?(ARGV[2])
-RUBY
+    python3 "$SCRIPT_DIR/ops_commands.py" check-registry-image "$registry_tmp/image.json" "$registry_revision" "$registry_ref"
     docker tag "$registry_ref" "$local_ref"
     registry_local_images+=("$local_ref")
 done

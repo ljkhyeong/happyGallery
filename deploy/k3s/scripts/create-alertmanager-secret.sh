@@ -4,11 +4,11 @@ set -Eeuo pipefail
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/common.sh"
 
 [ "$#" -eq 2 ] || die "사용법: $0 <app.env> <alertmanager.env|alert-webhook-url>"
-require_command ruby
+require_command python3
 umask 077
 config_dir=$(mktemp -d "${TMPDIR:-/tmp}/happygallery-alertmanager.XXXXXX")
 trap 'rm -rf "$config_dir"' EXIT
-ruby "$SCRIPT_DIR/alert-delivery.rb" render "$1" "$2" "$config_dir"
+python3 "$SCRIPT_DIR/alert_delivery.py" render "$1" "$2" "$config_dir"
 kube apply -f "$BASE_DIR/namespace.yaml" >/dev/null
 kube create secret generic happygallery-alertmanager \
     --namespace "$NAMESPACE" --from-file="$config_dir" \

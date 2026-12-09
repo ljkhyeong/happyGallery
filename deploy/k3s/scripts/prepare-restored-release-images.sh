@@ -11,7 +11,7 @@ manifest="$release_dir/manifests.yaml"
 runtime_metadata="$release_dir/runtime-images.env"
 images_archive="$release_dir/images.tar"
 
-require_command ruby
+require_command python3
 verify_checksum "$metadata"
 verify_checksum "$manifest"
 verify_checksum "$runtime_metadata"
@@ -44,7 +44,7 @@ app_ref="$APP_IMAGE@$APP_IMAGE_DIGEST"
 frontend_ref="$FRONTEND_IMAGE@$FRONTEND_IMAGE_DIGEST"
 app_cri_ref="${APP_IMAGE%:*}@$APP_IMAGE_DIGEST"
 frontend_cri_ref="${FRONTEND_IMAGE%:*}@$FRONTEND_IMAGE_DIGEST"
-runtime_inventory=$(ruby "$SCRIPT_DIR/runtime-images-from-manifest.rb" \
+runtime_inventory=$(python3 "$SCRIPT_DIR/runtime_images_from_manifest.py" \
     --inventory "$manifest" "$runtime_metadata")
 
 # import가 기존 별칭을 덮어쓰기 전에 네 이름의 충돌을 먼저 확인한다.

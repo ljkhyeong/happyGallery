@@ -18,6 +18,8 @@ public final class ProductionRuntimeGuard implements EnvironmentPostProcessor, O
             ConfigurableEnvironment environment,
             SpringApplication application
     ) {
+        // 잘못된 값으로 모든 업무 배치가 조용히 비활성화되는 것을 막는다.
+        environment.getProperty("app.background.enabled", Boolean.class, true);
         Set<String> activeProfiles = Set.copyOf(Arrays.asList(environment.getActiveProfiles()));
         boolean productionRuntime = PRODUCTION_MODE.equals(environment.getProperty("app.runtime-mode"))
                 || activeProfiles.contains("prod");

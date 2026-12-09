@@ -3,6 +3,8 @@
 set -Eeuo pipefail
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/common.sh"
 
+require_worker_stopped
+
 [ "$#" -eq 1 ] || die "사용법: $0 <호환 release 디렉터리>"
 release_dir=$(CDPATH= cd -- "$1" 2>/dev/null && pwd) \
     || die "호환 release 디렉터리를 찾을 수 없습니다: $1"
@@ -80,6 +82,7 @@ wait_for_no_pods "$NAMESPACE" 'app.kubernetes.io/name=app' 120
 
 mkdir -p "$state_root"
 chmod 700 "$state_root"
+prepare_worker_release "$release_dir" "$app_ref"
 kube -n "$NAMESPACE" set image deployment/app "app=$app_ref" --dry-run=server -o yaml >/dev/null
 kube -n "$NAMESPACE" set image deployment/frontend "frontend=$frontend_ref" --dry-run=server -o yaml >/dev/null
 
@@ -94,6 +97,12 @@ on_activation_exit() {
     fi
     activation_cleanup_done=true
 
+    if [ "$status" -ne 0 ] && [ "${worker_release_replicas:-0}" = 1 ]; then
+        if ! { kube -n "$NAMESPACE" scale deployment/worker --replicas=0 >/dev/null \
+            && wait_for_no_pods "$NAMESPACE" 'app.kubernetes.io/name=worker' 120; }; then
+            printf '%s\n' "치명적 오류: 실패한 Worker를 중지하지 못했습니다. 즉시 Worker 상태를 확인하세요." >&2
+        fi
+    fi
     if { [ "$activation_started" = true ] || [ -f "$activating_marker" ]; } \
         && [ "$activation_succeeded" != true ]; then
         [ "$status" -ne 0 ] || status=1
@@ -155,7 +164,8 @@ info "PG·알림·개인정보 요청 대사 확인과 호환 app digest 반영�
 kube -n "$NAMESPACE" scale deployment/app --replicas=1 >/dev/null
 kube -n "$NAMESPACE" rollout status deployment/app --timeout=8m
 
+finish_worker_release
 ln -sfn "$release_dir" "$state_root/current"
 mv "$activating_marker" "$consumed_marker"
-info "복원 release 활성화 완료. verify.sh로 전체 경로를 확인하세요."
 activation_succeeded=true
+info "복원 release 활성화 완료. verify.sh로 전체 경로를 확인하세요."

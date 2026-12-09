@@ -12,8 +12,8 @@ fi
 alert_config=${BACKUP_ALERT_CONFIG:-${BACKUP_ALERT_EMAIL_CONFIG:-}}
 if [ -n "$alert_config" ]; then
     [ -z "${BACKUP_ALERT_WEBHOOK_URL:-}" ] || die "백업 알림 설정 파일과 webhook 중 하나만 설정하세요."
-    require_command ruby
-    exec ruby "$SCRIPT_DIR/alert-delivery.rb" send \
+    require_command python3
+    exec python3 "$SCRIPT_DIR/alert_delivery.py" send \
         "${BACKUP_ALERT_APP_ENV:-/etc/happygallery/app.env}" "$alert_config" \
         'happyGallery 백업 운영 경보' "unit=$unit host=$host"
 fi
