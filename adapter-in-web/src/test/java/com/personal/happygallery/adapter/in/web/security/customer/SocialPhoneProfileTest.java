@@ -1,5 +1,6 @@
 package com.personal.happygallery.adapter.in.web.security.customer;
 
+import com.personal.happygallery.application.policy.PolicyAcceptance;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,14 @@ class SocialPhoneProfileTest {
         assertThat(result.getScopes()).containsExactlyInAnyOrder("profile_nickname", "account_email", "phone_number");
         assertThat(result.getAuthorizationRequestUri()).contains("phone_number", "state=");
         assertThat(result.getState()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("제공자 JSON 속성의 동의값은 서버가 검증한 동의 타입으로 취급하지 않는다")
+    void ignoresUntrustedPolicyAttributes() {
+        var authentication = token("naver", Map.of("id", "user", "name", "회원",
+                PolicyAcceptance.class.getName(), Map.of("termsAccepted", true, "privacyAccepted", true)));
+        assertThat(resolver.resolveLogin(authentication).policyAcceptance()).isNull();
     }
 
     private OAuth2AuthenticationToken kakao(String phone, boolean needsAgreement) {

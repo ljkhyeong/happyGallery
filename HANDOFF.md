@@ -1,5 +1,31 @@
 # HANDOFF
 
+## PR #192 보안 검사 수정·main 병합 준비 (2026-12-09)
+
+- 시작 SHA `5f3d9b5fe522969b02749fd95c88a9000f896c6c`. 사용자가 PR #192의 원격 main 병합을 요청했다. 기존 PR의 백엔드·브라우저 검사는 통과했지만 Frontend Build의 npm audit가 High 4건·Critical 1건으로 실패해 수정했다. 원본 작업 폴더의 기존 변경은 보존한다.
+- React Router 관련 네 패키지의 최소 버전을 8.5.3으로 맞추고 cross-spawn을 7.1.2로 갱신했다. 잠금 파일은 npm으로 생성했다. 기존 peer 의존성 충돌은 Router 패키지들을 npm으로 제거·재추가해 해결했으며 force·legacy-peer-deps·검사 생략을 적용하지 않았다.
+- 로컬 검증: clean npm ci, audit:dependencies(High·Critical 0건, 기존 개발 도구 경로 Moderate 25건), 프론트 단위 85건·전체 lint·API 생성 diff 없음·build 통과. 로그 `/tmp/hg-pr192-{install-final,audit-final,frontend-unit,frontend-lint,api-check,frontend-build}.log`.
+- 원격 PR CI를 통과한 후 main에 병합한다. CD_ENABLED=true라 병합은 Production 파이프라인과 Argo CD 자동 배포로 이어진다. 사용자 서버는 현재 Application Synced·Healthy·Succeeded이며 기존 GitOps 소스는 `14209421`이다. 종료 검사는 `/tmp/hg-pr192-final.log`로 남긴다.
+
+## 프로젝트 변경 원격 반영 (2026-12-08)
+
+- 원격 기준 `14209421d726cbc6a81daab5c12096197803ca7b`, 통합 브랜치 `codex/work-project-updates-20261208`. 원격 main에 이미 적용된 Argo CD·PreSync·GHCR digest 후속 수정을 유지한다. 오래된 로컬 Argo CD 대안 구현은 이번 통합에 넣지 않았다. 운영 배포 절차는 현재 `deploy/k3s/cicd.md`를 따른다.
+- 백프레셔 구현·문서 두 커밋, 소셜 간편가입, Sentry 로그·브라우저 추적 변경을 작업별 커밋으로 합쳤다. 충돌한 Secret 검사에는 제공자 약관과 Sentry 설정을 모두 유지했다. API·DB migration 변경은 없다.
+- 원본 작업 폴더의 Git 메타데이터 쓰기 제한으로 별도 로컬 체크아웃 `/tmp/hg-publish-20261208-ol9js2jp/checkout`에서 통합한다. 원본 작업 트리는 그대로 보존한다. 원격 작업 브랜치 푸시와 main 대상 PR 생성이 이번 요청 범위이며 main 병합·운영 배포는 하지 않는다.
+- 통합 결과 검증: Java 25 백엔드 관련 56건, 프론트 단위 85건·build, 배포 이미지/후보 검사 19건·110 assertions, Secret 허용 목록, actionlint와 종료 검사 통과. 로그 `/tmp/hg-publish-{backend-tests,frontend-unit,frontend-build,cd-tests,secrets,actionlint,final}.log`. 원격의 Argo CD workload·GHCR digest 처리 및 프론트 보안 잠금 파일을 되돌리지 않았음을 확인했다.
+
+## Sentry 로그·브라우저 요청 추적 확장 (2026-12-08)
+
+- 구현은 `README.md`의 **Sentry 오류·로그·요청 추적**과 ADR-0015에 반영했다. 애플리케이션 로그와 브라우저→API Trace를 수집하고 URL query·민감정보를 마스킹한다. Prometheus·Grafana·Alertmanager는 유지한다.
+- 정식 Java 25 백엔드 검사 13건(실제 sentry-logback 포함)과 종료 검사 통과. 이전 의존성 다운로드 제한은 해소됐다. 로그 `/tmp/hg-sentry-resume-tests.log`, `/tmp/hg-sentry-resume-final.log`. 프론트 단위 8건·build·배포 설정 검사도 통과했다. 같은 입력 결과를 재사용한다.
+- 남은 운영 행동: README 절차에 따라 운영 DSN·Logs 할당량·보관 기간과 실제 Trace·로그·오류·알림 수신을 확인한다. Node SSR·인프라 로그 수집은 이번 범위 밖이다.
+
+## 카카오·네이버 제공자 약관 동의 간편가입 (2026-12-08)
+
+- 소셜 버튼은 이메일 가입 약관 체크 없이 인증을 시작한다. Naver·Kakao에서 현재 버전의 필수 약관 동의를 서버가 확인하면 회원과 동의 이력을 같은 트랜잭션으로 저장한다. Google·동의 누락·API 실패·설정 비활성은 기존 자체 동의 화면을 사용한다. OAuth 토큰·원문 응답은 저장하지 않는다.
+- 남은 운영 행동: `README.md`의 **소셜 간편가입 약관 설정**에 따라 제공자 콘솔 약관을 등록·검수하고 실제 응답을 확인한 후 `NAVER_SERVICE_TERMS_ENABLED`·`KAKAO_SERVICE_TERMS_ENABLED`를 켠다. 기본값은 false다.
+- 외부 약관·설정·프로필·인증 handler 단위 25건과 프론트 build·타입·ESLint·Secret 허용 목록·구조 검사를 통과했다. 로그 `/tmp/hg-social-*`. Docker 미접속으로 회원가입 통합 검사와 Chromium MachPort 제한으로 브라우저 E2E는 실행 준비 단계에서 막혔다. 회원가입 통합 검사는 PR CI에서 확인하고, 소셜 가입 브라우저 전체 검사는 브라우저 실행 가능한 환경에서 별도로 확인한다.
+
 ## 일일 Security Scan의 npm 고위험 취약점 수정 (2026-11-03)
 
 - 브랜치 `codex/work-20261103-security-scan`, 시작 SHA `4aaba8ee22769ea04fd010c6464c6c21c4b4286f`(원격 main과 일치). 작업 폴더 `/tmp/hg-security-20261103`. 생성 직후 `gradlew.bat`의 줄바꿈 차이만 있었고 변경·커밋 대상에서 제외했다. 기존 디자인·리팩토링 브랜치는 보존했다.

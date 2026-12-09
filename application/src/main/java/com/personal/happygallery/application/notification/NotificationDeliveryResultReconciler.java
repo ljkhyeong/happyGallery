@@ -1,6 +1,7 @@
 package com.personal.happygallery.application.notification;
 
 import com.personal.happygallery.application.batch.BatchResult;
+import com.personal.happygallery.application.common.port.out.DispatchAdmission;
 import com.personal.happygallery.application.notification.port.out.NotificationDeliveryResult;
 import com.personal.happygallery.application.notification.port.out.NotificationDeliveryResultProvider;
 import com.personal.happygallery.application.notification.port.out.NotificationSendResult;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,15 +28,18 @@ public class NotificationDeliveryResultReconciler {
     private final NotificationOutboxTransactionService transactionService;
     private final NotificationService notificationService;
     private final Map<NotificationChannel, NotificationDeliveryResultProvider> providers;
+    private final DispatchAdmission admission;
 
     public NotificationDeliveryResultReconciler(
             NotificationOutboxTransactionService transactionService,
             NotificationService notificationService,
-            List<NotificationDeliveryResultProvider> providers) {
+            List<NotificationDeliveryResultProvider> providers,
+            @Qualifier("notificationDispatchAdmission") DispatchAdmission admission) {
         this.transactionService = transactionService;
         this.notificationService = notificationService;
         this.providers = new EnumMap<>(NotificationChannel.class);
         providers.forEach(provider -> this.providers.put(provider.channel(), provider));
+        this.admission = admission;
     }
 
     @Transactional(propagation = Propagation.NEVER)
@@ -42,24 +47,29 @@ public class NotificationDeliveryResultReconciler {
         int successCount = 0;
         Map<String, Integer> failureReasons = new LinkedHashMap<>();
         for (int count = 0; count < RECONCILE_LIMIT; count++) {
-            var reservation = transactionService.reserveNextDeliveryResult(PROCESSING_TIMEOUT_MINUTES);
-            if (reservation.isEmpty()) {
-                break;
-            }
-            try {
-                switch (reconcile(reservation.get())) {
-                    case DELIVERED -> successCount++;
-                    case FAILED -> failureReasons.merge(PROVIDER_RESULT_FAILED, 1, Integer::sum);
-                    case PENDING, STALE -> { }
+            try (var permit = admission.tryAcquire().orElse(null)) {
+                if (permit == null) {
+                    break;
                 }
-            } catch (Exception exception) {
-                log.warn("[알림 결과] 확인 예외 [outboxId={} type={}]",
-                        reservation.get().outboxId(), exception.getClass().getSimpleName());
-                transactionService.rescheduleDeliveryResult(
-                        reservation.get().outboxId(),
-                        reservation.get().processingToken(),
-                        exception.getClass().getSimpleName());
-                failureReasons.merge(exception.getClass().getSimpleName(), 1, Integer::sum);
+                var reservation = transactionService.reserveNextDeliveryResult(PROCESSING_TIMEOUT_MINUTES);
+                if (reservation.isEmpty()) {
+                    break;
+                }
+                try {
+                    switch (reconcile(reservation.get())) {
+                        case DELIVERED -> successCount++;
+                        case FAILED -> failureReasons.merge(PROVIDER_RESULT_FAILED, 1, Integer::sum);
+                        case PENDING, STALE -> { }
+                    }
+                } catch (Exception exception) {
+                    log.warn("[알림 결과] 확인 예외 [outboxId={} type={}]",
+                            reservation.get().outboxId(), exception.getClass().getSimpleName());
+                    transactionService.rescheduleDeliveryResult(
+                            reservation.get().outboxId(),
+                            reservation.get().processingToken(),
+                            exception.getClass().getSimpleName());
+                    failureReasons.merge(exception.getClass().getSimpleName(), 1, Integer::sum);
+                }
             }
         }
         return BatchResult.of(successCount, failureReasons);

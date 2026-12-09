@@ -15,6 +15,7 @@ case "${1:-}" in
             ci)
                 VITE_TOSS_CLIENT_KEY=test_ck_ci
                 VITE_SENTRY_DSN=
+                VITE_SENTRY_TRACES_SAMPLE_RATE=0
                 ;;
             production|candidate)
                 if [[ $profile == production ]]; then
@@ -42,6 +43,7 @@ case "${1:-}" in
             --build-arg "VITE_SENTRY_DSN=${VITE_SENTRY_DSN:-}" \
             --build-arg VITE_SENTRY_ENVIRONMENT=production \
             --build-arg "VITE_SENTRY_RELEASE=happygallery@$GITHUB_SHA" \
+            --build-arg "VITE_SENTRY_TRACES_SAMPLE_RATE=${VITE_SENTRY_TRACES_SAMPLE_RATE:-0.1}" \
             -f deploy/k3s/images/Dockerfile.frontend -t "happygallery-frontend:$profile" .
         ;;
     publish)

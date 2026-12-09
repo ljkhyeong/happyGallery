@@ -159,6 +159,9 @@ mybatis:
 
 app:
   runtime-mode: ${HAPPYGALLERY_RUNTIME_MODE:development}
+  social-service-terms:
+    naver-enabled: ${NAVER_SERVICE_TERMS_ENABLED:false}
+    kakao-enabled: ${KAKAO_SERVICE_TERMS_ENABLED:false}
   policy-consent:
     terms-version: ${TERMS_POLICY_VERSION:2026-09-11-v1}
     privacy-version: ${PRIVACY_POLICY_VERSION:2026-09-12-v1}
@@ -414,6 +417,12 @@ sentry:
   environment: ${SENTRY_ENVIRONMENT:local}
   release: ${SENTRY_RELEASE:happygallery@${project.version:unknown}}
   traces-sample-rate: ${SENTRY_TRACES_SAMPLE_RATE:0.1}
+  logs:
+    enabled: ${SENTRY_LOGS_ENABLED:true}
+  logging:
+    # root 자동 등록 대신 logback-spring.xml에서 애플리케이션 패키지에만 연결한다.
+    enabled: false
+    minimum-level: ${SENTRY_LOG_LEVEL:INFO}
   context-tags:
     - requestId
   send-default-pii: false

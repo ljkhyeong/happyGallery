@@ -40,8 +40,8 @@ for (const provider of ["naver", "kakao", "google"] as const) {
         if (pathname === "/api/v1/workshop") return fulfillJson(route, { name: "해피갤러리" });
         return fulfillJson(route, []);
       });
-      await page.goto(`/login?${new URLSearchParams({ redirect: "/?from=social" })}`);
-      await page.getByRole("button", { name: `${provider === "naver" ? "네이버" : provider === "kakao" ? "카카오" : "Google"}로 로그인`, exact: true }).click();
+      await page.goto(`/signup?${new URLSearchParams({ redirect: "/?from=social" })}`);
+      await page.getByRole("button", { name: `${provider === "naver" ? "네이버" : provider === "kakao" ? "카카오" : "Google"}로 회원가입`, exact: true }).click();
       await expect(page.getByRole("heading", { name: "동의하고 가입 완료" })).toBeVisible();
       const submit = page.getByRole("button", { name: "동의하고 시작하기" });
       await expect(submit).toBeDisabled();
@@ -59,6 +59,48 @@ for (const provider of ["naver", "kakao", "google"] as const) {
       }
       expect(authorizations).toBe(1);
       expect(completions).toBe(1);
+      expect(await page.evaluate(() => sessionStorage.getItem("social_login_return_to"))).toBeNull();
+    });
+  }
+}
+
+for (const provider of ["naver", "kakao"] as const) {
+  for (const mobile of [false, true]) {
+    test(`@identity ${provider} 제공자 약관 동의로 가입하면 자체 동의 없이 원래 화면으로 돌아온다 (${mobile ? "모바일" : "데스크톱"})`, async ({ page }) => {
+      await page.setViewportSize({ width: mobile ? 390 : 1280, height: 900 });
+      await replaceSsrUpstreamFixtures(...homeSsrFixtures({ workshop: { name: "해피갤러리" } }));
+      let signedUp = false;
+      let completions = 0;
+      const user = { id: 91, name: "간편가입 회원", email: null, phone: "01081234567", phoneVerified: false, localPasswordEnabled: false };
+      await page.route("**/api/v1/**", async (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (pathname === `/api/v1/auth/social/authorization/${provider}`) {
+          signedUp = true;
+          return route.fulfill({ status: 302, headers: { location: "/auth/callback?newUser=true" } });
+        }
+        if (pathname.includes("/auth/social/signup-")) {
+          completions++;
+          return fulfillJson(route, { code: "UNEXPECTED_REQUEST" }, 500);
+        }
+        if (pathname === "/api/v1/me") return signedUp ? fulfillJson(route, user)
+          : fulfillJson(route, { code: "UNAUTHORIZED" }, 401);
+        if (pathname === "/api/v1/policies/current") return fulfillJson(route, {
+          terms: { version: TERMS_POLICY_VERSION, documentPath: `/terms/${TERMS_POLICY_VERSION}` },
+          privacy: { version: PRIVACY_POLICY_VERSION, documentPath: `/privacy/${PRIVACY_POLICY_VERSION}` },
+        });
+        if (pathname === "/api/v1/workshop") return fulfillJson(route, { name: "해피갤러리" });
+        return fulfillJson(route, []);
+      });
+      await page.goto("/signup?redirect=%2F%3Ffrom%3Dprovider-consent");
+      await expect(page.getByRole("checkbox")).not.toBeChecked();
+      const button = page.getByRole("button", { name: `${provider === "naver" ? "네이버" : "카카오"}로 회원가입`, exact: true });
+      await expect(button).toBeEnabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: `/tmp/hg-provider-signup-${provider}-${mobile ? "mobile" : "desktop"}.png`, fullPage: true });
+      await button.click();
+      await expect(page).toHaveURL(/\/\?from=provider-consent$/);
+      await expect(page.getByRole("heading", { name: "동의하고 가입 완료" })).toHaveCount(0);
+      expect(completions).toBe(0);
       expect(await page.evaluate(() => sessionStorage.getItem("social_login_return_to"))).toBeNull();
     });
   }

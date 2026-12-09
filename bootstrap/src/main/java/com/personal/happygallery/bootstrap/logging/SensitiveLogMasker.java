@@ -5,6 +5,9 @@ import org.springframework.util.StringUtils;
 
 final class SensitiveLogMasker {
 
+    private static final Pattern URL_QUERY = Pattern.compile(
+            "((?:https?://|/)[^\\s?#\"'<>]*)[?#][^\\s\"'<>]*");
+
     private static final Pattern PHONE_PATTERN =
             Pattern.compile("(01[016789])[-]?(\\d{3,4})[-]?(\\d{4})");
 
@@ -35,6 +38,6 @@ final class SensitiveLogMasker {
         masked = SESSION_PATTERN.matcher(masked).replaceAll("$1***");
         masked = GUEST_TOKEN_PATTERN.matcher(masked).replaceAll("$1***");
         masked = BOT_TOKEN_PATTERN.matcher(masked).replaceAll("$1***");
-        return masked;
+        return URL_QUERY.matcher(masked).replaceAll("$1");
     }
 }

@@ -1,6 +1,7 @@
 package com.personal.happygallery.adapter.in.web.security.customer;
 
 import com.personal.happygallery.application.customer.port.in.SocialAuthUseCase.SocialLoginCommand;
+import com.personal.happygallery.application.policy.PolicyAcceptance;
 import com.personal.happygallery.domain.error.ErrorCode;
 import com.personal.happygallery.domain.error.HappyGalleryException;
 import com.personal.happygallery.domain.user.SocialProvider;
@@ -30,11 +31,14 @@ public class SocialOAuth2ProfileResolver {
 
     public SocialLoginCommand resolveLogin(Authentication authentication) {
         OAuth2AuthenticationToken token = requiredToken(authentication);
-        return switch (provider(token)) {
+        SocialLoginCommand profile = switch (provider(token)) {
             case GOOGLE -> googleProfile(token);
             case NAVER -> naverProfile(token.getPrincipal().getAttributes());
             case KAKAO -> kakaoProfile(token.getPrincipal().getAttributes());
         };
+        Object acceptance = token.getPrincipal().getAttributes().get(PolicyAcceptance.class.getName());
+        return profile.provider() != SocialProvider.GOOGLE && acceptance instanceof PolicyAcceptance verified
+                ? profile.withPolicyAcceptance(verified) : profile;
     }
 
     private SocialLoginCommand googleProfile(OAuth2AuthenticationToken token) {

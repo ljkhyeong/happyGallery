@@ -178,7 +178,8 @@ class CdTest < Minitest::Test
   def test_candidate_uses_production_arguments_and_checks_app_without_publishing
     prepare_jar
     @env.merge!('GITHUB_REF' => 'refs/heads/codex/work-security',
-                'VITE_TOSS_CLIENT_KEY' => 'live_ck_fixture', 'VITE_SENTRY_DSN' => 'https://sentry.example')
+                'VITE_TOSS_CLIENT_KEY' => 'live_ck_fixture', 'VITE_SENTRY_DSN' => 'https://sentry.example',
+                'VITE_SENTRY_TRACES_SAMPLE_RATE' => '0.25')
     _out, error, status = run_script('ci-images.sh', 'build', 'candidate')
     assert status.success?, error
     builds = calls.select { |call| call[1] == 'build' }
@@ -188,6 +189,7 @@ class CdTest < Minitest::Test
     assert_includes builds.last, 'VITE_SENTRY_DSN=https://sentry.example'
     assert_includes builds.last, 'VITE_SENTRY_ENVIRONMENT=production'
     assert_includes builds.last, "VITE_SENTRY_RELEASE=happygallery@#{SHA}"
+    assert_includes builds.last, 'VITE_SENTRY_TRACES_SAMPLE_RATE=0.25'
     assert calls.any? { |call| call[1] == 'run' && call.include?('happygallery-app:candidate') }
     refute calls.any? { |call| %w[login push].include?(call[1]) }
   end
@@ -201,6 +203,7 @@ class CdTest < Minitest::Test
     frontend = calls.select { |call| call[1] == 'build' }.last
     assert_includes frontend, 'VITE_TOSS_CLIENT_KEY=test_ck_ci'
     assert_includes frontend, 'VITE_SENTRY_DSN='
+    assert_includes frontend, 'VITE_SENTRY_TRACES_SAMPLE_RATE=0'
     refute calls.any? { |call| %w[login push].include?(call[1]) }
   end
 

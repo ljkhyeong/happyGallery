@@ -146,6 +146,7 @@ Wrapper 배포 ZIP은 저장소의 SHA-256으로 검증하고 CI는 wrapper JAR 
 
 테스트 선택 기준은 [ADR-0027](docs/ADR/0027_테스트_전략과_최소_테스트_세트_기준선/adr.md), E2E 실행 시간 조정 배경은 [Retrospective-0009](docs/Retrospective/0009_프론트_E2E_실행_시간_슬림화/retrospective.md)에 남긴다.
 
+
 ## 저장소 구조
 
 | 경로 | 역할 |
@@ -223,6 +224,26 @@ BATON·IntentTrace 등 개인 프로젝트의 공동 운영은 [프로젝트별 
 
 현재 운영 목표와 배포·데이터 보호 조건은 [ADR-0037](docs/ADR/0037_자가_호스팅_배포_토폴로지_기준/adr.md)을 따른다. [ADR-0049 저예산 클라우드 운영 기준](docs/ADR/0049_저예산_클라우드_운영_기준/adr.md)은 노트북 운영 조건을 충족하지 못할 때 다시 검토할 대안이다. 공개 검색 문서와 SSR·canonical·sitemap·HTTP 상태 코드 처리 규칙은 [ADR-0045](docs/ADR/0045_공개_페이지_SSR과_SEO_전달_경계/adr.md)를 따른다. 이전 AWS 구조와 배포 설정은 [Idea-0028](docs/Idea/0028_CloudFront_S3_ALB_배포_구조/idea.md), [Idea-0029](docs/Idea/0029_GitHub_Actions_CI_CD_배포_Fargate/idea.md), [Idea-0039](docs/Idea/0039_AWS_배포_설정_베이스라인/idea.md)에 역사 기록으로 남긴다.
 
+### Sentry 오류·로그·요청 추적
+
+전체 상태와 업무 backlog 경보는 기존 Prometheus·Grafana·Alertmanager로 확인하고, 개별 애플리케이션 오류·로그·요청 추적은 Sentry에서 확인한다. Loki·Tempo와 별도 로그 수집기는 설치하지 않는다. 수집 대상은 애플리케이션 로그와 브라우저→API 요청이며 k3s·Ingress 로그와 Node SSR 계측은 이 구성에 포함하지 않는다.
+
+| 설정 | 기본값 | 용도 |
+|---|---|---|
+| 서버 `SENTRY_DSN` | 빈 값 | 서버의 Sentry 프로젝트. 비어 있으면 전송하지 않는다. |
+| 서버 `SENTRY_LOGS_ENABLED` | `true` | 검색 가능한 Sentry Logs 활성화. `false`여도 오류 수집은 유지한다. |
+| 서버 `SENTRY_LOG_LEVEL` | `INFO` | `INFO`·`WARN`·`ERROR`로 전송량 조절. 애플리케이션 logger의 실제 출력 수준보다 낮은 로그는 생성되지 않는다. |
+| 서버 `SENTRY_TRACES_SAMPLE_RATE` | `0.1` | 새 요청 Trace 수집 비율. 유효 범위는 `0`~`1`이다. |
+| GitHub 변수 `PRODUCTION_SENTRY_DSN` | 빈 값 | 프론트 빌드에 주입하는 브라우저 Sentry 프로젝트. 서버 DSN과 별도로 설정한다. |
+| GitHub 변수 `PRODUCTION_SENTRY_TRACES_SAMPLE_RATE` | `0.1` | 프론트 빌드에 주입하는 Trace 수집 비율. 변경 후 새 이미지를 빌드한다. |
+
+- 서버 값은 저장소 밖 `app.env`에 지정하고 기존 Secret 생성·배포 절차로 반영한다. 로컬 프론트는 `VITE_SENTRY_DSN`·`VITE_SENTRY_TRACES_SAMPLE_RATE`를 사용한다.
+- Logback은 `com.personal.happygallery` 패키지의 지정 수준 이상 로그만 Sentry Logs로 보낸다. 오류 이슈는 기존 `captureException`·웹 예외 처리 경로가 담당한다. Logback의 추가 이슈·breadcrumb 생성은 끄므로 같은 오류를 로깅했다는 이유로 이슈 전송을 중복하지 않는다.
+- 로그 본문·예외 출력은 기존 마스킹을 거치고 URL query·fragment를 제거한다. 전송 전 callback은 원본 메시지 인자·추가 사용자 속성을 제외하고, `mdc.requestId`를 검색용 `requestId` 속성으로 정규화한다. 오류 수집과 Trace에서도 기존 본문·쿠키·민감 헤더 제거를 유지한다.
+- 브라우저는 같은 origin의 `/api` 경로에만 `sentry-trace`·`baggage`를 전달한다. 외부 결제사·소셜 제공자에는 전달하지 않는다. 페이지·HTTP span의 URL query·fragment도 전송 전에 제거한다. 프론트·서버 프로젝트는 같은 Sentry 조직에서 관리하고, 서버 Trace의 샘플링은 전달된 부모 결정을 따른다.
+- 검증 환경에서만 수집 비율을 `1`로 올려 브라우저에서 API를 호출한다. Sentry에서 프론트·서버가 같은 Trace로 연결되는지, Logs의 `requestId`와 Trace 연결이 유지되는지, 검색어·결제 키·인증 정보가 남지 않는지 확인한다. 이후 기본 10%로 되돌린다. 예외는 테스트 환경의 통제된 실패 요청으로 확인하며 운영 결제에 고의 오류를 만들지 않는다.
+- 실제 Sentry 계정의 Logs 지원·할당량·보관 기간과 알림 수신은 운영에서 별도로 확인한다. `SENTRY_LOGS_ENABLED=false`는 검색용 로그만 끄고, Trace 수집 비율 `0`은 수집된 Trace 저장을 중단하는 용도다. 이미 샘플링된 부모 요청을 이어받는 경우는 부모 결정을 따른다.
+
 ## 주요 환경 변수
 
 `*_MILLIS`, `*_SECONDS`, `*_HOURS` 환경 변수는 기존 숫자 계약을 유지한다. `application.yml`이 각각 `ms`, `s`, `h` 단위를 붙여 애플리케이션의 `Duration` 설정으로 바인딩하므로, 기존 배포 값은 바꾸지 않아도 된다. `EMAIL_VERIFICATION_PROVIDER=smtp`(기본값)는 기존 SMTP를, `ncp`는 한국 리전 네이버 클라우드 메일 API를 사용한다. [네이버 메일 설정](deploy/k3s/ncp-mail.md)을 참고한다. SMTP의 host·port·자격 증명·TLS·transport timeout은 `spring.mail.*`로 연결되어 Spring Boot가 `JavaMailSender`를 자동 구성하고, 애플리케이션은 발신 주소·제목, 메일 발송 전체를 제한하는 TimeLimiter와 타임아웃 순서만 관리한다.
@@ -256,9 +277,9 @@ Toss 운영 콘솔에는 결제 상태 변경 웹훅 URL로 `https://happy-galle
 | `ASYNC_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 알림·환불 커밋 후 실행 신호 대기열 크기, 기본 `100` |
 | `BATCH_SCHEDULER_POOL_SIZE` | 백엔드 | Spring 스케줄러 스레드 수, 기본 `4` |
 | `DB_HIKARI_IDLE_TIMEOUT_MS` / `DB_HIKARI_MAX_LIFETIME_MS` | 백엔드 | 유휴 커넥션 정리·최대 수명, 기본 `300000` / `540000`; 유휴 정리가 최대 수명보다 먼저 실행돼야 함 |
-| `PAYMENT_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | PG 호출 대기열 크기, 기본 `20` |
-| `ALIMTALK_NOTIFICATION_EXECUTOR_POOL_SIZE` / `ALIMTALK_NOTIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | Alimtalk timeout 보호 실행기, 기본 `2` / `5` |
-| `SMS_NOTIFICATION_EXECUTOR_POOL_SIZE` / `SMS_NOTIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 일반 SMS timeout 보호 실행기, 기본 `2` / `5` |
+| `PAYMENT_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | PG 호출 대기열과 환불 DB 선점 전 예약이 공유하는 대기 용량, 기본 `20` |
+| `ALIMTALK_NOTIFICATION_EXECUTOR_POOL_SIZE` / `ALIMTALK_NOTIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | Alimtalk timeout 보호 실행기, 기본 `2` / `5`; 대기 용량은 outbox 선점 전 예약과 공유 |
+| `SMS_NOTIFICATION_EXECUTOR_POOL_SIZE` / `SMS_NOTIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 일반 SMS timeout 보호 실행기, 기본 `2` / `5`; 대기 용량은 outbox·결과 조회 선점 전 예약과 공유 |
 | `PHONE_VERIFICATION_EXECUTOR_POOL_SIZE` / `PHONE_VERIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 휴대폰 인증 SMS timeout 보호 실행기, 기본 `2` / `10` |
 | `EMAIL_VERIFICATION_EXECUTOR_POOL_SIZE` / `EMAIL_VERIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 이메일 인증 메일 timeout 보호 실행기, 기본 `2` / `10` |
 | `NOTIFICATION_TIMEOUT_MILLIS` | 백엔드 | 알림 외부 호출 전체 TimeLimiter, 기본 `5000` |
@@ -296,6 +317,7 @@ Toss 운영 콘솔에는 결제 상태 변경 웹훅 URL로 `https://happy-galle
 | `NAVER_OAUTH_CLIENT_ID` | 백엔드 `prod` | Naver 로그인 client ID |
 | `NAVER_OAUTH_CLIENT_SECRET` | 백엔드 `prod` | Naver 로그인 client secret |
 | `NAVER_OAUTH_REDIRECT_URI` | 백엔드 `prod` | Naver에 등록한 exact backend callback URI (`https://<host>/api/v1/auth/social/callback/naver`) |
+| `NAVER_SERVICE_TERMS_ENABLED` / `KAKAO_SERVICE_TERMS_ENABLED` | 백엔드 | 제공자 서비스 약관 동의 조회 사용 여부. 콘솔 등록·검수 후 `true`, 기본 `false` |
 | `KAKAO_OAUTH_CLIENT_ID` | 백엔드 `prod` | Kakao 로그인 REST API key |
 | `KAKAO_OAUTH_CLIENT_SECRET` | 백엔드 `prod` | Kakao 로그인 client secret |
 | `KAKAO_OAUTH_REDIRECT_URI` | 백엔드 `prod` | Kakao Developers에 등록한 exact backend callback URI (`https://<host>/api/v1/auth/social/callback/kakao`) |
@@ -334,6 +356,22 @@ Kakao 로그인 운영 등록 조건:
 - Kakao Developers에서 카카오 로그인을 활성화하고 정확한 백엔드 콜백 URI `${서비스 origin}/api/v1/auth/social/callback/kakao`를 등록한다.
 - 동의 항목에서 닉네임·카카오계정 이메일·전화번호(`phone_number`)를 제공하도록 설정하고 필요한 권한 심사를 완료한다. 서버는 기존 scope에 `phone_number`를 추가해 요청한다. 권한이 승인되기 전에 배포하면 카카오 인증 요청이 거절될 수 있다. 서비스는 이메일이 유효하고 검증된 경우에만 기준 이메일로 사용하며, 두 상태를 확인할 수 없으면 로그인을 거절한다.
 - 보안을 위해 client secret을 활성화하고 `KAKAO_OAUTH_CLIENT_SECRET`에 별도로 보관한다.
+
+소셜 간편가입 약관 설정:
+
+- 회원가입 화면의 소셜 버튼은 이메일 가입용 약관 체크와 무관하게 제공자 인증을 시작한다. Google은 인증 후 자체 동의를 받는다. Naver·Kakao는 아래 설정을 완료하면 제공자 화면에서 약관까지 동의받고 바로 가입한다.
+- 두 콘솔에 아래 두 약관을 **필수 동의**로 등록한다. 태그는 서버 현재 버전의 `-`를 `_`로 바꾸고 각각 `terms_`, `privacy_`를 붙인다. URL은 동의 시점 본문을 보존하는 버전별 공개 URL이다.
+
+| 약관 | 현재 태그 | 공개 URL |
+| --- | --- | --- |
+| 이용약관 | `terms_2026_09_11_v1` | `${서비스 origin}/terms/2026-09-11-v1` |
+| 개인정보처리방침 | `privacy_2026_09_12_v1` | `${서비스 origin}/privacy/2026-09-12-v1` |
+
+- **Naver:** 개발자센터 애플리케이션의 서비스 약관정보에 제목(국문·영문)·URL·태그·필수 여부를 등록하고 약관 동의 대행 검수를 완료한다. `/v1/nid/agreement` 응답의 `termCode`가 위 태그이고 `clientId`가 해당 앱이며 `agreeDate`가 있는지 확인한 후 `NAVER_SERVICE_TERMS_ENABLED=true`로 설정한다. [공식 개발 가이드](https://developers.naver.com/docs/login/devguide/devguide.md#521-서비스-약관-동의-대행)
+- **Kakao:** 카카오싱크 도입 조건을 충족하고 카카오 로그인 → 간편가입에 약관을 등록한 뒤 각 약관과 간편가입을 활성화한다. `/v2/user/service_terms`에서 동일 회원의 두 태그에 `agreed=true`가 반환되는지 확인한 후 `KAKAO_SERVICE_TERMS_ENABLED=true`로 설정한다. [공식 설정 안내](https://developers.kakao.com/docs/ko/kakaosync/prerequisite)
+- k3s에서는 저장소 밖 `app.env`에 위 활성화 값을 넣고 기존 `create-secrets.sh` 절차로 반영한 뒤 앱을 배포한다. 두 값이 `false`이거나 현재 약관 동의가 누락·철회됐거나 API 조회가 실패하면, 신규 회원은 자체 동의 화면으로 이어진다. 기존 회원 로그인은 가입 동의를 요구하지 않는다.
+- 약관 개정 시 기존 태그를 새 본문으로 재사용하지 않는다. 새 버전 URL·태그를 콘솔에 등록한다. 서버 현재 정책 버전이 바뀌면 예전 태그만 있는 응답은 간편가입 동의로 인정하지 않는다.
+- 서버는 제공자 약관 조회까지 트랜잭션 밖에서 수행하고, 현재 버전 검증·회원 생성·동의 이력 저장을 기존 가입 트랜잭션으로 처리한다. 이력의 시각은 서버 수락 시각이다. OAuth 토큰과 제공자 원문 응답은 저장하지 않는다.
 
 ## 문서 안내
 

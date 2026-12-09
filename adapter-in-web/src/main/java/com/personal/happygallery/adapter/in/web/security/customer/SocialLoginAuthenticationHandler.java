@@ -96,8 +96,9 @@ public class SocialLoginAuthenticationHandler
                 return;
             }
 
-            SocialAuthUseCase.SocialLoginCommand profile = profileResolver.resolveLogin(authentication)
-                    .withPolicyAcceptance(signupIntentStore.consume(request, identity.provider()).orElse(null));
+            SocialAuthUseCase.SocialLoginCommand resolved = profileResolver.resolveLogin(authentication);
+            SocialAuthUseCase.SocialLoginCommand profile = resolved.withPolicyAcceptance(
+                    signupIntentStore.consume(request, identity.provider()).orElse(resolved.policyAcceptance()));
             SocialAuthUseCase.SocialLoginResult result;
             try {
                 result = socialAuth.socialLogin(profile);

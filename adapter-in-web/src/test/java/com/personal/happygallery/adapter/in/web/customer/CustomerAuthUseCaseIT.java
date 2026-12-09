@@ -8,6 +8,7 @@ import com.personal.happygallery.adapter.in.web.security.customer.CustomerAuthen
 import com.personal.happygallery.adapter.in.web.security.customer.SocialLoginAuthenticationHandler;
 import com.personal.happygallery.adapter.in.web.security.customer.SocialSignupIntentStore;
 import com.personal.happygallery.adapter.out.persistence.policy.PolicyConsentRepository;
+import com.personal.happygallery.application.policy.PolicyAcceptance;
 import com.personal.happygallery.application.customer.port.out.PhoneVerificationReaderPort;
 import com.personal.happygallery.application.customer.port.out.UserReaderPort;
 import com.personal.happygallery.domain.user.KoreanPhoneNumber;
@@ -362,6 +363,31 @@ class CustomerAuthUseCaseIT {
                 .isInstanceOf(Long.class);
         assertThat(session.getId()).isNotEqualTo(anonymousSessionId);
         assertThat(response.getRedirectedUrl()).isEqualTo("/auth/callback?newUser=true");
+    }
+
+    @DisplayName("네이버 제공자 약관 동의가 있으면 자체 가입 의도 없이 회원과 동의 이력을 생성한다")
+    @Test
+    void socialLogin_acceptsProviderTermsWithoutSignupIntent() throws Exception {
+        var acceptance = acceptedPolicies();
+        Map<String, Object> attributes = Map.of(
+                "id", "naver-provider-consent", "name", "간편가입 회원", "mobile", "01081234569",
+                PolicyAcceptance.class.getName(), new PolicyAcceptance(
+                        acceptance.termsVersion(), true, acceptance.privacyVersion(), true));
+        var principal = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")), attributes, "id");
+        var authentication = new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "naver");
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+
+        socialLoginAuthenticationHandler.onAuthenticationSuccess(request, response, authentication);
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/auth/callback?newUser=true");
+        Long userId = (Long) request.getSession().getAttribute(
+                CustomerAuthenticationFilter.CUSTOMER_USER_ID_SESSION_ATTRIBUTE);
+        assertThat(userReader.findById(userId)).isPresent();
+        assertThat(policyConsentRepository.findAll()).hasSize(2)
+                .allMatch(consent -> consent.getUserId().equals(userId)
+                        && consent.getPurpose() == PolicyConsentPurpose.SOCIAL_SIGNUP);
     }
 
     @DisplayName("네이버 로그인은 미검증 프로필 이메일을 회원 이메일로 저장하지 않는다")

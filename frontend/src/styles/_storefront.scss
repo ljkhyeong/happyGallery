@@ -445,13 +445,6 @@
   font-size: 0.875rem;
 }
 
-.social-login-consent-hint {
-  margin: 0 0 0.25rem;
-  color: var(--hg-ink-soft);
-  font-size: 0.8rem;
-  text-align: center;
-}
-
 // 소셜 버튼은 각 제공자의 로그인 버튼 지침 색을 쓴다. 공용 outline 버튼 색보다 우선하도록 두 클래스로 고른다.
 .social-login-button {
   display: flex;

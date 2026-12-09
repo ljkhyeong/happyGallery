@@ -1,6 +1,7 @@
 package com.personal.happygallery.adapter.in.web.monitoring;
 
 import com.personal.happygallery.adapter.in.web.GlobalExceptionHandler;
+import com.personal.happygallery.bootstrap.logging.SentryLogSanitizer;
 import io.sentry.Breadcrumb;
 import io.sentry.Hint;
 import io.sentry.ISpan;
@@ -9,6 +10,10 @@ import io.sentry.Sentry;
 import io.sentry.SentryEnvelope;
 import io.sentry.SentryItemType;
 import io.sentry.SentryOptions;
+import io.sentry.SentryAttribute;
+import io.sentry.SentryAttributes;
+import io.sentry.SentryLogLevel;
+import io.sentry.logger.SentryLogParameters;
 import io.sentry.spring.boot4.SentryAutoConfiguration;
 import io.sentry.transport.ITransport;
 import io.sentry.transport.RateLimiter;
@@ -19,6 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -28,6 +34,12 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.web.servlet.AbstractFilterRegistrationBean;
 import org.springframework.context.ApplicationContext;
+import org.springframework.boot.logging.LoggingInitializationContext;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -56,6 +68,7 @@ class SentryEventSanitizerTest {
     private final WebApplicationContextRunner contextRunner = new WebApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(SentryAutoConfiguration.class))
             .withBean(SentryEventSanitizer.class)
+            .withBean(SentryLogSanitizer.class)
             .withBean(ITransportFactory.class, () -> (options, requestDetails) -> {
                 sentryOptions.set(options);
                 return new CapturingTransport(envelopes);
@@ -63,11 +76,89 @@ class SentryEventSanitizerTest {
             .withPropertyValues(
                     "sentry.dsn=https://public@sentry.invalid/1",
                     "sentry.send-default-pii=false",
+                    "sentry.logs.enabled=true",
+                    "sentry.context-tags=requestId",
                     "sentry.traces-sample-rate=1.0");
 
     @AfterEach
     void closeSentry() {
         Sentry.close();
+        MDC.clear();
+    }
+
+    @DisplayName("검색용 로그는 메시지와 속성의 민감정보를 제거하고 RequestId를 유지한다")
+    @Test
+    void capturedLogs_excludeSensitiveArgumentsAndKeepRequestId() {
+        contextRunner.run(context -> {
+            Sentry.logger().log(SentryLogLevel.INFO,
+                    SentryLogParameters.create(SentryAttributes.of(
+                            SentryAttribute.stringAttribute("mdc.requestId", "req-log-1"),
+                            SentryAttribute.stringAttribute("private.extra", PAYMENT_KEY))),
+                    "연락처 %s Bearer admin-secret-token GET /api/orders?paymentKey=private-query",
+                    SEARCH_KEYWORD);
+            Sentry.flush(3000);
+
+            String logs = serializedEnvelope(SentryItemType.Log);
+            assertSoftly(softly -> {
+                softly.assertThat(logs).contains("010-****-****", "Bearer ***", "req-log-1", "requestId");
+                softly.assertThat(logs).doesNotContain(
+                        SEARCH_KEYWORD, "admin-secret-token", "private-query", PAYMENT_KEY,
+                        "sentry.message.parameter", "private.extra");
+            });
+        });
+    }
+
+    @DisplayName("검색용 로그를 꺼도 기존 오류 이슈 수집은 유지한다")
+    @Test
+    void capturedLogsDisabled_keepsErrorEvents() {
+        contextRunner.withPropertyValues("sentry.logs.enabled=false").run(context -> {
+            Sentry.logger().warn("수집하지 않는 검색용 로그");
+            Sentry.captureException(new IllegalStateException("테스트 오류"));
+            Sentry.flush(3000);
+            assertSoftly(softly -> {
+                softly.assertThat(envelopes.stream().anyMatch(envelope -> hasItem(envelope, SentryItemType.Log)))
+                        .isFalse();
+                softly.assertThat(envelopes.stream().anyMatch(envelope -> hasItem(envelope, SentryItemType.Event)))
+                        .isTrue();
+            });
+        });
+    }
+
+    @DisplayName("운영 Logback은 지정 수준 이상의 애플리케이션 로그만 보내고 오류 이슈를 중복 생성하지 않는다")
+    @Test
+    void productionLogback_respectsThresholdAndKeepsTrace() {
+        LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+        StandardEnvironment environment = new StandardEnvironment();
+        environment.setActiveProfiles("prod");
+        environment.getPropertySources().addFirst(new MapPropertySource("sentry-log-test",
+                Map.of("sentry.logging.minimum-level", "WARN")));
+        logging.beforeInitialize();
+        logging.initialize(new LoggingInitializationContext(environment), "classpath:logback-spring.xml", null);
+        try {
+            contextRunner.run(context -> {
+                var transaction = Sentry.startTransaction("POST /api/orders", "http.server");
+                Sentry.configureScope(scope -> scope.setTransaction(transaction));
+                String traceId = transaction.getSpanContext().getTraceId().toString();
+                try (var ignored = MDC.putCloseable("requestId", "req-logback-1")) {
+                    var logger = LoggerFactory.getLogger("com.personal.happygallery.payment");
+                    logger.info("excluded-info");
+                    logger.warn("연락처 {}", SEARCH_KEYWORD);
+                    logger.error("처리 실패 X-Bot-Token={}", BOT_TOKEN);
+                    LoggerFactory.getLogger("org.hibernate.SQL").warn("excluded-framework");
+                }
+                transaction.finish();
+                Sentry.flush(3000);
+                String logs = serializedEnvelope(SentryItemType.Log);
+                assertSoftly(softly -> {
+                    softly.assertThat(logs).contains("010-****-****", "X-Bot-Token=***", "req-logback-1", traceId);
+                    softly.assertThat(logs).doesNotContain(SEARCH_KEYWORD, BOT_TOKEN, "excluded-info", "excluded-framework");
+                    softly.assertThat(envelopes.stream().anyMatch(envelope -> hasItem(envelope, SentryItemType.Event)))
+                            .isFalse();
+                });
+            });
+        } finally {
+            logging.cleanUp();
+        }
     }
 
     @DisplayName("서버 오류 이벤트와 트랜잭션은 비회원 token 헤더와 요청·Referer·외부 호출 query를 전송하지 않는다")
