@@ -5,11 +5,10 @@ cd "$REPO_ROOT"
 
 [[ ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ ]] || die "40자리 GITHUB_SHA가 필요합니다."
 [[ ${GITHUB_REPOSITORY:-} == ljkhyeong/happyGallery ]] || die "허용되지 않은 저장소입니다."
-source_url=https://github.com/ljkhyeong/happyGallery
 registry=ghcr.io/ljkhyeong
 
 case "${1:-}" in
-    build)
+    build|prepare)
         profile=${2:-production}
         case "$profile" in
             ci)
@@ -30,21 +29,14 @@ case "${1:-}" in
         [[ -s $jar ]] || die "같은 CI 실행에서 검증한 app JAR가 없습니다."
         # artifact의 권한과 무관하게 Dockerfile이 앱 사용자에게 읽기 권한을 부여해야 한다.
         chmod 600 "$jar"
-        docker build --platform linux/amd64 \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.source=$source_url" \
-            --build-arg "APP_JAR=$jar" -f deploy/k3s/images/Dockerfile.app \
-            -t "happygallery-app:$profile" .
-        "$SCRIPT_DIR/verify-app-image.sh" "happygallery-app:$profile"
-        docker build --platform linux/amd64 \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.source=$source_url" \
-            --build-arg "VITE_TOSS_CLIENT_KEY=$VITE_TOSS_CLIENT_KEY" \
-            --build-arg "VITE_SENTRY_DSN=${VITE_SENTRY_DSN:-}" \
-            --build-arg VITE_SENTRY_ENVIRONMENT=production \
-            --build-arg "VITE_SENTRY_RELEASE=happygallery@$GITHUB_SHA" \
-            --build-arg "VITE_SENTRY_TRACES_SAMPLE_RATE=${VITE_SENTRY_TRACES_SAMPLE_RATE:-0.1}" \
-            -f deploy/k3s/images/Dockerfile.frontend -t "happygallery-frontend:$profile" .
+        VITE_SENTRY_TRACES_SAMPLE_RATE=${VITE_SENTRY_TRACES_SAMPLE_RATE:-0.1}
+        export IMAGE_PROFILE="$profile" VITE_TOSS_CLIENT_KEY VITE_SENTRY_DSN VITE_SENTRY_TRACES_SAMPLE_RATE
+        if [[ $1 == prepare ]]; then
+            docker buildx bake -f deploy/k3s/images/docker-bake.hcl --print
+        else
+            docker buildx bake -f deploy/k3s/images/docker-bake.hcl --load
+            "$SCRIPT_DIR/verify-app-image.sh" "happygallery-app:$profile"
+        fi
         ;;
     publish)
         [[ ${GITHUB_REF:-} == refs/heads/main ]] || die "main에서만 운영 이미지를 게시합니다."
@@ -68,5 +60,5 @@ case "${1:-}" in
             printf '%s@%s\n' "$image" "$digest" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
         done
         ;;
-    *) die "사용법: $0 build [ci|candidate|production] 또는 $0 publish" ;;
+    *) die "사용법: $0 build|prepare [ci|candidate|production] 또는 $0 publish" ;;
 esac
