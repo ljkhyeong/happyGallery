@@ -45,6 +45,13 @@ runs:
         vuln-type: os,library
         scanners: vuln,secret
         severity: HIGH,CRITICAL
+    - name: Record scan completion status
+      if: always()
+      shell: bash
+      env:
+        BACKEND_OUTCOME: ${{ steps.backend.outcome }}
+        FRONTEND_OUTCOME: ${{ steps.frontend.outcome }}
+      run: python3 deploy/k3s/scripts/trivy_issues.py record .
     - name: Preserve security reports
       if: always()
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

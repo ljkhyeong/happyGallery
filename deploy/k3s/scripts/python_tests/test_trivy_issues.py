@@ -1,0 +1,236 @@
+"""정기 이미지 보안 이슈의 재실행·중복 알림·불완전 검사·해소 경계를 검증한다."""
+import copy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import trivy_issues as trivy
+
+
+class FakeGitHub:
+    def __init__(self, sha):
+        self.sha = sha
+        self.saved = []
+        self.calls = []
+
+    def main_sha(self):
+        return self.sha
+
+    def issues(self):
+        return copy.deepcopy(self.saved)
+
+    def api(self, path, method='GET', data=None):
+        self.calls.append((path, method, copy.deepcopy(data)))
+        if path == 'issues' and method == 'POST':
+            issue = {'number': len(self.saved) + 1, 'state': 'open', 'comments': [], **data}
+            self.saved.append(issue)
+            return copy.deepcopy(issue)
+        parts = path.split('/')
+        issue = self.saved[int(parts[1]) - 1]
+        if parts[-1] == 'comments' and method == 'POST':
+            issue['comments'].append(data['body'])
+        elif method == 'PATCH':
+            issue.update(data)
+        else:
+            raise AssertionError((path, method))
+        return copy.deepcopy(issue)
+
+
+class TrivyIssuesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = Path(self.tmp.name)
+        self.env = {'GITHUB_REPOSITORY': trivy.REPOSITORY, 'GITHUB_REF': 'refs/heads/main',
+                    'GITHUB_EVENT_NAME': 'schedule', 'GITHUB_SHA': 'a' * 40,
+                    'GITHUB_RUN_ID': '100', 'GITHUB_RUN_NUMBER': '10',
+                    'BACKEND_OUTCOME': 'success', 'FRONTEND_OUTCOME': 'success'}
+        self.api = FakeGitHub(self.env['GITHUB_SHA'])
+        self.reports = {name: {'SchemaVersion': 2, 'ArtifactType': 'container_image',
+                              'ArtifactName': f'happygallery-{image}:candidate',
+                              'Metadata': {'OS': {'Family': 'alpine', 'EOSL': False}},
+                              'Results': [{'Type': 'jar', 'Vulnerabilities': [], 'Secrets': []}]}
+                        for name, image in trivy.COMPONENTS.items()}
+
+    def finding(self, cve='CVE-EXAMPLE-1', severity='HIGH', package='example:library'):
+        return {'VulnerabilityID': cve, 'Severity': severity, 'PkgName': package,
+                'InstalledVersion': '1.2.3', 'FixedVersion': '1.2.4'}
+
+    def scan(self, number=None):
+        if number is not None:
+            self.env['GITHUB_RUN_NUMBER'] = str(number)
+            self.env['GITHUB_RUN_ID'] = str(100 + number)
+        trivy.record(self.folder, self.env)
+        for name, report in self.reports.items():
+            (self.folder / f'trivy-{name}.json').write_text(json.dumps(report))
+        trivy.synchronize(self.api, self.folder, self.env)
+
+    def vulnerable(self):
+        self.reports['backend']['Results'][0]['Vulnerabilities'] = [self.finding()]
+        self.env['BACKEND_OUTCOME'] = 'failure'
+
+    def test_최초발견은_한이슈를_생성하고_동일결과는_댓글을_반복하지_않는다(self):
+        self.vulnerable()
+        self.scan()
+        self.scan(11)
+        self.assertEqual(1, len(self.api.saved))
+        issue = self.api.saved[0]
+        self.assertIn('CVE-EXAMPLE-1', issue['body'])
+        self.assertIn('1.2.4', issue['body'])
+        self.assertEqual([], issue['comments'])
+        self.assertEqual(11, trivy.previous(issue)['run_number'])
+
+    def test_새취약점과_심각도상승은_기존이슈에_한번씩_댓글을_남긴다(self):
+        self.vulnerable()
+        self.scan()
+        entries = self.reports['backend']['Results'][0]['Vulnerabilities']
+        entries.append(self.finding('CVE-EXAMPLE-2'))
+        self.scan(11)
+        entries[0]['Severity'] = 'CRITICAL'
+        self.scan(12)
+        self.scan(13)
+        self.assertEqual(1, len(self.api.saved))
+        self.assertEqual(2, len(self.api.saved[0]['comments']))
+
+    def test_부분해결은_본문만_갱신하고_완료후_종료하며_재발은_재개방한다(self):
+        self.vulnerable()
+        self.reports['backend']['Results'][0]['Vulnerabilities'].append(self.finding('CVE-EXAMPLE-2'))
+        self.scan()
+        self.reports['backend']['Results'][0]['Vulnerabilities'].pop()
+        self.scan(11)
+        self.assertNotIn('CVE-EXAMPLE-2', self.api.saved[0]['body'])
+        self.assertEqual([], self.api.saved[0]['comments'])
+        self.reports['backend']['Results'][0]['Vulnerabilities'] = []
+        self.env['BACKEND_OUTCOME'] = 'success'
+        self.scan(12)
+        self.assertEqual('closed', self.api.saved[0]['state'])
+        self.assertEqual({}, trivy.previous(self.api.saved[0])['items'])
+        self.scan(13)
+        self.assertEqual(1, len(self.api.saved[0]['comments']))
+        self.vulnerable()
+        self.scan(14)
+        self.assertEqual('open', self.api.saved[0]['state'])
+        self.assertEqual(2, len(self.api.saved[0]['comments']))
+
+    def test_보고서누락은_검사장애로_구분하고_기존취약점이슈를_보존한다(self):
+        self.vulnerable()
+        self.scan()
+        original = copy.deepcopy(self.api.saved[0])
+        (self.folder / 'trivy-frontend.json').unlink()
+        trivy.synchronize(self.api, self.folder, self.env)
+        trivy.synchronize(self.api, self.folder, self.env)
+        self.assertEqual(original, self.api.saved[0])
+        self.assertEqual(2, len(self.api.saved))
+        self.assertEqual([], self.api.saved[1]['comments'])
+        self.assertIn(trivy.TITLES['errors'], self.api.saved[1]['title'])
+        self.scan(12)
+        self.assertEqual('closed', self.api.saved[1]['state'])
+        self.assertEqual('open', self.api.saved[0]['state'])
+
+    def test_누락과_파손과_이전실행보고서와_실행실패를_정상결과로_오인하지_않는다(self):
+        self.scan()
+        self.assertEqual([], self.api.saved)
+        status_path = self.folder / 'trivy-scan-status.json'
+        for invalid in ('', '{}', '[]', '{bad json'):
+            with self.subTest(invalid=invalid):
+                status_path.write_text(invalid)
+                self.assertTrue(trivy.inspect_reports(self.folder, self.env)[1])
+        trivy.record(self.folder, {**self.env, 'GITHUB_RUN_ID': '99'})
+        self.assertTrue(trivy.inspect_reports(self.folder, self.env)[1])
+        trivy.record(self.folder, {**self.env, 'BACKEND_OUTCOME': 'failure'})
+        self.assertIn('backend', trivy.inspect_reports(self.folder, self.env)[1])
+        trivy.record(self.folder, self.env)
+        for invalid in ('', '[]', '{}', '{bad json'):
+            (self.folder / 'trivy-backend.json').write_text(invalid)
+            self.assertIn('backend', trivy.inspect_reports(self.folder, self.env)[1])
+
+    def test_다른소스와_이전실행재시도는_최신해결상태를_덮어쓰지_않는다(self):
+        self.vulnerable()
+        self.scan(10)
+        self.reports['backend']['Results'][0]['Vulnerabilities'] = []
+        self.env['BACKEND_OUTCOME'] = 'success'
+        self.scan(20)
+        latest = copy.deepcopy(self.api.saved)
+        self.vulnerable()
+        self.scan(15)
+        self.assertEqual(latest, self.api.saved)
+        self.api.sha = 'b' * 40
+        self.scan(30)
+        self.assertEqual(latest, self.api.saved)
+
+    def test_PR과_타저장소와_타브랜치는_이슈를_갱신하지_않는다(self):
+        for changes in ({'GITHUB_EVENT_NAME': 'pull_request'}, {'GITHUB_REF': 'refs/heads/feature'},
+                        {'GITHUB_REPOSITORY': 'other/repo'}):
+            with self.assertRaises(ValueError):
+                trivy.synchronize(self.api, self.folder, {**self.env, **changes})
+        self.assertEqual([], self.api.calls)
+
+    def test_비밀값원문과_Markdown과_멘션은_이슈에_노출하지_않는다(self):
+        self.vulnerable()
+        finding = self.reports['backend']['Results'][0]['Vulnerabilities'][0]
+        finding['PkgName'] = '<script>@someone|`\npackage'
+        self.reports['frontend']['Results'][0]['Secrets'] = [
+            {'RuleID': 'token', 'Severity': 'CRITICAL', 'Match': 'PRIVATE_SECRET_VALUE',
+             'Code': {'Lines': [{'Content': 'PRIVATE_SOURCE'}]}}]
+        self.env['FRONTEND_OUTCOME'] = 'failure'
+        self.scan()
+        text = json.dumps(self.api.saved)
+        for hidden in ('PRIVATE_SECRET_VALUE', 'PRIVATE_SOURCE', '@someone', '<script>'):
+            self.assertNotIn(hidden, text)
+        self.assertIn('비밀값 탐지', self.api.saved[0]['body'])
+
+    def test_OS지원종료와_수정판없는취약점도_추적한다(self):
+        self.vulnerable()
+        self.reports['backend']['Results'][0]['Vulnerabilities'][0]['FixedVersion'] = ''
+        self.reports['frontend']['Metadata']['OS']['EOSL'] = True
+        self.env['FRONTEND_OUTCOME'] = 'failure'
+        self.scan()
+        body = self.api.saved[0]['body']
+        self.assertIn('OS 지원 종료', body)
+        self.assertIn('수정 버전 미공개', body)
+
+    def test_자동이슈의_상태기록이_삭제되면_임의로_종료하지_않는다(self):
+        self.vulnerable()
+        self.scan()
+        self.api.saved[0]['body'] = f'{trivy.PREFIX}findings:v1 -->'
+        self.reports['backend']['Results'][0]['Vulnerabilities'] = []
+        self.env['BACKEND_OUTCOME'] = 'success'
+        with self.assertRaises(ValueError):
+            self.scan(11)
+        self.assertEqual('open', self.api.saved[0]['state'])
+
+    def test_같은패키지의_여러설치버전과_발견건수도_보존한다(self):
+        self.vulnerable()
+        other = self.finding()
+        other['InstalledVersion'] = '1.2.2'
+        self.reports['backend']['Results'][0]['Vulnerabilities'].append(other)
+        self.scan()
+        self.assertIn('1.2.2, 1.2.3', self.api.saved[0]['body'])
+        self.assertEqual(2, next(iter(trivy.previous(self.api.saved[0])['items'].values()))['count'])
+
+    def test_과도한발견사항은_검사확인대상으로_남기고_기존이슈를_닫지_않는다(self):
+        self.vulnerable()
+        self.scan()
+        original = copy.deepcopy(self.api.saved[0])
+        self.reports['backend']['Results'][0]['Vulnerabilities'] = [self.finding(str(i)) for i in range(201)]
+        self.scan(11)
+        self.assertEqual(original, self.api.saved[0])
+        self.assertIn('200개', self.api.saved[1]['body'])
+
+    def test_페이지전체를_읽되_다른작성자의이슈와_PR은_건드리지_않는다(self):
+        records = [[{'number': 1, 'user': {'login': 'github-actions[bot]'}},
+                    {'number': 2, 'user': {'login': 'someone'}}],
+                   [{'number': 3, 'user': {'login': 'github-actions[bot]'}, 'pull_request': {}}]]
+        with patch.object(trivy.subprocess, 'run', return_value=SimpleNamespace(stdout=json.dumps(records))) as command:
+            self.assertEqual([1], [issue['number'] for issue in trivy.GitHub().issues()])
+            self.assertIn('--paginate', command.call_args.args[0])
+            self.assertIn('--slurp', command.call_args.args[0])
+
+
+if __name__ == '__main__':
+    unittest.main()
