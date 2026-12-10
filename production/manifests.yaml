@@ -41,7 +41,7 @@ data:
   REDIS_HOST: redis
   REDIS_PORT: '6379'
   SENTRY_ENVIRONMENT: production
-  SENTRY_RELEASE: happygallery@2986b3cbb40ae1d4d4115d7b8ef8d3aaee530387
+  SENTRY_RELEASE: happygallery@7801c6659185f1e18ac77c2cb3c0cc8389a2a980
   SPRING_PROFILES_ACTIVE: prod
 kind: ConfigMap
 metadata:
@@ -1003,7 +1003,7 @@ spec:
             name: app-config
         - secretRef:
             name: happygallery-app
-        image: ghcr.io/ljkhyeong/happygallery-app:2986b3cbb40ae1d4d4115d7b8ef8d3aaee530387@sha256:ba5e23575f3e639498bb6212bbcc732d4a9030c7f4a77de363fadc0685dc6547
+        image: ghcr.io/ljkhyeong/happygallery-app:7801c6659185f1e18ac77c2cb3c0cc8389a2a980@sha256:1b037c2174b177e764da9b5a326e840e8979f6bb62e7f7df3f6fbf67a055cd2c
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1112,7 +1112,7 @@ spec:
               key: INDEXNOW_KEY
               name: happygallery-app
               optional: true
-        image: ghcr.io/ljkhyeong/happygallery-frontend:2986b3cbb40ae1d4d4115d7b8ef8d3aaee530387@sha256:6caf475799392d037cb8529278f9f2985b52cf758ccddea4d04831d7f4192824
+        image: ghcr.io/ljkhyeong/happygallery-frontend:7801c6659185f1e18ac77c2cb3c0cc8389a2a980@sha256:5844a4c14773556ac209d5a3d0bf0dbecf0095b77d74232f40be4117042aa988
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1205,7 +1205,7 @@ spec:
       - command:
         - node
         - /app/assets-server.mjs
-        image: ghcr.io/ljkhyeong/happygallery-frontend:2986b3cbb40ae1d4d4115d7b8ef8d3aaee530387@sha256:6caf475799392d037cb8529278f9f2985b52cf758ccddea4d04831d7f4192824
+        image: ghcr.io/ljkhyeong/happygallery-frontend:7801c6659185f1e18ac77c2cb3c0cc8389a2a980@sha256:5844a4c14773556ac209d5a3d0bf0dbecf0095b77d74232f40be4117042aa988
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1251,7 +1251,7 @@ spec:
         - /app/publish-assets.mjs
         - /app/build/client/assets
         - /assets
-        image: ghcr.io/ljkhyeong/happygallery-frontend:2986b3cbb40ae1d4d4115d7b8ef8d3aaee530387@sha256:6caf475799392d037cb8529278f9f2985b52cf758ccddea4d04831d7f4192824
+        image: ghcr.io/ljkhyeong/happygallery-frontend:7801c6659185f1e18ac77c2cb3c0cc8389a2a980@sha256:5844a4c14773556ac209d5a3d0bf0dbecf0095b77d74232f40be4117042aa988
         imagePullPolicy: IfNotPresent
         name: publish-assets
         resources:
@@ -1668,7 +1668,7 @@ spec:
             name: app-config
         - secretRef:
             name: happygallery-app
-        image: ghcr.io/ljkhyeong/happygallery-app:2986b3cbb40ae1d4d4115d7b8ef8d3aaee530387@sha256:ba5e23575f3e639498bb6212bbcc732d4a9030c7f4a77de363fadc0685dc6547
+        image: ghcr.io/ljkhyeong/happygallery-app:7801c6659185f1e18ac77c2cb3c0cc8389a2a980@sha256:1b037c2174b177e764da9b5a326e840e8979f6bb62e7f7df3f6fbf67a055cd2c
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
