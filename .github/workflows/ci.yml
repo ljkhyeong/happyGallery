@@ -246,6 +246,14 @@ jobs:
           npm run api:check
           npm run build
 
+  deployment-config:
+    name: Deployment Configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Setup Python for deployment validation
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -384,8 +392,7 @@ jobs:
 
   container-security:
     name: Container Security
-    # 운영 이미지 검사는 production workflow에서 실제 운영 설정으로 수행한다.
-    if: ${{ !inputs.production_release }}
+    # 이미지 준비는 테스트와 병렬로 수행하고, 게시 권한은 Production에만 둔다.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [backend-package, frontend]
@@ -403,19 +410,20 @@ jobs:
           name: application-jar
           path: bootstrap/build/libs
 
-      - name: Build release images
+      - name: Build release images with cache
+        uses: ./.github/actions/build-images
+        with:
+          profile: ${{ inputs.production_release && 'production' || inputs.production_candidate && 'candidate' || 'ci' }}
         env:
-          IMAGE_PROFILE: ${{ inputs.production_candidate && 'candidate' || 'ci' }}
           VITE_TOSS_CLIENT_KEY: ${{ vars.PRODUCTION_TOSS_CLIENT_KEY }}
           VITE_SENTRY_DSN: ${{ vars.PRODUCTION_SENTRY_DSN }}
           VITE_SENTRY_TRACES_SAMPLE_RATE: ${{ vars.PRODUCTION_SENTRY_TRACES_SAMPLE_RATE }}
-        run: bash deploy/k3s/scripts/ci-images.sh build "$IMAGE_PROFILE"
 
       - name: Scan both images
         id: scan
         uses: ./.github/actions/scan-images
         with:
-          image-tag: ${{ inputs.production_candidate && 'candidate' || 'ci' }}
+          image-tag: ${{ inputs.production_release && 'production' || inputs.production_candidate && 'candidate' || 'ci' }}
           report-name: container-security-reports
 
       - name: Require both security scans to pass
@@ -423,26 +431,39 @@ jobs:
           SECURITY_PASSED: ${{ steps.scan.outputs.passed }}
         run: test "$SECURITY_PASSED" = true
 
+      - name: Export scanned production images
+        if: inputs.production_release
+        run: |
+          docker save happygallery-app:production happygallery-frontend:production \
+            | gzip -1 > "$RUNNER_TEMP/production-images.tar.gz"
+
+      - name: Preserve scanned images for publication
+        if: inputs.production_release
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verified-production-images
+          path: ${{ runner.temp }}/production-images.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   gate:
     name: CI Gate
     runs-on: ubuntu-latest
     timeout-minutes: 2
     if: always()
-    needs: [compatibility, agent-feedback, dependency-review, dependency-policy, backend, frontend, seo, e2e-smoke, container-security]
+    needs: [compatibility, agent-feedback, dependency-review, dependency-policy, backend, frontend, deployment-config, seo, e2e-smoke, container-security]
     steps:
       - name: Require all applicable checks
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
-          PRODUCTION_RELEASE: ${{ inputs.production_release }}
         run: |
           python3 - <<'PYTHON'
           import json, os, sys
           skipped = set()
           if os.environ['EVENT_NAME'] != 'pull_request':
               skipped.add('dependency-review')
-          if os.environ['PRODUCTION_RELEASE'] == 'true':
-              skipped.add('container-security')
           failed = {name: job['result'] for name, job in json.loads(os.environ['NEEDS_JSON']).items()
                     if job['result'] != ('skipped' if name in skipped else 'success')}
           if failed:

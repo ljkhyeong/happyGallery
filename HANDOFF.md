@@ -1,10 +1,11 @@
 # HANDOFF
 
-## 로컬 변경 main 통합 (2026-12-09)
+## CI 캐시와 병렬 실행 개선 (2026-12-10)
 
-- 사용자 요청은 로컬에 남은 변경의 원격 main 반영·PR 검사·병합까지다. 통합 폴더 `/tmp/hg-release-20261209`, 브랜치 `codex/work-local-updates-20261209`. 기준 원격 main `55612a22`와 로컬 `8b06ca76`의 tree가 같다. 원본 Mac checkout과 개별 작업 폴더는 보존한다.
-- 통합 대상: Renovate·Python 운영 도구(`61d9ef99`), SEO 검사 분리(`4019a73a`), API/Worker 실행 역할(`e52f250f`), Flyway 이력 기반 DB 전환(`72c12797`, 통합 `cbacedb1`). 원본 폴더의 소셜 가입 등 19개 잔여 파일은 이미 main과 같고, 이전 Ruby Argo CD 대안은 최신 구현으로 대체됐다. checkout 생성 때의 `gradlew.bat` 줄바꿈 차이는 제외한다.
-- Worker 기본 설정은 false로 합본을 유지한다. 실제 DB 변경 migration은 추가하지 않았다. 실행·설치·한계는 `deploy/k3s/cicd.md`, `worker.md`, `seo-checks.md`, `dependency-updates.md`, `rolling-deployments.md`와 ADR-0051을 따른다.
-- 통합 검증: `PYTHONPATH=/tmp/hg-pyyaml bash deploy/k3s/scripts/validate.sh` 성공(89건 실행·실패 0, Unix socket·실제 MySQL 검사 클래스는 환경 제한으로 생략), `/tmp/hg-release-validate.log`. workflow 4개 actionlint 통과. 프론트 typecheck 성공(`/tmp/hg-release-typecheck.log`). 기존 동일 Java 코드의 역할 검사·운영 guard·배포 잠금·architectureTest, 프론트 build·SEO 검사 결과는 `/tmp/hg-worker-*.log`를 재사용한다.
-- 종료 검사에서 소스 호환성·문법 검사를 진행했으나 현재 Mac의 Gradle 잠금용 소켓 생성 권한 때문에 architectureTest 준비가 막혔다(`/tmp/hg-release-final.log`). 코드 회귀로 판단하지 않는다. 원격 PR CI에서 백엔드 전체·Prometheus 규칙·실제 MySQL 검사를 확인한 뒤 병합한다.
-- 남은 행동: GitHub 연결 도구로 통합 브랜치 게시·PR 생성, 해당 head의 필수 CI 확인, main 병합. 로컬 Git/gh는 DNS·인증 접근 제한으로 직접 게시하지 못한다. main 병합 시 CD_ENABLED가 true이면 Production이 실행된다. 호스트 Python 실행기 설치(`schema_guard.py` 포함), Renovate 앱 연결·필수 CI Gate 설정, 운영 Sentry 수신·제공자 약관 설정은 별도 운영 작업이다.
+- 사용자 승인 범위는 Docker 캐시 → 배포 구성 검사 분리 → 운영 이미지 준비 병렬화의 구현·검증·로컬 커밋이다. 푸시·PR·운영 반영은 요청하지 않았다.
+- 작업 폴더 `/tmp/hg-ci-parallel-20261210`, 브랜치 `codex/work-ci-parallel-20261210`, 시작 SHA `df9ca0adf0bf0cc6e3c4039bd8abc60055cc2530`(Worker 활성화가 반영된 main). 원본 작업 트리의 기존 미커밋 변경은 보존했다.
+- app/frontend는 공통 Bake 정의와 구성요소별 GitHub Actions 캐시를 사용한다. 기본 이미지 조회·OS 패치 단계 재실행·JAR 읽기·취약점 검사는 유지한다. 배포 구성 검사는 독립 잡으로 실행하며 CI Gate에 포함했다. 운영 이미지는 테스트와 병렬로 빌드·검사하고, 전체 CI 성공 후 같은 실행의 이미지 archive를 재빌드 없이 게시한다. 원문은 `deploy/k3s/cicd.md`를 따른다.
+- 검증 통과: `PYTHONPATH=/tmp/hg-pyyaml python3 -m unittest discover -s tools/tests` 16건(`/tmp/hg-ci-tools-tests.log`), `PYTHONPATH=/tmp/hg-pyyaml bash deploy/k3s/scripts/validate.sh` 89건 중 환경 제한 2건 생략·실패 0(`/tmp/hg-ci-deploy-validate.log`). 이후 sample rate 기본값 수정은 해당 prepare 출력 검사·ShellCheck로 재검증했다. 관련 입력이 같으면 결과를 재사용한다.
+- workflow 4개 actionlint·변경 Shell의 ShellCheck·실제 Buildx Bake 설정 파싱 통과. ci/candidate/production 태그·CPU·출처·OS 갱신 설정, 잘못된 출처·SHA·운영 설정·누락 JAR 거절 7건, Sentry sample rate의 빈 값 기본값과 명시 0 보존을 확인했다. 종료 검사 명령은 `PYTHONPATH=/tmp/hg-pyyaml python3 tools/agent_feedback.py final df9ca0adf0bf0cc6e3c4039bd8abc60055cc2530`(`/tmp/hg-ci-final.log`)다.
+- 남은 확인: 로컬 Docker socket 권한 제한으로 실제 이미지 빌드·실행·save/load·GitHub 캐시 적중은 미확인이다. Docker 사용 가능한 환경 또는 요청 후 게시한 PR CI에서 확인한다. 실제 단축 시간은 새 Production 실행에서 측정하며 현재 개선 수치를 단정하지 않는다.
+- 다음 경로: `.github/actions/build-images/action.yml`, `.github/workflows/ci.yml`, `production.yml`, `deploy/k3s/images/docker-bake.hcl`, `scripts/ci-images.sh`, `tools/tests/test_ci_gate.py`.

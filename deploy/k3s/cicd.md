@@ -1,6 +1,6 @@
 # GitHub Actions CI와 Argo CD 배포
 
-`main` → 호환성·기존 CI → 운영 이미지 빌드·취약점 검사 → GHCR 게시 → `gitops-production` 브랜치 갱신 → Argo CD 동기화 순서다. GitHub Actions는 검증한 이미지와 희망 상태를 게시한다. 실제 배포 결과는 Argo CD의 `Synced`·`Healthy`와 마지막 `PostSync` 성공으로 확인한다.
+`main` → 호환성 검사 → CI와 운영 이미지 준비 병렬 실행 → 전체 검사 통과 → GHCR 게시 → `gitops-production` 브랜치 갱신 → Argo CD 동기화 순서다. GitHub Actions는 검증한 이미지와 희망 상태를 게시한다. 실제 배포 결과는 Argo CD의 `Synced`·`Healthy`와 마지막 `PostSync` 성공으로 확인한다.
 
 | 단계 | 담당과 통과 조건 |
 | --- | --- |
@@ -12,6 +12,12 @@
 | Sync | Argo CD가 공통 리소스 → app → 활성 Worker → frontend 순서로 적용하고 health 확인 |
 | PostSync | 실제 이미지·구 Pod 종료·온라인 백업 표식·인증서·공개 경로 확인, current 기록과 배치 재개 |
 | SyncFail | 진행 중 release와 혼합 상태의 배치 일시정지 표식을 보존 |
+
+배포 manifest·CSP·운영 스크립트 검사는 `Deployment Configuration` 잡에서 독립 실행한다. 프런트 빌드와 분리하지만 CI Gate의 필수 검사로 유지한다. 백엔드 JAR와 프런트 검사가 끝나면 `Container Security`가 이미지 빌드와 보안 검사를 시작하며, 백엔드 통합 테스트·브라우저 smoke 완료를 기다리지 않는다.
+
+CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/docker-bake.hcl`을 사용한다. app/frontend별 `type=gha` 캐시에 중간 계층까지 보관하고, 기본 이미지를 매번 조회하며 `os-updates` 단계의 `apk upgrade`는 캐시하지 않는다. 프런트 `npm ci`는 release SHA 주입 전에 실행해 잠금 파일이 같으면 재사용한다. 캐시가 없으면 전체 빌드하고, 캐시 저장 실패는 빌드·보안 검사를 생략하지 않는다. 로컬 빌드는 기존 `ci-images.sh build <프로필>` 진입점에서 같은 Bake 정의를 사용한다.
+
+운영 설정(`CD_ENABLED=true`)이면 보안 검사를 통과한 두 이미지를 `verified-production-images` artifact에 1일 보관한다. 전체 CI가 성공한 뒤 게시 잡이 같은 실행의 archive를 불러와 재빌드 없이 GHCR에 게시한다. 테스트·배포 구성·이미지 검사 중 하나라도 실패하면 게시와 GitOps 승격을 실행하지 않는다. PR·정기 보안 검사·배포 비활성 실행은 운영 게시용 archive를 만들지 않는다. 잡 간 이미지 전달 시간과 캐시 적중에 따른 실제 단축 시간은 GitHub Actions에서 확인한다.
 
 ## 1. 운영 전환 준비
 

@@ -1,0 +1,32 @@
+name: Build release images
+description: 공통 Bake 정의로 이미지를 빌드하고 구성요소별 GitHub Actions 캐시를 재사용한다.
+inputs:
+  profile:
+    description: ci, candidate 또는 production
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+    - name: Validate profile and prepare build definition
+      shell: bash
+      env:
+        IMAGE_PROFILE: ${{ inputs.profile }}
+      run: bash deploy/k3s/scripts/ci-images.sh prepare "$IMAGE_PROFILE" > "$RUNNER_TEMP/happygallery-bake.json"
+    - name: Build and load images with shared cache
+      uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6
+      with:
+        # 다운로드한 JAR와 생성한 Bake JSON을 사용한다.
+        source: .
+        files: ${{ runner.temp }}/happygallery-bake.json
+        load: true
+        set: |
+          app.cache-from=type=gha,scope=happygallery-app
+          app.cache-to=type=gha,scope=happygallery-app,mode=max,ignore-error=true,timeout=2m
+          frontend.cache-from=type=gha,scope=happygallery-frontend
+          frontend.cache-to=type=gha,scope=happygallery-frontend,mode=max,ignore-error=true,timeout=2m
+    - name: Verify application image permissions
+      shell: bash
+      env:
+        IMAGE_PROFILE: ${{ inputs.profile }}
+      run: bash deploy/k3s/scripts/verify-app-image.sh "happygallery-app:$IMAGE_PROFILE"
