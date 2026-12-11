@@ -54,27 +54,12 @@ import static org.springframework.security.web.servlet.util.matcher.PathPatternR
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
 
-    private static final String ADMIN_LOGIN_REQUIRED = "관리자 인증이 필요합니다.";
     private static final String CUSTOMER_LOGIN_REQUIRED = "로그인이 필요합니다.";
     private static final String GUEST_ACCESS_TOKEN_HEADER = "X-Access-Token";
-    private static final String[] PUBLIC_READ_PATHS = {
-            "/actuator",
-            "/actuator/health", "/actuator/health/**",
-            "/actuator/info",
-            "/actuator/metrics", "/actuator/metrics/**",
-            "/actuator/prometheus",
-            "/api/v1/auth/csrf",
-            CustomerSecurityRoutes.SOCIAL_AUTHORIZATION_PROVIDER_PATH,
-            CustomerSecurityRoutes.SOCIAL_CALLBACK_PROVIDER_PATH,
+    private static final String[] PUBLIC_CONTENT_READ_PATHS = {
             "/api/v1/policies/current",
-            "/api/v1/payments/{orderId}",
             "/api/v1/payments/pass-policy",
-            "/api/v1/bookings/{bookingId}",
-            "/api/v1/guest-records/recovery/orders",
-            "/api/v1/guest-records/recovery/bookings",
             "/api/v1/orders/policy",
-            CustomerSecurityRoutes.ORDER_PATH,
-            "/api/v1/orders/{orderId}/claims",
             "/api/v1/products",
             "/api/v1/products/categories",
             "/api/v1/products/{id}",
@@ -83,7 +68,6 @@ public class SecurityConfig {
             "/api/v1/products/{productId}/reviews",
             "/api/v1/media/images/{fileName}",
             "/api/v1/workshop",
-            CustomerSecurityRoutes.BOT_PROTECTION_API,
             "/api/v1/classes",
             "/api/v1/classes/{id}",
             "/api/v1/classes/{classId}/reviews",
@@ -93,6 +77,28 @@ public class SecurityConfig {
             "/api/v1/notices/{id}",
             "/api/v1/events",
             "/api/v1/events/{id}"
+    };
+    // 회원 소유권이나 비회원 토큰은 컨트롤러·유스케이스에서 별도로 검증한다.
+    private static final String[] ACCESS_CHECKED_READ_PATHS = {
+            "/api/v1/payments/{orderId}",
+            "/api/v1/bookings/{bookingId}",
+            "/api/v1/guest-records/recovery/orders",
+            "/api/v1/guest-records/recovery/bookings",
+            CustomerSecurityRoutes.ORDER_PATH,
+            "/api/v1/orders/{orderId}/claims"
+    };
+    private static final String[] AUTH_READ_PATHS = {
+            "/api/v1/auth/csrf",
+            CustomerSecurityRoutes.SOCIAL_AUTHORIZATION_PROVIDER_PATH,
+            CustomerSecurityRoutes.SOCIAL_CALLBACK_PROVIDER_PATH,
+            CustomerSecurityRoutes.BOT_PROTECTION_API
+    };
+    private static final String[] OPERATIONAL_READ_PATHS = {
+            "/actuator",
+            "/actuator/health", "/actuator/health/**",
+            "/actuator/info",
+            "/actuator/metrics", "/actuator/metrics/**",
+            "/actuator/prometheus"
     };
 
     @Bean
@@ -115,15 +121,6 @@ public class SecurityConfig {
                 pathPattern(HttpMethod.POST, AdminSecurityRoutes.SETUP_PATH),
                 pathPattern(HttpMethod.GET, AdminSecurityRoutes.SETUP_STATUS_PATH),
                 pathPattern(HttpMethod.HEAD, AdminSecurityRoutes.SETUP_STATUS_PATH));
-    }
-
-    @Bean
-    RequestMatcher adminMfaEnrollmentEndpoints() {
-        return new OrRequestMatcher(
-                pathPattern(HttpMethod.GET, AdminSecurityRoutes.MFA_PATH),
-                pathPattern(HttpMethod.HEAD, AdminSecurityRoutes.MFA_PATH),
-                pathPattern(HttpMethod.POST, AdminSecurityRoutes.MFA_ENROLLMENT_PATH),
-                pathPattern(HttpMethod.POST, AdminSecurityRoutes.MFA_ENROLLMENT_CONFIRM_PATH));
     }
 
     @Bean
@@ -164,12 +161,10 @@ public class SecurityConfig {
                                                  AuthenticationManager adminAuthenticationManager,
                                                  @Qualifier("publicAdminEndpoints")
                                                  RequestMatcher publicAdminEndpoints,
-                                                 @Qualifier("adminMfaEnrollmentEndpoints")
-                                                 RequestMatcher adminMfaEnrollmentEndpoints,
                                                  AdminBearerTokenResolver adminBearerTokenResolver,
                                                  RateLimitFilter rateLimitFilter,
                                                  ObjectMapper objectMapper) throws Exception {
-        AuthenticationEntryPoint entryPoint = authenticationEntryPoint(objectMapper, ADMIN_LOGIN_REQUIRED);
+        AuthenticationEntryPoint entryPoint = authenticationEntryPoint(objectMapper, ErrorCode.UNAUTHORIZED.message);
         AccessDeniedHandler accessDeniedHandler = accessDeniedHandler(objectMapper);
         AuthenticationFailureHandler failureHandler = (request, response, exception) ->
                 entryPoint.commence(request, response, exception);
@@ -178,7 +173,13 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(publicAdminEndpoints)
                         .permitAll()
-                        .requestMatchers(adminMfaEnrollmentEndpoints)
+                        .requestMatchers(HttpMethod.GET, AdminSecurityRoutes.MFA_PATH)
+                        .authenticated()
+                        .requestMatchers(HttpMethod.HEAD, AdminSecurityRoutes.MFA_PATH)
+                        .authenticated()
+                        .requestMatchers(HttpMethod.POST,
+                                AdminSecurityRoutes.MFA_ENROLLMENT_PATH,
+                                AdminSecurityRoutes.MFA_ENROLLMENT_CONFIRM_PATH)
                         .authenticated()
                         .anyRequest().hasRole("ADMIN"))
                 .addFilterAfter(rateLimitFilter, HeaderWriterFilter.class)
@@ -236,9 +237,21 @@ public class SecurityConfig {
                         .hasRole("CUSTOMER")
                         .requestMatchers("/error")
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, PUBLIC_READ_PATHS)
+                        .requestMatchers(HttpMethod.GET, PUBLIC_CONTENT_READ_PATHS)
                         .permitAll()
-                        .requestMatchers(HttpMethod.HEAD, PUBLIC_READ_PATHS)
+                        .requestMatchers(HttpMethod.HEAD, PUBLIC_CONTENT_READ_PATHS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, ACCESS_CHECKED_READ_PATHS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.HEAD, ACCESS_CHECKED_READ_PATHS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, AUTH_READ_PATHS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.HEAD, AUTH_READ_PATHS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, OPERATIONAL_READ_PATHS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.HEAD, OPERATIONAL_READ_PATHS)
                         .permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 CustomerSecurityRoutes.GROUP_INQUIRY_PATH,
