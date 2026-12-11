@@ -50,7 +50,7 @@ export function AdminMfaSettings({
     if (!enrollment) return;
     cancelAppLaunch.current?.();
     cancelAppLaunch.current = openAuthenticatorApp(enrollment.provisioningUri, () => {
-      window.alert("연결할 인증 앱이 존재하지 않습니다. 인증 앱을 설치해서 진행해주세요.");
+      window.alert("인증 앱을 열지 못했습니다. 앱이 설치되어 있는지 확인하거나 QR 코드 또는 등록 키로 진행해주세요.");
     });
   }
 

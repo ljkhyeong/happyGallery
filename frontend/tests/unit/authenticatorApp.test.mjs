@@ -25,7 +25,7 @@ function browser(t, assign = () => {}) {
   return { window, document };
 }
 
-test("인증 앱으로 전환되지 않으면 지연 후 설치 안내를 한 번 호출한다", (t) => {
+test("인증 앱으로 전환되지 않으면 지연 후 연결 실패 안내를 한 번 호출한다", (t) => {
   const destinations = [];
   browser(t, (uri) => destinations.push(uri));
   let alerts = 0;
@@ -39,7 +39,7 @@ test("인증 앱으로 전환되지 않으면 지연 후 설치 안내를 한 �
   assert.equal(alerts, 1);
 });
 
-test("인증 앱으로 창 포커스가 이동하면 설치 안내를 취소한다", (t) => {
+test("인증 앱으로 창 포커스가 이동하면 연결 실패 안내를 취소한다", (t) => {
   const { window } = browser(t);
   let alerts = 0;
   openAuthenticatorApp(PROVISIONING_URI, () => alerts++);
@@ -48,7 +48,7 @@ test("인증 앱으로 창 포커스가 이동하면 설치 안내를 취소한�
   assert.equal(alerts, 0);
 });
 
-test("페이지가 숨겨지면 돌아온 뒤에도 잘못된 설치 안내를 띄우지 않는다", (t) => {
+test("페이지가 숨겨지면 돌아온 뒤에도 잘못된 연결 실패 안내를 띄우지 않는다", (t) => {
   const { document } = browser(t);
   let alerts = 0;
   openAuthenticatorApp(PROVISIONING_URI, () => alerts++);
@@ -60,7 +60,7 @@ test("페이지가 숨겨지면 돌아온 뒤에도 잘못된 설치 안내를 �
   assert.equal(alerts, 0);
 });
 
-test("다른 페이지로 이동하면 설치 안내를 취소한다", (t) => {
+test("다른 페이지로 이동하면 연결 실패 안내를 취소한다", (t) => {
   const { window } = browser(t);
   let alerts = 0;
   openAuthenticatorApp(PROVISIONING_URI, () => alerts++);
@@ -69,7 +69,7 @@ test("다른 페이지로 이동하면 설치 안내를 취소한다", (t) => {
   assert.equal(alerts, 0);
 });
 
-test("등록 완료나 화면 해제로 대기가 정리되면 설치 안내를 취소한다", (t) => {
+test("등록 완료나 화면 해제로 대기가 정리되면 연결 실패 안내를 취소한다", (t) => {
   browser(t);
   let alerts = 0;
   const cancel = openAuthenticatorApp(PROVISIONING_URI, () => alerts++);
@@ -99,7 +99,7 @@ test("브라우저가 앱 연결을 즉시 거절하면 지연 없이 안내한�
   assert.equal(alerts, 1);
 });
 
-test("숨김 이벤트가 누락돼도 숨겨진 페이지에서는 설치 안내를 띄우지 않는다", (t) => {
+test("숨김 이벤트가 누락돼도 숨겨진 페이지에서는 연결 실패 안내를 띄우지 않는다", (t) => {
   const { document } = browser(t);
   let alerts = 0;
   openAuthenticatorApp(PROVISIONING_URI, () => alerts++);
