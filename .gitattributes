@@ -1,2 +1,4 @@
 * text=auto eol=lf
-*.bat text eol=crlf
+# Gradle은 배치 파일을 CRLF로 만들고, Dependabot은 이를 정규화 없이 커밋한다.
+# 저장과 checkout 모두 CRLF 그대로 두고, 줄 끝 CR은 diff 공백 검사에서 제외한다.
+*.bat -text whitespace=cr-at-eol
