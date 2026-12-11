@@ -195,12 +195,13 @@ export function VacancyAlertButton({ slotId }: { slotId: number }) {
       </div>
 
       <Modal
+        aria-labelledby={`vacancy-alert-title-${slotId}`}
         show={showGuestForm}
         onHide={() => setShowGuestForm(false)}
         centered
       >
         <Modal.Header closeButton>
-          <Modal.Title>빈자리 알림 신청</Modal.Title>
+          <Modal.Title id={`vacancy-alert-title-${slotId}`}>빈자리 알림 신청</Modal.Title>
         </Modal.Header>
         <Modal.Body>
           <Alert variant="info" className="small py-2">

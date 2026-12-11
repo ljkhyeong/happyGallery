@@ -106,6 +106,8 @@ test("@smoke 비회원 빈자리 알림 신청 상태는 새로고침 후 복원
   await expect.poll(() => page.evaluate(() =>
     sessionStorage.getItem("guest_vacancy_alerts"),
   )).toBeNull();
+  await page.getByRole("button", { name: "빈자리 알림", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "빈자리 알림 신청", exact: true })).toBeVisible();
 });
 
 test("@smoke 회원은 예약 화면에서 사라진 빈자리 알림을 마이페이지에서 취소할 수 있다", async ({

@@ -1,13 +1,14 @@
 # HANDOFF
 
-## 정기 Trivy 검사 이슈 추적 (2026-12-10)
+## 미병합 PR 재정리 (2026-12-11)
 
-- 사용자 승인 범위는 정기 Trivy 실패의 이슈·알림 추적 구현·검증·커밋과 추가 요청한 작업 브랜치 푸시·main 대상 PR 게시다. 병합·운영 반영은 요청하지 않았다. 기존 CI 개선 PR #196은 main에 반영됐다.
-- 작업 폴더 `/tmp/hg-security-issues-20261210`, 브랜치 `codex/work-security-scan-issues-20261210`, 시작 SHA `7801c6659185f1e18ac77c2cb3c0cc8389a2a980`. 원본 작업 트리의 홈 제목·PRD·인계 변경은 보존했다.
-- 정기 Security Scan의 후속 잡이 같은 실행의 두 후보 이미지 보고서·검사 완료 상태를 확인한다. 미해결 발견사항은 한 이슈로 추적하며 동일 결과는 본문만 갱신한다. 새 항목·심각도 상승·건수 증가·재발 때 댓글을 남기고 두 이미지의 완료된 재검사로 해소를 확인해야 종료한다. 검사 장애는 별도 이슈로 관리하며 기존 취약점 이슈를 보존한다. 정책·수신 설정은 `deploy/k3s/dependency-updates.md`를 따른다.
-- `issues: write`는 정기 검사의 보고 잡에만 부여한다. PR·Production은 기존 검사만 유지한다. 자동 이슈는 GitHub Actions 봇이 작성한 전용 표식의 이슈만 관리한다. 소스가 현재 main과 다르거나 더 최신 실행이 반영됐으면 갱신하지 않는다. 비밀값 원문·소스 줄은 이슈로 보내지 않는다. 이슈 종료는 후보 이미지 기준이며 실제 배포 완료를 의미하지 않는다.
-- 검증: `PYTHONPATH=/tmp/hg-pyyaml bash deploy/k3s/scripts/validate.sh` 통과. Python 102건 중 100건 통과·환경 제한 2건 생략, `/tmp/hg-trivy-issues-validate.log`. 신규 이슈 수명주기·누락/파손 보고서·재시도·출처·원문 비공개 등 13건 포함, 별도 기록 `/tmp/hg-trivy-issues-focused.log`. workflow 4개 actionlint 통과. 같은 코드·설정·환경이면 재사용한다.
-- 실제 성공한 Security Scan `48224047720`의 두 JSON artifact로 SchemaVersion·ArtifactType·후보 이미지 이름과 파서 호환성을 확인했다. 발견사항 0·검사 오류 0이었다. 실제 GitHub main ref·봇 이슈 페이지 조회도 읽기 전용으로 통과했다. workflow 토큰의 실제 이슈 쓰기와 알림 수신 검증은 남았다.
-- 종료 검사: `PYTHONPATH=/tmp/hg-pyyaml python3 tools/agent_feedback.py final 7801c6659185f1e18ac77c2cb3c0cc8389a2a980` 통과, `/tmp/hg-trivy-issues-final.log`. 새 파일을 포함한 전체 diff에서 기존 검사 유지·보고 권한·중복 알림·불완전 검사에 의한 잘못된 종료를 검토했다.
-- 남은 확인: main 반영 후 수동 또는 다음 정기 Security Scan에서 실제 GitHub 이슈 생성·갱신·종료와 알림 수신을 확인한다. 로컬에서는 GitHub API 대역으로 검증했으며 실제 이슈를 게시하지 않았다. 이메일·웹 알림 수신은 Watch/Subscribe와 개인 GitHub 알림 설정을 따른다.
-- 다음 경로: `.github/workflows/security-scan.yml`, `.github/actions/scan-images/action.yml`, `deploy/k3s/scripts/trivy_issues.py`, `scripts/python_tests/test_trivy_issues.py`, `deploy/k3s/dependency-updates.md`.
+- 사용자 승인: main 기준 필요한 변경 선별·구현·검증·커밋·작업 브랜치 게시와 PR 정리. main 병합·운영 배포는 요청하지 않았다.
+- 시작 SHA `613759641e9c6d705ed082ad462c6a2aaacd555f`, 원본 작업 트리는 변경 없음. 원본 `.git` 쓰기 제한으로 별도 사본 `/tmp/hg-branch-audit-20261211.git`의 작업 폴더를 사용했고 기존 작업 폴더의 미커밋 변경을 보존했다.
+- #179는 최신 main에서 런타임 갱신만 재작성한 #201로 대체해 닫았다. Spring Boot 플러그인/BOM 4.1.2, Java Sentry starter·Spring 7·Logback 8.65.0 정렬. 작업 폴더 `/tmp/hg-pr-resolution-20261211`, 원격 브랜치 `codex/work-dependency-runtime-20261211`.
+- #200은 보류 이유를 남겨 닫았다. 현재 UTC/서울 변환 경로를 유지한다. 데이터 일괄 변환·앱 중지·복구가 필요한 작업이므로 구체적인 요구가 확인되면 별도 전환 설계로 재개한다. 원본 브랜치는 보존했다.
+- #183은 742개 파일을 분류하고 현재 디자인을 유지하며 접근성 3건만 추출했다. [판단·미확인 범위·후속 후보](docs/Review/0001_PR_183_재검토/review.md), [파일 분류](docs/Review/0001_PR_183_재검토/files.csv) 참고. 작업 폴더 `/tmp/hg-accessibility-extract-20261211`, 브랜치 `codex/work-accessibility-extract-20261211`.
+- 홈·작품·클래스·이벤트 비교 자료는 실제 양쪽 SSR 소스로 생성했다. 8개 응답 200. 로컬 listen 제한과 브라우저의 로컬 파일 열기 차단으로 스크린샷·반응형 최종 확인은 미실행이다. 현재 main 유지가 기본이며 비교 후 취향이 갈리는 디자인만 선택한다.
+- 접근성 검증: production build·지역 검사 통과. 프런트 단위 74건 중 72건 통과, 서버 필요 2건은 listen EPERM으로 준비 단계 실패. E2E 선택 상태·창 이름은 원격 CI 확인이 남았다. 코드·설정·의존성·환경이 같으면 이 통과 결과를 재사용한다.
+- #201 검증: 지역 diff 검사 통과. 로컬 종료 검사는 Gradle 배포본 lock 쓰기 권한으로 architectureTest 실행 전에 중단. CI 실행 `48717298842`에서 웹 테스트가 실패해 원인 확인 중이다. 같은 원인으로 재실행하지 않고 실패 로그에 따라 수정한다.
+- 기존 #182·#199는 CI 15개 통과·검토 가능 상태다. 이번 작업에서는 병합하지 않았다. 정기 Trivy 이슈 추적은 #197로 main에 반영됐으며 실제 이슈 쓰기·알림 수신 확인은 운영 후속으로 남아 있다. 관련 경로 `.github/workflows/security-scan.yml`, `deploy/k3s/dependency-updates.md`.
+- 다음 행동: #201 실패 원인 해결·해당 CI 확인 → 접근성 추출 PR의 필수 CI·예약 변경/빈자리 알림 확인 → 원본 #183을 후속 PR·비교 자료와 연결해 정리. 브라우저로 확인하지 않은 디자인을 완성 판정하지 않는다.
