@@ -1,0 +1,222 @@
+"""정기 이미지 검사의 미해결 발견사항과 검사 장애를 GitHub 이슈로 추적한다."""
+import argparse
+import base64
+import hashlib
+import html
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+REPOSITORY = 'ljkhyeong/happyGallery'
+COMPONENTS = {'backend': 'app', 'frontend': 'frontend'}
+RANK = {'HIGH': 1, 'CRITICAL': 2}
+PREFIX = '<!-- happygallery-trivy-'
+TITLES = {'findings': '[보안 검사] 운영 후보 이미지의 미해결 취약점',
+          'errors': '[보안 검사] 정기 이미지 검사 미완료'}
+
+
+def cell(value):
+    # 외부 패키지 정보로 Markdown 표·멘션·HTML이 삽입되지 않게 한다.
+    return html.escape(str(value)[:300]).replace('@', '&#64;').replace('|', '&#124;').replace('`', '&#96;').replace('\n', ' ').replace('\r', ' ')
+
+
+def key(*values):
+    return hashlib.sha256(json.dumps(values, ensure_ascii=True).encode()).hexdigest()
+
+
+def record(folder, env):
+    status = {name: env.get(name.upper() + '_OUTCOME', 'skipped') for name in COMPONENTS}
+    data = {'schema': 1, 'source_sha': env['GITHUB_SHA'], 'run_id': env['GITHUB_RUN_ID'],
+            'outcomes': status}
+    (Path(folder) / 'trivy-scan-status.json').write_text(json.dumps(data))
+
+
+def inspect_reports(folder, env):
+    findings, errors = {}, {}
+    try:
+        status = json.loads((folder / 'trivy-scan-status.json').read_text())
+        if (status.get('schema') != 1 or status.get('source_sha') != env['GITHUB_SHA'] or
+                status.get('run_id') != env['GITHUB_RUN_ID']):
+            raise ValueError('검사 출처 불일치')
+    except (OSError, ValueError, AttributeError):
+        return {}, {'status': '이번 실행의 검사 상태 기록이 없거나 유효하지 않습니다.'}
+
+    for name, image in COMPONENTS.items():
+        try:
+            report = json.loads((folder / f'trivy-{name}.json').read_text())
+            if (report.get('SchemaVersion') != 2 or report.get('ArtifactType') != 'container_image' or
+                    report.get('ArtifactName') != f'happygallery-{image}:candidate' or
+                    not isinstance(report.get('Metadata'), dict) or not isinstance(report.get('Results'), list)):
+                raise ValueError('보고서 형식 오류')
+            entries = {}
+            for result in report['Results']:
+                for finding in result.get('Vulnerabilities') or []:
+                    severity = finding['Severity']
+                    if severity not in RANK:
+                        continue
+                    package, cve = finding['PkgName'], finding['VulnerabilityID']
+                    identity = key(name, 'vulnerability', result.get('Type', ''), package, cve)
+                    old = entries.get(identity)
+                    current = finding['InstalledVersion']
+                    fixed = finding.get('FixedVersion') or '수정 버전 미공개'
+                    versions = sorted(set(old['versions'] if old else []) | {current})
+                    fixes = sorted(set(old['fixes'] if old else []) | {fixed})
+                    item = {'severity': severity, 'count': 1, 'versions': versions, 'fixes': fixes,
+                            'detail': f'{name} | {cell(cve)} | {cell(package)} | {cell(", ".join(versions))} | {cell(", ".join(fixes))}'}
+                    if old:
+                        item['count'] += old['count']
+                        item['severity'] = max((severity, old['severity']), key=RANK.get)
+                    entries[identity] = item
+                for finding in result.get('Secrets') or []:
+                    severity = finding['Severity']
+                    if severity not in RANK:
+                        continue
+                    rule = finding['RuleID']
+                    identity = key(name, 'secret', rule)
+                    old = entries.get(identity)
+                    entries[identity] = {'severity': max((severity, old['severity']), key=RANK.get) if old else severity,
+                                         'count': old['count'] + 1 if old else 1,
+                                         'detail': f'{name} | 비밀값 탐지 | {cell(rule)} | 원문 비공개 | 제거·키 회전 검토'}
+            operating_system = report['Metadata'].get('OS') or {}
+            if not isinstance(operating_system, dict) or not isinstance(operating_system.get('EOSL', False), bool):
+                raise ValueError('OS 검사 결과 형식 오류')
+            if operating_system.get('EOSL') is True:
+                entries[key(name, 'eol')] = {'severity': 'HIGH', 'count': 1,
+                                             'detail': f'{name} | OS 지원 종료 | 기반 OS | — | 지원 버전으로 전환'}
+            outcome = status['outcomes'].get(name)
+            if outcome not in ('success', 'failure') or (outcome == 'failure' and not entries):
+                errors[name] = f'{name}: 검사 실행이 실패했거나 완료되지 않았습니다.'
+            findings.update(entries)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            errors[name] = f'{name}: 보고서가 없거나 형식이 유효하지 않습니다.'
+    if len(findings) > 200:
+        errors['size'] = '발견사항이 200개를 넘어 자동 이슈 요약을 중단합니다. 원본 보고서에서 확인하세요.'
+    return findings, errors
+
+
+class GitHub:
+    def api(self, path, method='GET', data=None, paginate=False):
+        command = ['gh', 'api', '--method', method, f'repos/{REPOSITORY}/{path}']
+        if paginate:
+            command += ['--paginate', '--slurp']
+        if data is not None:
+            command += ['--input', '-']
+        result = subprocess.run(command, input=json.dumps(data) if data is not None else None,
+                                text=True, capture_output=True, check=True)
+        return json.loads(result.stdout) if result.stdout.strip() else None
+
+    def main_sha(self):
+        return self.api('git/ref/heads/main')['object']['sha']
+
+    def issues(self):
+        pages = self.api('issues?state=all&creator=github-actions%5Bbot%5D&per_page=100', paginate=True)
+        return [issue for page in pages for issue in page if 'pull_request' not in issue and
+                issue.get('user', {}).get('login') == 'github-actions[bot]']
+
+
+def previous(issue):
+    match = re.search(r'<!-- happygallery-trivy-state:([A-Za-z0-9+/=]+) -->', issue.get('body') or '')
+    if not match:
+        raise ValueError('기존 자동 이슈의 상태 기록이 없어 갱신·종료를 중단합니다.')
+    state = json.loads(base64.b64decode(match[1], validate=True))
+    if (not isinstance(state, dict) or state.get('schema') != 1 or not isinstance(state.get('items'), dict) or
+            not isinstance(state.get('run_number'), int)):
+        raise ValueError('기존 자동 이슈의 상태 기록이 유효하지 않습니다.')
+    for identity, item in state['items'].items():
+        if (not re.fullmatch('[a-f0-9]{64}', identity) or not isinstance(item, dict) or item.get('severity') not in RANK or
+                not isinstance(item.get('count'), int) or item['count'] < 1):
+            raise ValueError('기존 자동 이슈의 발견사항 상태가 유효하지 않습니다.')
+    return state
+
+
+def update_issue(api, issue, kind, items, observation, details):
+    old = previous(issue)['items'] if issue else {}
+    new = {identity: {'severity': item['severity'], 'count': item['count']} for identity, item in items.items()}
+    notify = any(identity not in old or RANK[item['severity']] > RANK[old[identity]['severity']] or
+                 item['count'] > old[identity]['count'] for identity, item in new.items())
+    state = {'schema': 1, 'run_number': observation['run_number'], 'items': new}
+    encoded = base64.b64encode(json.dumps(state).encode()).decode()
+    body = (f'{PREFIX}{kind}:v1 -->\n'
+            '이 이슈는 정기 Security Scan이 관리합니다. 후보 이미지 기준이며 운영 이미지의 안전 여부를 보증하지 않습니다.\n\n'
+            + (details if items else '최신 검사에서 이 항목이 해소됐습니다.')
+            + '\n\n' + observation['text'] + f'\n\n<!-- happygallery-trivy-state:{encoded} -->')
+    if not items:
+        if issue:
+            if issue['state'] == 'open':
+                api.api(f'issues/{issue["number"]}/comments', 'POST',
+                        {'body': '두 후보 이미지의 검사가 정상 완료되어 이 항목을 종료합니다. 운영 배포 완료를 의미하지 않습니다.\n\n' + observation['text']})
+            # 종료 시에도 최신 실행 번호를 보존해 이전 검사 재시도의 재개방을 막는다.
+            api.api(f'issues/{issue["number"]}', 'PATCH', {'body': body, 'state': 'closed', 'state_reason': 'completed'})
+        return
+    if not issue:
+        api.api('issues', 'POST', {'title': TITLES[kind], 'body': body})
+    else:
+        api.api(f'issues/{issue["number"]}', 'PATCH', {'body': body, 'state': 'open'})
+        if notify or issue['state'] == 'closed':
+            api.api(f'issues/{issue["number"]}/comments', 'POST',
+                    {'body': '새 발견사항·심각도 상승·재발을 확인했습니다. 최신 내용은 이슈 본문을 확인하세요.\n\n' + observation['text']})
+
+
+def synchronize(api, folder, env):
+    if (env.get('GITHUB_REPOSITORY') != REPOSITORY or env.get('GITHUB_REF') != 'refs/heads/main' or
+            env.get('GITHUB_EVENT_NAME') not in ('schedule', 'workflow_dispatch')):
+        raise ValueError('정식 저장소 main의 정기·수동 Security Scan에서만 이슈를 갱신합니다.')
+    sha, run_id = env['GITHUB_SHA'], env['GITHUB_RUN_ID']
+    run_number = int(env['GITHUB_RUN_NUMBER'])
+    if not re.fullmatch('[a-f0-9]{40}', sha) or not run_id.isdigit() or run_number < 1:
+        raise ValueError('검사 실행 정보가 유효하지 않습니다.')
+    if api.main_sha() != sha:
+        print('main이 변경되어 이전 소스의 결과로 이슈를 갱신하지 않습니다.')
+        return
+    managed = {}
+    issues = api.issues()
+    for kind in TITLES:
+        matches = [issue for issue in issues if f'{PREFIX}{kind}:v1 -->' in (issue.get('body') or '')]
+        if len(matches) > 1:
+            raise ValueError('같은 종류의 자동 이슈가 중복되어 수동 확인이 필요합니다.')
+        managed[kind] = matches[0] if matches else None
+    # 이전 실행 재시도가 최신 실행의 해결·발견 상태를 덮어쓰지 않게 한다.
+    for issue in managed.values():
+        if issue and previous(issue)['run_number'] > run_number:
+            print('더 최신 정기 검사 결과가 있어 이슈를 갱신하지 않습니다.')
+            return
+    findings, errors = inspect_reports(folder, env)
+    observation = {'run_number': run_number,
+                   'text': f'검사 소스: `{sha}`\n\n[검사 실행·원본 보고서](https://github.com/{REPOSITORY}/actions/runs/{run_id})'}
+    if errors:
+        items = {key(name, message): {'severity': 'HIGH', 'count': 1} for name, message in errors.items()}
+        details = '\n'.join('- ' + message for message in errors.values())
+        details += '\n\n검사가 불완전하므로 기존 취약점 이슈는 갱신·종료하지 않습니다.'
+        update_issue(api, managed['errors'], 'errors', items, observation, details)
+    else:
+        update_issue(api, managed['errors'], 'errors', {}, observation, '')
+        rows = [f'| {item["detail"]} | {item["severity"]} | {item["count"]} |' for _, item in sorted(findings.items())]
+        visible, size = [], 0
+        for row in rows:
+            if len(visible) == 100 or size + len(row) > 18000:
+                break
+            visible.append(row)
+            size += len(row)
+        details = ('| 이미지 | 발견 항목 | 패키지·규칙 | 설치 버전 | 수정 버전·조치 | 심각도 | 건수 |\n'
+                   '| --- | --- | --- | --- | --- | --- | --- |\n' + '\n'.join(visible))
+        if len(rows) > len(visible):
+            details += '\n\n본문 크기 제한으로 일부 항목만 표시합니다. 전체 결과는 실행 보고서에서 확인하세요.'
+        update_issue(api, managed['findings'], 'findings', findings, observation, details)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('operation', choices=('record', 'sync'))
+    parser.add_argument('folder', type=Path)
+    arguments = parser.parse_args()
+    try:
+        if arguments.operation == 'record':
+            record(arguments.folder, os.environ)
+        else:
+            synchronize(GitHub(), arguments.folder, os.environ)
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        sys.exit(f'보안 검사 이슈 처리 실패: {error}')
