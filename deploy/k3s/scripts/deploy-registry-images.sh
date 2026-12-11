@@ -14,7 +14,7 @@ done
 cd "$REPO_ROOT"
 [[ $(git rev-parse HEAD) == "$registry_revision" ]] || die "배포 소스와 이미지 commit이 다릅니다."
 [[ -z $(git status --porcelain) ]] || die "배포 checkout에 수정 사항이 있습니다."
-ruby "$SCRIPT_DIR/update-release-images.rb" --check "$release_env"
+python3 "$SCRIPT_DIR/update_release_images.py" --check "$release_env"
 
 # 일반 배포의 복구 묶음은 deploy.sh가 새 백업을 만든 뒤 검증한다.
 [[ $(kube get nodes -o 'jsonpath={.items[0].status.nodeInfo.architecture}') == amd64 ]] || die "amd64 노드가 아닙니다."
@@ -38,14 +38,7 @@ for registry_component in app frontend; do
         docker pull --platform linux/amd64 "$registry_ref" \
         || die "GHCR에서 $registry_ref 를 인증 없이 받지 못했습니다. 패키지가 공개인지 확인하세요."
     docker image inspect "$registry_ref" > "$registry_tmp/image.json"
-    ruby -rjson - "$registry_tmp/image.json" "$registry_revision" "$registry_ref" <<'RUBY'
-image = JSON.parse(File.read(ARGV[0])).fetch(0)
-abort 'amd64 Linux 이미지가 아닙니다.' unless image['Architecture'] == 'amd64' && image['Os'] == 'linux'
-labels = image.dig('Config', 'Labels') || {}
-abort '이미지 commit/source label이 다릅니다.' unless labels['org.opencontainers.image.revision'] == ARGV[1] &&
-  labels['org.opencontainers.image.source'] == 'https://github.com/ljkhyeong/happyGallery'
-abort '다운로드한 registry digest가 다릅니다.' unless image.fetch('RepoDigests', []).include?(ARGV[2])
-RUBY
+    python3 "$SCRIPT_DIR/ops_commands.py" check-registry-image "$registry_tmp/image.json" "$registry_revision" "$registry_ref"
     docker tag "$registry_ref" "$local_ref"
     registry_local_images+=("$local_ref")
 done
@@ -69,10 +62,28 @@ if [ -n "$current_app" ]; then
     fi
 fi
 
-docker save -o "$registry_tmp/images.tar" "${registry_local_images[@]}"
-k3s_ctr images import "$registry_tmp/images.tar"
+if [[ ${HAPPYGALLERY_GITOPS_PHASE:-} == prepare ]]; then
+    # Git의 manifest와 같은 registry digest를 유지한다. Docker archive 변환은 digest가 바뀔 수 있다.
+    for registry_component in app frontend; do
+        if [[ $registry_component == app ]]; then registry_digest=$registry_app_digest; else registry_digest=$registry_frontend_digest; fi
+        registry_ref="ghcr.io/ljkhyeong/happygallery-$registry_component@$registry_digest"
+        local_ref="localhost/happygallery-$registry_component:$registry_revision"
+        k3s_ctr images pull --platform linux/amd64 "$registry_ref"
+        k3s_ctr images tag --force "$registry_ref" "$local_ref"
+        release_ref="ghcr.io/ljkhyeong/happygallery-$registry_component:$registry_revision"
+        k3s_ctr images tag --force "$registry_ref" "$release_ref"
+        ensure_containerd_image_alias "$release_ref" "$release_ref@$registry_digest" "$registry_digest"
+    done
+else
+    docker save -o "$registry_tmp/images.tar" "${registry_local_images[@]}"
+    k3s_ctr images import "$registry_tmp/images.tar"
+fi
 for local_ref in "${registry_local_images[@]}"; do
     local_digest=$(containerd_image_digest "$local_ref") || die "반입한 이미지 digest가 없습니다."
+    if [[ ${HAPPYGALLERY_GITOPS_PHASE:-} == prepare ]]; then
+        if [[ $local_ref == *happygallery-app:* ]]; then expected_digest=$registry_app_digest; else expected_digest=$registry_frontend_digest; fi
+        [[ $local_digest == "$expected_digest" ]] || die "GitOps registry digest와 실제 반입 digest가 다릅니다."
+    fi
     for local_alias in "$local_ref@$local_digest" "${local_ref%:*}@$local_digest"; do
         ensure_containerd_image_alias "$local_ref" "$local_alias" "$local_digest"
     done

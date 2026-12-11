@@ -44,3 +44,14 @@ memory/
 ## Local persistent data
 /data/
 /bootstrap/data/
+
+# Python 운영 도구의 로컬 캐시
+__pycache__/
+*.py[cod]
+.venv/
+
+frontend/seo-report/
+frontend/lighthouse-report/
+frontend/.lighthouseci/
+
+.lighthouseci/

@@ -50,7 +50,6 @@ export function SignupPage() {
         <SocialLoginButtons
           action="회원가입"
           returnTo={redirectTo}
-          policyAcceptance={policyConsent.acceptance}
         />
       )}
       footer={<>이미 계정이 있으신가요? <Link to={loginHref}>로그인</Link></>}

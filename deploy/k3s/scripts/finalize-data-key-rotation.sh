@@ -3,6 +3,8 @@
 set -Eeuo pipefail
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/common.sh"
 
+require_worker_stopped
+
 [ "$#" -eq 0 ] || die "사용법: $0"
 [ "${CONFIRM_DATA_KEY_FINALIZATION:-}" = finalize-happygallery-data-keys ] \
     || die "CONFIRM_DATA_KEY_FINALIZATION=finalize-happygallery-data-keys 를 지정해야 합니다."

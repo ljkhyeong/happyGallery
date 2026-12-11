@@ -8,7 +8,7 @@ RCLONE_BIN=${RCLONE_BIN:-/usr/local/bin/rclone}
 : "${RCLONE_CONFIG:?RCLONE_CONFIG가 필요합니다.}"
 : "${RCLONE_BACKUP_REMOTE:?RCLONE_BACKUP_REMOTE가 필요합니다.}"
 require_command "$RCLONE_BIN"
-require_command ruby
+require_command python3
 require_private_file "$RCLONE_CONFIG"
 # 버킷 전체 대신 전용 prefix만 다룬다. 동적 backend와 상대 경로는 받지 않는다.
 printf '%s' "$RCLONE_BACKUP_REMOTE" | grep -Eq '^[A-Za-z0-9_-]+:[A-Za-z0-9][A-Za-z0-9.-]*/[A-Za-z0-9_-]+$' \
@@ -122,23 +122,7 @@ case "$action" in
         exec 9> "$BACKUP_DIR/.backup.lock"
         flock -n 9 || die "다른 백업 또는 보존 정리가 실행 중입니다."
         rclone_run lsf "$RCLONE_BACKUP_REMOTE" --max-depth 1 --files-only > "$work/remote-files"
-        ruby -rtime - "$retention_days" "$work" <<'RUBY'
-days, work = ARGV
-abort '보존 기간은 최소 7일인 정수여야 합니다.' unless days.match?(/\A[0-9]+\z/) && days.to_i >= 7
-cutoff = Time.now.utc - days.to_i * 86_400
-files = File.readlines(File.join(work, 'remote-files'), chomp: true)
-markers = files.grep(/\Ahappygallery-\d{8}T\d{6}Z\.recovery\.env\z/)
-# 새 성공 백업이 없는데 보존 정리만 실행해서 마지막 복구본을 지우지 않는다.
-latest = markers.max
-abort '최근 완료된 R2 복구 묶음이 없어 보존 정리를 중단합니다.' unless
-  latest && Time.strptime(latest.delete_prefix('happygallery-').delete_suffix('.recovery.env'), '%Y%m%dT%H%M%S%Z') >= cutoff
-expired = files.select do |name|
-  match = /\Ahappygallery-(\d{8}T\d{6}Z)\.(?:sql\.gz\.age|media\.tar\.gz\.age|recovery\.env)(?:\.sha256)?\z/.match(name)
-  match && Time.strptime(match[1], '%Y%m%dT%H%M%S%Z') < cutoff
-end
-File.write(File.join(work, 'expired-markers'), expired.grep(/\.recovery\.env\z/).join("\n"))
-File.write(File.join(work, 'expired-payloads'), expired.reject { |name| name.end_with?('.recovery.env') }.join("\n"))
-RUBY
+        python3 "$SCRIPT_DIR/ops_commands.py" backup-expired "$retention_days" "$work"
         # 완료 표시를 먼저 지워 정리 중인 묶음이 복원 후보에 남지 않게 한다.
         for list in expired-markers expired-payloads; do
             if [ -s "$work/$list" ]; then

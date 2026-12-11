@@ -1,13 +1,16 @@
 package com.personal.happygallery.application.payment;
 
 import com.personal.happygallery.application.payment.RefundTransactionService.RefundCall;
+import com.personal.happygallery.application.common.port.out.DispatchAdmission;
 import com.personal.happygallery.application.payment.port.out.PaymentPort;
 import com.personal.happygallery.application.payment.port.out.RefundLookupResult;
 import com.personal.happygallery.application.payment.port.out.RefundResult;
 import com.personal.happygallery.domain.booking.Refund;
 import java.util.Objects;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,20 +23,31 @@ class RefundDispatcher {
 
     private final PaymentPort paymentPort;
     private final RefundTransactionService transactionService;
+    private final DispatchAdmission admission;
 
-    RefundDispatcher(PaymentPort paymentPort, RefundTransactionService transactionService) {
+    RefundDispatcher(PaymentPort paymentPort, RefundTransactionService transactionService,
+                     @Qualifier("refundDispatchAdmission") DispatchAdmission admission) {
         this.paymentPort = paymentPort;
         this.transactionService = transactionService;
+        this.admission = admission;
     }
 
     @Transactional(propagation = Propagation.NEVER)
     public Refund dispatch(Long refundId, String target) {
-        return dispatch(transactionService.claimRefundCall(refundId), target);
+        try (var permit = admission.tryAcquire().orElse(null)) {
+            return permit == null
+                    ? transactionService.getRefund(refundId)
+                    : dispatch(transactionService.claimRefundCall(refundId), target);
+        }
     }
 
     @Transactional(propagation = Propagation.NEVER)
-    public Refund dispatchRecovery(Long refundId, String target) {
-        return dispatch(transactionService.claimRefundCallForRecovery(refundId), target);
+    public Optional<Refund> dispatchRecovery(Long refundId, String target) {
+        try (var permit = admission.tryAcquire().orElse(null)) {
+            return permit == null
+                    ? Optional.empty()
+                    : Optional.of(dispatch(transactionService.claimRefundCallForRecovery(refundId), target));
+        }
     }
 
     private Refund dispatch(RefundCall refundCall, String target) {

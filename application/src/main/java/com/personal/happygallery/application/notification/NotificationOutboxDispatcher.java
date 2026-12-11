@@ -1,10 +1,12 @@
 package com.personal.happygallery.application.notification;
 
 import com.personal.happygallery.application.batch.BatchResult;
+import com.personal.happygallery.application.common.port.out.DispatchAdmission;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,11 +27,14 @@ public class NotificationOutboxDispatcher {
 
     private final NotificationOutboxTransactionService transactionService;
     private final NotificationService notificationService;
+    private final DispatchAdmission admission;
 
     public NotificationOutboxDispatcher(NotificationOutboxTransactionService transactionService,
-                                        NotificationService notificationService) {
+                                        NotificationService notificationService,
+                                        @Qualifier("notificationDispatchAdmission") DispatchAdmission admission) {
         this.transactionService = transactionService;
         this.notificationService = notificationService;
+        this.admission = admission;
     }
 
     @Transactional(propagation = Propagation.NEVER)
@@ -38,28 +43,33 @@ public class NotificationOutboxDispatcher {
         Map<String, Integer> failureReasons = new LinkedHashMap<>();
 
         for (int dispatchCount = 0; dispatchCount < DISPATCH_LIMIT; dispatchCount++) {
-            var reservation = transactionService.reserveNextDispatchable(PROCESSING_TIMEOUT_MINUTES);
-            if (reservation.isEmpty()) {
-                break;
-            }
-            NotificationOutboxReservation claimed = reservation.get();
-            try {
-                switch (dispatchReserved(claimed)) {
-                    case SENT -> successCount++;
-                    case FAILED -> failureReasons.merge(DELIVERY_FAILED, 1, Integer::sum);
-                    case DELIVERY_PENDING -> log.info(
-                            "[알림 outbox] 최종 수신 결과 대기 [outboxId={}]", claimed.outboxId());
-                    case OBSOLETE -> log.info(
-                            "[알림 outbox] 현재 상태와 맞지 않는 알림 종결 [outboxId={}]",
-                            claimed.outboxId());
-                    case STALE -> log.info("[알림 outbox] 오래된 실행 결과 무시 [outboxId={}]",
-                            claimed.outboxId());
+            try (var permit = admission.tryAcquire().orElse(null)) {
+                if (permit == null) {
+                    break;
                 }
-            } catch (Exception e) {
-                log.warn("[알림 outbox] dispatch 실패 [outboxId={} type={}]",
-                        claimed.outboxId(), e.getClass().getSimpleName());
-                if (recordDispatchException(claimed, e)) {
-                    failureReasons.merge(e.getClass().getSimpleName(), 1, Integer::sum);
+                var reservation = transactionService.reserveNextDispatchable(PROCESSING_TIMEOUT_MINUTES);
+                if (reservation.isEmpty()) {
+                    break;
+                }
+                NotificationOutboxReservation claimed = reservation.get();
+                try {
+                    switch (dispatchReserved(claimed)) {
+                        case SENT -> successCount++;
+                        case FAILED -> failureReasons.merge(DELIVERY_FAILED, 1, Integer::sum);
+                        case DELIVERY_PENDING -> log.info(
+                                "[알림 outbox] 최종 수신 결과 대기 [outboxId={}]", claimed.outboxId());
+                        case OBSOLETE -> log.info(
+                                "[알림 outbox] 현재 상태와 맞지 않는 알림 종결 [outboxId={}]",
+                                claimed.outboxId());
+                        case STALE -> log.info("[알림 outbox] 오래된 실행 결과 무시 [outboxId={}]",
+                                claimed.outboxId());
+                    }
+                } catch (Exception e) {
+                    log.warn("[알림 outbox] dispatch 실패 [outboxId={} type={}]",
+                            claimed.outboxId(), e.getClass().getSimpleName());
+                    if (recordDispatchException(claimed, e)) {
+                        failureReasons.merge(e.getClass().getSimpleName(), 1, Integer::sum);
+                    }
                 }
             }
         }

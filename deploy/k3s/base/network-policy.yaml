@@ -82,6 +82,9 @@ spec:
               app.kubernetes.io/name: app
         - podSelector:
             matchLabels:
+              app.kubernetes.io/name: worker
+        - podSelector:
+            matchLabels:
               app.kubernetes.io/name: key-rotation
       ports:
         - protocol: TCP
@@ -102,6 +105,9 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: app
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: worker
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: key-rotation
@@ -168,3 +174,20 @@ spec:
       ports:
         - protocol: TCP
           port: 8089
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-to-worker
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 8081}

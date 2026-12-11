@@ -31,8 +31,22 @@ printf '%s' "$FRONTEND_IMAGE_DIGEST" | grep -Eq '^sha256:[a-f0-9]{64}$' \
 printf '%s' "$IMAGE_TAG" | grep -Eq '^[A-Fa-f0-9]{12,40}$' \
     || die "IMAGE_TAG는 12~40자리 Git SHA여야 합니다."
 
+image_pull_policy=Never
+case "$APP_IMAGE" in
+    ghcr.io/ljkhyeong/happygallery-app:*) image_pull_policy=IfNotPresent ;;
+esac
 app_image_ref="$APP_IMAGE@$APP_IMAGE_DIGEST"
 frontend_image_ref="$FRONTEND_IMAGE@$FRONTEND_IMAGE_DIGEST"
+
+worker_enabled=$(python3 "$SCRIPT_DIR/ops_commands.py" background-mode)
+worker_replicas=0
+api_background=true
+worker_targets='[]'
+if [ "$worker_enabled" = true ]; then
+    worker_replicas=1
+    api_background=false
+    worker_targets='[worker-management:8081]'
+fi
 
 require_command awk
 mkdir -p "$(dirname -- "$output")"
@@ -46,17 +60,25 @@ trap 'rm -f "$tmp" "$tmp.rendered"' EXIT HUP INT TERM
 } > "$tmp"
 
 awk \
+    -v worker_replicas="$worker_replicas" \
+    -v api_background="$api_background" \
+    -v worker_targets="$worker_targets" \
     -v host="$PUBLIC_HOST" \
     -v email="$ACME_EMAIL" \
     -v app_image="$app_image_ref" \
     -v frontend_image="$frontend_image_ref" \
-    -v image_tag="$IMAGE_TAG" '
+    -v image_tag="$IMAGE_TAG" \
+    -v image_pull_policy="$image_pull_policy" '
     {
+        gsub(/__WORKER_REPLICAS__/, worker_replicas)
+        gsub(/__API_BACKGROUND_ENABLED__/, "\"" api_background "\"")
+        gsub(/__WORKER_METRICS_TARGETS__/, worker_targets)
         gsub(/__PUBLIC_HOST__/, host)
         gsub(/__ACME_EMAIL__/, email)
         gsub(/__APP_IMAGE__/, app_image)
         gsub(/__FRONTEND_IMAGE__/, frontend_image)
         gsub(/__IMAGE_TAG__/, image_tag)
+        sub(/imagePullPolicy: Never/, "imagePullPolicy: " image_pull_policy)
         print
     }
 ' "$tmp" > "$tmp.rendered"

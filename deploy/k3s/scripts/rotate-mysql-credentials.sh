@@ -3,6 +3,8 @@
 set -Eeuo pipefail
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/common.sh"
 
+require_worker_stopped
+
 [ "$#" -eq 1 ] || die "사용법: $0 <mysql-rotation.env>"
 rotation_file=$1
 require_command base64

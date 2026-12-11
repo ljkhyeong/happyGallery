@@ -10,7 +10,7 @@ require_command age
 require_command gzip
 require_command base64
 require_command tar
-require_command ruby
+require_command python3
 require_command flock
 umask 077
 backup_storage=${BACKUP_STORAGE:-mounted}
@@ -74,7 +74,7 @@ esac
 release_backup_root="$BACKUP_DIR/releases"
 release_backup="$release_backup_root/$IMAGE_TAG"
 release_tmp="$release_backup.partial.$timestamp"
-runtime_references=$(ruby "$SCRIPT_DIR/runtime-images-from-manifest.rb" \
+runtime_references=$(python3 "$SCRIPT_DIR/runtime_images_from_manifest.py" \
     --references "$release_manifest")
 runtime_keys=()
 runtime_images=()
@@ -129,7 +129,7 @@ if [ ! -d "$release_backup" ]; then
             "${runtime_keys[$runtime_index]}" "${runtime_digests[$runtime_index]}" \
             >> "$runtime_metadata"
     done
-    runtime_inventory=$(ruby "$SCRIPT_DIR/runtime-images-from-manifest.rb" \
+    runtime_inventory=$(python3 "$SCRIPT_DIR/runtime_images_from_manifest.py" \
         --inventory "$release_tmp/manifests.yaml" "$runtime_metadata")
     printf '%s  %s\n' "$(sha256_file "$runtime_metadata")" "runtime-images.env" \
         > "$runtime_metadata.sha256"
@@ -161,7 +161,7 @@ else
         || die "외부 release의 app digest가 현재 release와 다릅니다: $release_backup"
     [ "$(require_env_value FRONTEND_IMAGE_DIGEST "$release_backup/metadata.env")" = "$FRONTEND_IMAGE_DIGEST" ] \
         || die "외부 release의 frontend digest가 현재 release와 다릅니다: $release_backup"
-    archived_runtime_inventory=$(ruby "$SCRIPT_DIR/runtime-images-from-manifest.rb" \
+    archived_runtime_inventory=$(python3 "$SCRIPT_DIR/runtime_images_from_manifest.py" \
         --inventory "$release_backup/manifests.yaml" "$release_backup/runtime-images.env")
     runtime_index=0
     while IFS=$'\t' read -r runtime_key runtime_image runtime_digest unexpected; do

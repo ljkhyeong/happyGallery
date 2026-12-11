@@ -1,0 +1,171 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "baseBranchPatterns": [
+    "main"
+  ],
+  "branchPrefix": "codex/work-renovate-",
+  "timezone": "Asia/Seoul",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "minimumReleaseAge": "7 days",
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "prConcurrentLimit": 3,
+  "prHourlyLimit": 2,
+  "rebaseWhen": "behind-base-branch",
+  "automerge": false,
+  "automergeType": "pr",
+  "platformAutomerge": false,
+  "ignoreTests": false,
+  "enabledManagers": [
+    "gradle",
+    "gradle-wrapper",
+    "npm",
+    "github-actions",
+    "dockerfile",
+    "docker-compose",
+    "kubernetes",
+    "kustomize",
+    "pip_requirements",
+    "custom.regex"
+  ],
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^deploy/k3s/(base|addons|argocd|cluster)/.*\\.ya?ml$/"
+    ]
+  },
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/build/**",
+    "**/.gradle/**",
+    "**/python_tests/**"
+  ],
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": [
+      "dependencies",
+      "security"
+    ],
+    "schedule": [],
+    "minimumReleaseAge": null,
+    "groupName": null,
+    "branchTopic": "security-{{{datasource}}}-{{{depNameSanitized}}}",
+    "prConcurrentLimit": 2,
+    "vulnerabilityFixStrategy": "lowest"
+  },
+  "packageRules": [
+    {
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Java 의존성",
+      "groupSlug": "gradle-updates"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "프론트 의존성",
+      "groupSlug": "frontend-updates"
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "GitHub Actions",
+      "groupSlug": "github-actions"
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "pinDigests": true
+    },
+    {
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "node"
+      ],
+      "allowedVersions": "/^(22|24|26|28|30)(?:[.-]|$)/"
+    },
+    {
+      "description": "확인된 취약점의 Java/npm 패치만 CI와 변경 범위 검사 후 자동 병합한다.",
+      "matchManagers": [
+        "gradle",
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "matchJsonata": [
+        "($exists(vulnerabilityFixVersion) or isVulnerabilityAlert = true) and $uppercase(vulnerabilitySeverity) in ['HIGH', 'CRITICAL']"
+      ],
+      "groupName": null,
+      "automerge": true
+    },
+    {
+      "description": "배포 기반 구성·워크플로·빌드 도구·Python 도구는 검토 후 병합한다.",
+      "matchManagers": [
+        "dockerfile",
+        "docker-compose",
+        "kubernetes",
+        "kustomize",
+        "github-actions",
+        "gradle-wrapper",
+        "pip_requirements"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "0.x 버전은 패치도 호환성을 보장하지 않으므로 검토한다.",
+      "matchCurrentVersion": "<1.0.0",
+      "automerge": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/seo-quality\\.yml$/"
+      ],
+      "matchStrings": [
+        "@lhci/cli@(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "@lhci/cli",
+      "versioningTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci\\.yml$/"
+      ],
+      "matchStrings": [
+        "prom/prometheus:(?<currentValue>v\\d+\\.\\d+\\.\\d+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))? test rules"
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "prom/prometheus",
+      "versioningTemplate": "docker"
+    }
+  ]
+}

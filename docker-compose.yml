@@ -71,6 +71,7 @@ services:
         VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
         VITE_SENTRY_ENVIRONMENT: ${VITE_SENTRY_ENVIRONMENT:-local}
         VITE_SENTRY_RELEASE: ${VITE_SENTRY_RELEASE:-happygallery@local}
+        VITE_SENTRY_TRACES_SAMPLE_RATE: ${VITE_SENTRY_TRACES_SAMPLE_RATE:-0.1}
     container_name: happygallery-frontend
     environment:
       INTERNAL_API_ORIGIN: http://app:8080

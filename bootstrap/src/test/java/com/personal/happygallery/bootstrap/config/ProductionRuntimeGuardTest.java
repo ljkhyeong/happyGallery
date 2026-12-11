@@ -14,8 +14,17 @@ import org.springframework.boot.bootstrap.DefaultBootstrapContext;
 import org.springframework.boot.logging.DeferredLogs;
 import org.springframework.boot.support.EnvironmentPostProcessorsFactory;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.core.convert.ConversionFailedException;
 
 class ProductionRuntimeGuardTest {
+
+    @DisplayName("잘못된 업무 배치 설정은 스케줄러 비활성화 대신 기동 실패로 처리한다")
+    @Test
+    void invalidBackgroundFlag_rejectsStartup() {
+        var environment = productionEnvironment().withProperty("app.background.enabled", "typo");
+        assertThatThrownBy(() -> validate(environment))
+                .isInstanceOf(ConversionFailedException.class);
+    }
 
     @DisplayName("운영 runtime은 prod 단일 프로필과 보안 불변식을 요구한다")
     @Test

@@ -40,14 +40,17 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          ruby-version: '3.3'
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: deploy/k3s/scripts/requirements.txt
+      - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
       - name: Check source compatibility before builds
         env:
           GH_TOKEN: ${{ github.token }}
           PRODUCTION_RELEASE: ${{ inputs.production_release }}
-        run: ruby deploy/k3s/scripts/ci-compatibility.rb
+        run: python3 deploy/k3s/scripts/ci_compatibility.py
 
   agent-feedback:
     name: Agent Feedback Checks
@@ -57,9 +60,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          ruby-version: '3.3'
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: deploy/k3s/scripts/requirements.txt
+      - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
       - name: Validate GitHub Actions workflows
         env:
           ACTIONLINT_VERSION: '1.7.12'
@@ -71,10 +77,31 @@ jobs:
           printf '%s  %s\n' "$ACTIONLINT_SHA256" "$archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -color
+      - name: Validate Prometheus alert behavior
+        run: |
+          docker run --rm --network none --entrypoint /bin/promtool \
+            -v "$PWD/monitoring:/rules:ro" -w /rules \
+            prom/prometheus:v3.12.0 test rules alerts.test.yml
       - name: Validate feedback loop and agent instructions
         run: |
-          ruby tools/agent-feedback-test.rb
-          ruby tools/check-agent-skills.rb
+          python3 -m unittest discover -s tools/tests
+          python3 tools/check_agent_skills.py
+
+  dependency-policy:
+    name: Dependency Update Policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out trusted base policy for Renovate security PRs
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && startsWith(github.event.pull_request.head.ref, 'codex/work-renovate-security-')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify security patch scope with base branch code
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && startsWith(github.event.pull_request.head.ref, 'codex/work-renovate-security-')
+        run: python3 deploy/k3s/scripts/renovate_policy.py
 
   dependency-review:
     name: Dependency Review
@@ -219,17 +246,58 @@ jobs:
           npm run api:check
           npm run build
 
-      - name: Setup Ruby for deployment validation
-        uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1
+  deployment-config:
+    name: Deployment Configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ruby-version: '3.3'
+          persist-credentials: false
+      - name: Setup Python for deployment validation
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: deploy/k3s/scripts/requirements.txt
+      - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
 
       - name: Validate deployment manifests and CSP
         run: ./deploy/k3s/scripts/validate.sh
 
+  seo:
+    name: SEO Contract Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build and check production SSR contracts
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npm run test:seo
+      - name: Upload SEO diagnostics
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: seo-contract-diagnostics
+          path: |
+            frontend/seo-report/
+            frontend/test-results/
+          retention-days: 7
+
   e2e-smoke:
     name: Browser Smoke E2E
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2는 Ubuntu 26.04의 Chromium 설치를 지원하지 않는다.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: backend-package
     services:
@@ -324,8 +392,7 @@ jobs:
 
   container-security:
     name: Container Security
-    # 운영 이미지 검사는 production workflow에서 실제 운영 설정으로 수행한다.
-    if: ${{ !inputs.production_release }}
+    # 이미지 준비는 테스트와 병렬로 수행하고, 게시 권한은 Production에만 둔다.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [backend-package, frontend]
@@ -343,18 +410,20 @@ jobs:
           name: application-jar
           path: bootstrap/build/libs
 
-      - name: Build release images
+      - name: Build release images with cache
+        uses: ./.github/actions/build-images
+        with:
+          profile: ${{ inputs.production_release && 'production' || inputs.production_candidate && 'candidate' || 'ci' }}
         env:
-          IMAGE_PROFILE: ${{ inputs.production_candidate && 'candidate' || 'ci' }}
           VITE_TOSS_CLIENT_KEY: ${{ vars.PRODUCTION_TOSS_CLIENT_KEY }}
           VITE_SENTRY_DSN: ${{ vars.PRODUCTION_SENTRY_DSN }}
-        run: bash deploy/k3s/scripts/ci-images.sh build "$IMAGE_PROFILE"
+          VITE_SENTRY_TRACES_SAMPLE_RATE: ${{ vars.PRODUCTION_SENTRY_TRACES_SAMPLE_RATE }}
 
       - name: Scan both images
         id: scan
         uses: ./.github/actions/scan-images
         with:
-          image-tag: ${{ inputs.production_candidate && 'candidate' || 'ci' }}
+          image-tag: ${{ inputs.production_release && 'production' || inputs.production_candidate && 'candidate' || 'ci' }}
           report-name: container-security-reports
 
       - name: Require both security scans to pass
@@ -362,26 +431,41 @@ jobs:
           SECURITY_PASSED: ${{ steps.scan.outputs.passed }}
         run: test "$SECURITY_PASSED" = true
 
+      - name: Export scanned production images
+        if: inputs.production_release
+        run: |
+          docker save happygallery-app:production happygallery-frontend:production \
+            | gzip -1 > "$RUNNER_TEMP/production-images.tar.gz"
+
+      - name: Preserve scanned images for publication
+        if: inputs.production_release
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verified-production-images
+          path: ${{ runner.temp }}/production-images.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   gate:
     name: CI Gate
     runs-on: ubuntu-latest
     timeout-minutes: 2
     if: always()
-    needs: [compatibility, agent-feedback, dependency-review, backend, frontend, e2e-smoke, container-security]
+    needs: [compatibility, agent-feedback, dependency-review, dependency-policy, backend, frontend, deployment-config, seo, e2e-smoke, container-security]
     steps:
       - name: Require all applicable checks
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
-          PRODUCTION_RELEASE: ${{ inputs.production_release }}
         run: |
-          ruby -rjson <<'RUBY'
-          expected_skips = []
-          expected_skips << 'dependency-review' unless ENV.fetch('EVENT_NAME') == 'pull_request'
-          expected_skips << 'container-security' if ENV.fetch('PRODUCTION_RELEASE') == 'true'
-          failed = JSON.parse(ENV.fetch('NEEDS_JSON')).reject do |name, job|
-            expected = expected_skips.include?(name) ? 'skipped' : 'success'
-            job.fetch('result') == expected
-          end
-          abort "필수 CI 검사 실패: #{failed.transform_values { |job| job.fetch('result') }}" unless failed.empty?
-          RUBY
+          python3 - <<'PYTHON'
+          import json, os, sys
+          skipped = set()
+          if os.environ['EVENT_NAME'] != 'pull_request':
+              skipped.add('dependency-review')
+          failed = {name: job['result'] for name, job in json.loads(os.environ['NEEDS_JSON']).items()
+                    if job['result'] != ('skipped' if name in skipped else 'success')}
+          if failed:
+              sys.exit(f'필수 CI 검사 실패: {failed}')
+          PYTHON

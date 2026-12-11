@@ -1,7 +1,7 @@
 # ADR-0015: 운영 로그 구조화 및 비즈니스 예외 스택 최적화
 
 **날짜**: 2026-03-06  
-**최종 갱신**: 2026-07-27
+**최종 갱신**: 2026-12-08
 **상태**: Accepted
 
 ---
@@ -52,6 +52,14 @@
 - 비즈니스 예외(4xx)는 메시지/코드 중심 처리로 충분하며, 고빈도 경로의 오버헤드를 줄인다
 
 ---
+
+### 5. 애플리케이션 로그·요청 추적은 기존 Sentry를 확장한다
+
+- Prometheus·Grafana·Alertmanager의 지표·업무 경보는 유지한다. 애플리케이션의 오류·로그·Trace는 Sentry로 모으며 Loki·Tempo는 추가하지 않는다. k3s·Ingress 로그 수집과 Node SSR 계측은 이 변경의 범위에서 제외한다.
+- `sentry-logback`은 애플리케이션 패키지의 지정 수준 이상 로그만 수집한다. 추가 오류 이슈·breadcrumb 생성은 끄고 기존 예외 수집 경로를 유지한다.
+- Sentry appender에도 공통 마스킹 encoder를 적용한다. `send-default-pii=false`에서 원본 메시지 인자를 제외하고 전송 전 callback으로 속성을 허용 목록으로 제한한다. MDC의 `requestId`는 Logs의 같은 이름 속성으로 보존한다. URL query·fragment는 콘솔과 Sentry 로그 모두에서 제거한다.
+- 브라우저 계측은 같은 origin의 API에만 추적 헤더를 전달한다. 오류와 Transaction·Span에서 요청 본문·쿠키·민감 헤더와 URL query·fragment를 제거한다. 기존 RequestId는 Trace와 별도로 유지한다.
+- Trace 기본 수집 비율은 10%이며, 부모 Trace의 샘플링 결정을 이어받는다. 로그 활성화·최소 수준과 서버·브라우저 Trace 수집 비율을 배포 설정에서 조절한다. 설정과 실제 수신 확인 절차는 README의 **Sentry 오류·로그·요청 추적**을 따른다.
 
 ## 결과 (트레이드오프)
 

@@ -70,11 +70,11 @@ DB 구조가 바뀌는 release는 호환 컬럼 추가 → 새 코드 전환 →
 |---|---|---|
 | app-config | 가격·배송비·토큰 유효시간 등 일반 값 변경, 새 일반 설정과 메타데이터 추가 | 기존 설정 키 삭제, DB/Redis 연결·미디어 경로·보안 경계 변경 |
 | OpenAPI | 경로·선택 필드 추가, 선택적 요청 본문 추가, 문서·예시 변경, 순서에 의미가 없는 목록 재정렬 | 기존 필드·경로 삭제, 타입·제약 변경, 요청 필수 조건 추가, 응답 필수 보장 제거 |
-| SQL migration | 새 파일의 nullable 컬럼 추가·새 테이블 생성, 일반 주석과 여러 확장 문장 | 기존 migration 수정·삭제, DROP/ALTER 등 기존 구조 변경, 검토 없는 UPDATE·조건 없는 UPDATE, 실행형 주석, 자동 판정 범위 밖 SQL·Java migration |
+| SQL migration | 새 파일의 nullable 컬럼 추가·새 테이블 생성, 검토된 데이터 보정, 선행 이력·데이터·실행 버전을 확인한 단계별 백필·축소 | 기존 migration 수정·삭제, 검토 없는 구조 변경·UPDATE, DELETE·조건 없는 UPDATE, 실행형 주석, 자동 판정 범위 밖 SQL·Java migration |
 | 기반 서비스 spec | 컨테이너 리소스·기존 probe 조정, Pod 주석 변경 | 이미지·볼륨·연결·실행 명령·selector 변경, probe 삭제 |
 | Spring 설정·빌드 | 일반 업무 값·로그 설정·주석 변경, 빌드 파일 변경 | DB 연결·세션·암호화·보안 관련 Spring 설정 변경은 별도 전환 필요 |
 
-기반 서비스의 리소스·probe·Pod 주석 변경은 단일 인스턴스 재시작으로 일시 중단이 생길 수 있어 안내를 출력한다. 이 허용이 해당 서비스의 무중단을 보장하지는 않는다. app-config의 보호 항목은 `rolling-release.rb`의 `PROTECTED_CONFIG_KEYS`와 자격증명 키 검사에 정의한다. 일반 값 변경은 별도의 허용 목록을 늘리지 않아도 배포할 수 있다. 토큰 유효시간은 기존 숫자와 같은지가 아니라 양의 정수인지 검사한다.
+기반 서비스의 리소스·probe·Pod 주석 변경은 단일 인스턴스 재시작으로 일시 중단이 생길 수 있어 안내를 출력한다. 이 허용이 해당 서비스의 무중단을 보장하지는 않는다. app-config의 보호 항목은 `rolling_release.py`의 `PROTECTED_CONFIG_KEYS`와 자격증명 키 검사에 정의한다. 일반 값 변경은 별도의 허용 목록을 늘리지 않아도 배포할 수 있다. 토큰 유효시간은 기존 숫자와 같은지가 아니라 양의 정수인지 검사한다.
 
 OpenAPI는 실제 속성 이름과 문서 키를 구분한다. `properties.description`은 실제 필드이므로 삭제·타입 변경을 허용하지 않는다. 요청·응답에서 참조하는 schema는 각각의 방향으로 검사하며, 요청에 사용하는 schema의 필수 항목 추가를 응답 확장으로 잘못 허용하지 않는다. 순환 참조도 검사한다. 오류에는 변경된 계약 경로를 표시하고, 계약·migration·ConfigMap·기반 서비스에서 발견한 차단 사유를 함께 출력한다. 값 원문은 출력하지 않는다.
 
@@ -88,10 +88,62 @@ CI는 API·migration·보호 설정 검사와 웹 테스트를 통과시킨다. 
 
 ## 데이터 보정과 로컬 자동 검사
 
-`tools/agent-feedback.rb final <작업 시작 SHA>`는 migration·OpenAPI·보호 Spring 설정·migration 검토 기록이 바뀌면 소스 호환성 검사를 자동 실행한다. 임시 Git 인덱스에 현재 파일을 반영하므로 작업 중 커밋·미커밋·새 파일·삭제를 포함하고 사용자 스테이징은 보존한다. 화면·일반 문서만 변경하면 생략한다. 로컬 기준은 작업 시작 SHA이며 마지막 운영 버전을 안다고 가정하지 않는다. CI의 마지막 성공 rollout 기준 비교는 유지한다.
+`tools/agent_feedback.py final <작업 시작 SHA>`는 migration·OpenAPI·보호 Spring 설정·migration 검토 기록이 바뀌면 소스 호환성 검사를 자동 실행한다. 임시 Git 인덱스에 현재 파일을 반영하므로 작업 중 커밋·미커밋·새 파일·삭제를 포함하고 사용자 스테이징은 보존한다. 화면·일반 문서만 변경하면 생략한다. 로컬 기준은 작업 시작 SHA이며 마지막 운영 버전을 안다고 가정하지 않는다. CI의 마지막 성공 rollout 기준 비교는 유지한다.
 
 자동 허용할 수 없는 데이터 보정은 `deploy/k3s/migration-reviews/<migration 파일명에서 .sql 제외>.json`에 `migration`, 원문 바이트의 `sha256`, `reason`, `scope`, `compatibility`, `recovery`, `verification`을 기록한다. 대상 조건·예상 범위·구버전 공존·실제 검증 결과·복구 절차를 구체적으로 적고 SQL과 같은 PR에서 검토한다. SQL이 바뀌면 해시가 불일치하여 재검증·재검토가 필요하다. 파일 존재만으로는 통과하지 않는다.
 
-이 경로는 단일 테이블의 문자열 리터럴 대입과 문자열 값 일치 WHERE 조건인 UPDATE만 받는다. 구조 변경·삭제·조건 없는 UPDATE·함수·서브쿼리·Java migration·기존 migration 수정은 검토 기록이 있어도 차단한다. 테이블 이름에 따른 업무 예외는 없다. 다른 형태는 별도 전환 설계가 필요하다.
+`phase` 없는 기존 데이터 보정 기록은 단일 테이블의 문자열 리터럴 대입과 문자열 값 일치 WHERE 조건인 UPDATE만 받는다. 테이블 이름에 따른 업무 예외는 없다. 확장·축소 전환은 아래의 별도 조건을 적용한다. DELETE·조건 없는 UPDATE·함수·서브쿼리·Java migration·기존 migration 수정은 두 경로 모두 차단한다.
 
 CI가 확인하는 것은 SQL 형태·해시·대상 경로·근거 필드다. 문장에 적힌 업무 안전성이나 사람의 승인 여부를 자동으로 증명하지 않는다. PR 검토자는 대상 데이터와 검증 결과를 확인해야 하며, 승인 강제는 저장소의 브랜치 보호 규칙에서 관리한다. 검토 기록을 승인 토큰으로 취급하지 않는다. 앱 rollback은 데이터 변경을 역변환하지 않으므로 복구 근거에 이를 명시한다.
+
+API·Worker 분리 모드의 구 Pod 종료와 유지보수 중지 조건은 [Worker 전환](worker.md)을 함께 따른다. 두 프로세스는 같은 PVC의 배포 잠금을 공유한다.
+
+## Flyway 이력을 이용한 확장·축소
+
+설계 근거는 [ADR-0051](../../docs/ADR/0051_단계별_DB_전환과_Flyway_검증/adr.md)이다. DB 변경 이력은 Flyway를 사용하고 별도 적용 이력 테이블을 만들지 않는다. 아래의 각 단계는 독립적으로 배포한다.
+
+| 순서 | DB·애플리케이션 변경 | 다음 단계 조건 |
+|---|---|---|
+| 1. 확장 | 새 nullable 컬럼 추가, 기존·새 컬럼 함께 저장 | 모든 웹·배치가 동시 저장 버전으로 전환 |
+| 2. 백필 | `UPDATE samples SET new_name=old_name WHERE new_name IS NULL` | Flyway 적용 성공과 전체 값 일치 검증 |
+| 3. 사용 제거 | 새 컬럼 읽기로 전환하고 기존 컬럼의 읽기·쓰기를 제거 | 해당 버전의 배포 완료, 구버전 Pod·배치 템플릿 없음 |
+| 4. 축소 | `ALTER TABLE samples DROP COLUMN old_name` | 이전 단계 이력·데이터·실행 버전이 모두 일치 |
+
+백필과 축소는 해당 SQL과 같은 PR에 `migration-reviews/<SQL 파일명에서 .sql 제외>.json`을 추가한다. 예시는 설명용이며 운영 migration은 이 문서만으로 생성되지 않는다.
+
+```json
+{
+  "migration": "bootstrap/src/main/resources/db/migration/V4__drop_old_name.sql",
+  "sha256": "SQL 원문 바이트의 SHA-256 값으로 교체",
+  "phase": "contract",
+  "requires": [
+    "bootstrap/src/main/resources/db/migration/V2__add_new_name.sql",
+    "bootstrap/src/main/resources/db/migration/V3__backfill_new_name.sql"
+  ],
+  "compatible_source": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "checks": [
+    {"kind": "columns_equal", "table": "samples", "left": "old_name", "right": "new_name"}
+  ],
+  "reason": "표시 이름 컬럼 전환 후 기존 컬럼을 정리한다.",
+  "scope": "samples.old_name 한 컬럼을 제거한다.",
+  "compatibility": "compatible_source는 기존 컬럼의 모든 읽기·쓰기를 제거하고 배포한 commit이다. 웹·배치·직접 SQL 사용처를 검토했다.",
+  "recovery": "지정한 호환 commit 이후로만 이미지 rollback한다. 이전 스키마 복구에는 검증된 전체 백업과 데이터 대사가 필요하다.",
+  "verification": "이전 스키마 업그레이드·값 이전·구버전 공존·실패 후 복구를 검사한 실제 결과와 근거를 기록한다."
+}
+```
+
+`compatible_source`는 예시 SHA를 실제 40자리 commit SHA로 바꾼다. 백필에서는 동시 저장을 완료한 버전, 축소에서는 기존 컬럼을 사용하지 않는 버전이다. 해당 commit이 비교 기준의 조상이어야 하므로 같은 PR에서 호환 코드와 축소를 함께 추가할 수 없다. `requires`는 이전 소스에 존재하는 SQL migration 경로이며, 운영에서는 각 파일의 Flyway 정규화 버전·파일명·signed CRC32·성공 상태를 대조한다. 더 높은 버전 하나가 성공했다는 이유로 선행 SQL 누락을 허용하지 않는다. 실패한 Flyway 이력이 있으면 배포를 중단한다.
+
+`phase=backfill`은 `UPDATE <table> SET <target>=<source> WHERE <target> IS NULL` 형태만 지원한다. 기존 값을 덮지 않으며 완료 시 원본·대상 전체 값의 일치를 검사한다. 대량·변환 백필은 앱 기동 migration 대신 진행 위치를 저장하는 별도 배치로 설계한다.
+
+`phase=contract`는 단일 컬럼 DROP과 제한된 타입의 `MODIFY COLUMN ... NOT NULL`을 지원한다. DROP은 삭제 컬럼과 남길 컬럼의 값 일치 또는 빈 테이블 검증이 필요하다. 비교하는 두 컬럼을 함께 삭제할 수 없다. NOT NULL은 해당 컬럼의 NULL 개수가 0이고, 실제 DB의 타입·기본값·추가 속성·주석·문자 정렬을 바꾸지 않는 경우만 허용한다. 지원 타입은 `VARCHAR(n)`, `BIGINT`, `INT`, `SMALLINT`, `TINYINT`, `DECIMAL(p,s)`, `DATETIME[(n)]`이며 기본값·추가 속성·주석이 있는 컬럼이나 테이블 기본값과 다른 collation은 별도 설계가 필요하다.
+
+검증 조건은 `no_nulls`(table·column), `columns_equal`(table·left·right), `empty_table`(table) 중 하나이며 결과 COUNT가 0이어야 한다. 값 비교는 NULL을 구분하고 대소문자를 포함해 바이트 단위로 검사한다. 임의 검증 SQL·함수·식별자 삽입은 받지 않는다. DB 조회는 읽기 전용 transaction과 SELECT 실행 제한 10초를 사용한다. 원문 SQL 해시는 CRLF를 포함하고, Flyway CRC32는 공식 계산처럼 UTF-8 BOM과 줄바꿈만 제외한다.
+
+운영 준비 단계는 Deployment·StatefulSet·DaemonSet·Job·CronJob·Pod의 앱 이미지와 공유 DB 설정을 확인한다. 종료 중인 구 Pod, 재개할 수 있는 구 배치 템플릿, source SHA/digest가 없는 DB 작업도 차단한다. 클러스터 밖의 직접 DB 접속과 코드의 업무 의미는 자동 증명할 수 없으므로 PR 검토에 포함한다. 모든 writer가 동시 저장·필수값 저장 조건을 지켜야 배포 전후에도 데이터 검증 결과가 유지된다.
+
+app Deployment가 없는 첫 설치에서 전환 기록이 포함된 전체 migration을 실행할 때는 DB가 비어 있어야 한다. 기존 DB가 있으면 앱 부재를 첫 설치로 간주하지 않고 current release와 실행 기준을 복원하도록 중단한다.
+
+적용 전 release 디렉터리에 `schema-transition-plan.json`, release 상태 루트에 `schema-rollback-barriers.json`을 600 권한으로 저장한다. 호스트 실행기는 후보 스크립트를 실행하기 전에 호환 하한을 검사하므로 구버전 후보로도 우회할 수 없다. 직접 rollback도 배포 잠금·진행 중 GitOps 여부·호환 하한을 확인한다. `cicd.md`의 호스트 설치 목록에 추가된 `schema_guard.py`를 첫 전환 전에 설치한다. 수동 rollback은 최신 운영 도구를 사용한다.
+
+재시도는 미적용 SQL의 선행 이력·실행 버전·데이터를 다시 검사한다. 이미 적용된 축소는 삭제된 컬럼을 다시 조회하지 않는다. 완료 단계는 대상 SQL의 적용 이력과 백필 결과를 확인한 뒤 current를 갱신한다. MySQL DDL은 일부만 적용될 수 있으므로 실패나 적용 전 취소도 호환 하한을 자동 해제하지 않는다. 제한 파일이 유실되면 보존한 release 계획에서도 하한을 복원해 검사한다. 두 기록을 보존하며, 전체 DB 복원 후에는 실제 복원 스키마와 이미지의 호환성을 확인한 뒤 복원 상태에 맞게 제한 기록을 대사한다. Flyway 이력의 `repair`나 제한 파일 삭제만으로 부분 적용을 복구한 것으로 간주하지 않는다.

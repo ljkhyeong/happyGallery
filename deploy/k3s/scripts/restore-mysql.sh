@@ -3,6 +3,8 @@
 set -Eeuo pipefail
 . "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/common.sh"
 
+require_worker_stopped
+
 [ "$#" -eq 3 ] || die "사용법: $0 <backup.sql.gz.age> <age identity 파일> <호환 release 디렉터리>"
 backup=$1
 identity=$2

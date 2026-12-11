@@ -9,12 +9,12 @@ if [ "${1:-}" = --imported ]; then
     shift
 fi
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || die "사용법: $0 [--imported] <release.env> [git-ref]"
-release_env=$(ruby -e 'puts File.realpath(ARGV.fetch(0))' "$1")
+release_env=$(python3 "$SCRIPT_DIR/ops_commands.py" realpath "$1")
 requested_ref=${2:-HEAD}
 systemctl_bin=${SYSTEMCTL_BIN:-systemctl}
 require_command flock
 require_command "$systemctl_bin"
-ruby "$SCRIPT_DIR/update-release-images.rb" --check "$release_env"
+python3 "$SCRIPT_DIR/update_release_images.py" --check "$release_env"
 
 cd "$REPO_ROOT"
 image_tag=$(git rev-parse --verify "$requested_ref^{commit}")
@@ -23,13 +23,20 @@ umask 077
 mkdir -p "$state_root"
 exec 8> "$state_root/.deploy.lock"
 flock -n 8 || die "다른 자동 배포가 진행 중입니다."
+if [ -f "$state_root/gitops-active" ] && [ "${HAPPYGALLERY_GITOPS_PHASE:-}" != prepare ]; then
+    die "Argo CD 동기화가 진행 중입니다. 먼저 해당 동기화를 완료하세요."
+fi
 
 if [ "$imported" = false ]; then
     "$SCRIPT_DIR/build-import-images.sh" "$image_tag"
 fi
 
-app_image="localhost/happygallery-app:$image_tag"
-frontend_image="localhost/happygallery-frontend:$image_tag"
+image_registry=localhost
+if [ "${HAPPYGALLERY_GITOPS_PHASE:-}" = prepare ]; then
+    image_registry=ghcr.io/ljkhyeong
+fi
+app_image="$image_registry/happygallery-app:$image_tag"
+frontend_image="$image_registry/happygallery-frontend:$image_tag"
 app_digest=$(containerd_image_digest "$app_image") || die "반입된 앱 이미지를 찾을 수 없습니다."
 frontend_digest=$(containerd_image_digest "$frontend_image") || die "반입된 프런트 이미지를 찾을 수 없습니다."
 for pair in "$app_image|$app_digest" "$frontend_image|$frontend_digest"; do
@@ -150,6 +157,6 @@ else
     info "배포 전 백업과 R2 복구 묶음 검증 완료: $recovery_bundle"
 fi
 
-ruby "$SCRIPT_DIR/update-release-images.rb" "$release_env" "$image_tag" "$app_digest" "$frontend_digest"
-"$SCRIPT_DIR/rollout.sh" "$release_env"
+python3 "$SCRIPT_DIR/update_release_images.py" "$release_env" "$image_tag" "$app_digest" "$frontend_digest"
+"$SCRIPT_DIR/rollout.sh" "$release_env" "${HAPPYGALLERY_GITOPS_PHASE:-apply}"
 info "자동 배포 완료: $image_tag"

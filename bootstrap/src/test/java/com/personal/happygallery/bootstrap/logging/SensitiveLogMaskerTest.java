@@ -21,6 +21,14 @@ import org.springframework.core.io.ClassPathResource;
 
 class SensitiveLogMaskerTest {
 
+    @DisplayName("메시지와 예외에 포함된 상대·절대 URL에서 query와 fragment를 제거한다")
+    @Test
+    void mask_urlQuery_keepsPath() {
+        assertThat(SensitiveLogMasker.mask(
+                "GET /api/orders?paymentKey=secret#done https://api.example/track?serviceKey=secret"))
+                .isEqualTo("GET /api/orders https://api.example/track");
+    }
+
     private static final String SIGNED_ACCESS_TOKEN =
             "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY6MTc3NzU5MzYwMA."
                     + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";

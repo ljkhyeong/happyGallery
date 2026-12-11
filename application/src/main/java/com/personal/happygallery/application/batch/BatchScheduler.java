@@ -17,6 +17,7 @@ import com.personal.happygallery.application.payment.port.in.PaymentSettlementSy
 import com.personal.happygallery.application.payment.port.in.RefundRecoveryUseCase;
 import com.personal.happygallery.application.product.port.in.SmartStoreStockSyncBatchUseCase;
 import com.personal.happygallery.domain.time.Clocks;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -43,6 +44,7 @@ import org.springframework.stereotype.Component;
  * </ul>
  */
 @Component
+@ConditionalOnProperty(prefix = "app.background", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class BatchScheduler {
 
     private final OrderAutoRefundBatchUseCase orderAutoRefundBatchUseCase;

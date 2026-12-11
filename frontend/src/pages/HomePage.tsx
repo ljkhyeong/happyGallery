@@ -139,7 +139,7 @@ export function HomePage({
       <section className="gallery-hero" aria-labelledby="home-hero-title">
         <Container className="gallery-hero-inner">
           <div className="gallery-hero-copy">
-            <h2 id="home-hero-title" className="gallery-hero-title">손으로 만든<br />것들의<br />작은 상설전</h2>
+            <h2 id="home-hero-title" className="gallery-hero-title">HappyGallery</h2>
             <p className="gallery-hero-lead">
               공방에서 가죽, 레진, 향, 양말목, 톨페인팅 작품을 만들어 팝니다.
               마음에 드는 작품은 같은 재료로 직접 만들어 볼 수도 있습니다.

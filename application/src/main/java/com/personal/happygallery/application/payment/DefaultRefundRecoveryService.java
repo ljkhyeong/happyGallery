@@ -38,8 +38,12 @@ public class DefaultRefundRecoveryService implements RefundRecoveryUseCase {
                 refundIds,
                 refundId -> refundId,
                 refundId -> {
-                    RefundStatus status = refundDispatcher.dispatchRecovery(
-                            refundId, "recovery refundId=" + refundId).getStatus();
+                    var dispatched = refundDispatcher.dispatchRecovery(
+                            refundId, "recovery refundId=" + refundId);
+                    if (dispatched.isEmpty()) {
+                        return false;
+                    }
+                    RefundStatus status = dispatched.get().getStatus();
                     if (status == RefundStatus.PROCESSING) {
                         return false;
                     }
