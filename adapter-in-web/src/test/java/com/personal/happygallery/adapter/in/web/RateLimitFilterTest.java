@@ -201,23 +201,6 @@ class RateLimitFilterTest {
         });
     }
 
-    @DisplayName("최초 관리자 setup 경로는 일반 admin API보다 별도 rate limit이 적용된다")
-    @Test
-    void returns429_whenAdminSetupLimitExceeded() throws Exception {
-        RateLimitFilter filter = filter(new TestRateLimits()
-                .adminSetup(1)
-                .adminApi(100)
-                .build(), mockRedis());
-
-        MockHttpServletResponse firstResponse = perform(filter, "POST", "/api/v1/admin/setup");
-        MockHttpServletResponse secondResponse = perform(filter, "POST", "/api/v1/admin/setup");
-
-        assertSoftly(softly -> {
-            softly.assertThat(firstResponse.getStatus()).isEqualTo(200);
-            softly.assertThat(secondResponse.getStatus()).isEqualTo(429);
-        });
-    }
-
     @DisplayName("구글과 네이버와 카카오 로그인은 동일한 소셜 로그인 처리율 제한을 사용한다")
     @Test
     void appliesSameLimit_forAllSocialLogins() throws Exception {
@@ -476,7 +459,6 @@ class RateLimitFilterTest {
         private long customerLogin = 10;
         private long customerSignup = 5;
         private long adminLogin = 5;
-        private long adminSetup = 5;
         private long adminApi = 120;
         private long socialLogin = 10;
         private long paymentPrepare = 100;
@@ -506,11 +488,6 @@ class RateLimitFilterTest {
 
         private TestRateLimits adminLogin(long capacity) {
             adminLogin = capacity;
-            return this;
-        }
-
-        private TestRateLimits adminSetup(long capacity) {
-            adminSetup = capacity;
             return this;
         }
 
@@ -573,7 +550,6 @@ class RateLimitFilterTest {
                             perMinute(customerLogin),
                             perMinute(customerSignup),
                             perMinute(adminLogin),
-                            perMinute(adminSetup),
                             perMinute(adminApi),
                             perMinute(socialLogin),
                             perMinute(paymentPrepare),

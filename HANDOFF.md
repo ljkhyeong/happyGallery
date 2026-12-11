@@ -1,5 +1,18 @@
 # HANDOFF
 
+## 관리자 계정 등록 정리와 MFA 화면 개선 (2026-12-12)
+
+- 사용자 승인: 최초 관리자 설정 API 제거, MFA 등록 QR 코드 추가, 인증 앱 연결 실패 시 설치 안내 추가. 원격 작업 브랜치 게시와 main 대상 PR 생성까지 추가 승인했다. 병합·운영 배포는 요청하지 않았다. 시작 SHA `33e44da760ec57caab6d1392ae4da84e1fdfc2cf`, 시작 시 미커밋 변경 없음.
+- 최초 설정 Controller·DTO·service·port·잠금 adapter·전용 테스트·토큰/처리율 설정·운영 스크립트를 제거했다. 계정은 BCrypt 해시로 DB에 직접 등록한다. 기존 로그인·MFA와 Flyway 이력은 유지하며 `admin_setup_lock`은 이전 배포 호환성을 위해 사용하지 않은 채 보존한다. [운영 절차](deploy/k3s/README.md#관리자-계정-등록), PRD-0001·0004와 관련 ADR에 반영했다.
+- `frontend/src/features/admin-auth/AdminMfaSettings.tsx`에 로컬 생성 QR(`AuthenticatorQrCode.tsx`)와 직접 입력 안내를 추가했다. `qrcode@1.5.4`의 공식 배포 tarball 캐시로 의존성·lock을 생성했으며 기존 패키지 버전/무결성은 유지했다. `path-exists`의 dev 전용 표식만 런타임 의존성에 맞춰 제거됐다. 비밀키는 외부 QR 서비스로 보내지 않는다.
+- `authenticatorApp.ts`는 otpauth 연결 후 2.5초 동안 창 전환이 없으면 사용자 요청 문구의 alert를 띄운다. blur·pagehide·숨김·등록 완료/화면 해제 시 취소한다. 브라우저가 설치 여부를 직접 제공하지 않아 실패 판정은 추정이며, QR·직접 입력을 항상 대체 경로로 제공한다.
+- Java 검증: Java 25 javac로 운영 소스 1,455개 컴파일 통과. 선택한 REST Docs·처리율·MFA·정책 테스트는 `/tmp/hg-admin-setup-tests/RunSelectedTests`로 직접 실행해 108건 통과, `LayerDependencyPolicyTest`는 11건 통과. 정식 Gradle은 기본 cache lock 쓰기 제한, 별도 GRADLE_USER_HOME에서는 소켓 생성 EPERM으로 빌드 시작 전에 중단됐다. 직접 실행은 캐시 JAR classpath를 사용했으므로 정식 Gradle/CI 결과로 보고하지 않는다.
+- OpenAPI: Gradle 대신 `/tmp/hg-admin-setup-tests/GenerateOpenApiWithoutDb.java`에서 현재 운영 Controller 89개·Springdoc·기존 `OpenApiSpecGenerator.generateOpenApi`를 사용해 생성했다. 기존 명세와 비교해 setup 경로 2개·스키마 2개만 제거됐고 다른 경로·스키마·metadata는 일치했다. `npm run api:generate` 성공, 생성 client diff 없음.
+- 프런트 검증: `node --test tests/unit/authenticatorApp.test.mjs` 8건, 변경 파일 ESLint, `npm run build` 통과. 같은 코드·의존성·설정이면 재실행하지 않는다. `npx --no-install playwright test tests/e2e/admin-auth-mfa.spec.ts --project=admin-mfa`는 fixture 서버 listen EPERM(127.0.0.1:3001)으로 준비 단계 실패. 실제 QR 스캔·앱 연결·390/1280px 화면은 미확인이다.
+- 지역/종료 검사 도구는 PyYAML 미설치로 import 단계에서 중단됐다. 의존성 설치도 현재 네트워크 제한으로 막혔다. `git diff --check`, 전체 diff 검토, Java 수동 컴파일·JUnit/ArchUnit, 프런트 lint·build로 확인했으며 자동 종료 검사 통과로 간주하지 않는다.
+- 원본 `.git` 쓰기가 제한돼 작업 브랜치 생성이 실패했다. 변경은 현재 작업 폴더에도 남기고 `/tmp/hg-admin-enrollment-20261212`의 별도 로컬 사본, 브랜치 `codex/work-admin-enrollment-20261212`에서 관리한다. 커밋 SHA와 상태는 이 사본에서 확인한다.
+- 다음 행동: 원격 작업 브랜치의 PR에서 정식 Gradle·브라우저 검증 CI를 확인한다. 로컬 환경 제한이 해제되면 `./gradlew --no-daemon :application:architectureTest :adapter-in-web:openapi3`와 위 MFA E2E, `python3 tools/agent_feedback.py final 33e44da760ec57caab6d1392ae4da84e1fdfc2cf`를 확인한다. 정식 OpenAPI가 바뀌면 client 재생성·diff 확인 후 필요한 검사만 다시 실행한다.
+
 ## 미병합 PR 재정리 (2026-12-11)
 
 - 사용자 승인: main 기준 필요한 변경 선별·구현·검증·커밋·작업 브랜치 게시와 PR 정리. main 병합·운영 배포는 요청하지 않았다.

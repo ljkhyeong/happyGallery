@@ -204,8 +204,6 @@ class SecurityBoundaryUseCaseIT {
                 .andExpect(result -> assertThat(result.getResponse().getStatus())
                         .isNotEqualTo(401)
                         .isNotEqualTo(403));
-        mockMvc.perform(head("/api/v1/admin/setup/status"))
-                .andExpect(status().isOk());
     }
 
     @DisplayName("등록되지 않은 조회 경로는 공개 namespace 아래에서도 거부한다")

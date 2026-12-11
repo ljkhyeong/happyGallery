@@ -35,7 +35,4 @@ public interface AdminUserRepository extends JpaRepository<AdminUser, Long>, Adm
 
     @Override
     <S extends AdminUser> S save(S adminUser);
-
-    @Override
-    long count();
 }

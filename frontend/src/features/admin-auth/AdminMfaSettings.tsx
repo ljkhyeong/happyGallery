@@ -1,5 +1,5 @@
 import { PasswordLengthFeedback } from "@/shared/ui/PasswordLengthFeedback";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { Alert, Button, Form } from "react-bootstrap";
@@ -7,6 +7,8 @@ import { useAdminMutation } from "@/shared/hooks/useAdminMutation";
 import { useAdminQuery } from "@/shared/hooks/useAdminQuery";
 import { ErrorAlert, LoadingSpinner } from "@/shared/ui";
 import { isPasswordWithinByteLimit, PASSWORD_MAX_UTF8_BYTES } from "@/shared/validation/password";
+import { AuthenticatorQrCode } from "./AuthenticatorQrCode";
+import { openAuthenticatorApp } from "./authenticatorApp";
 import {
   confirmAdminMfaEnrollment,
   disableAdminMfa,
@@ -37,6 +39,20 @@ export function AdminMfaSettings({
   const [disableCode, setDisableCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>();
   const [copied, setCopied] = useState(false);
+  const cancelAppLaunch = useRef<(() => void) | undefined>(undefined);
+
+  useEffect(() => () => {
+    cancelAppLaunch.current?.();
+    cancelAppLaunch.current = undefined;
+  }, [enrollment?.provisioningUri]);
+
+  function handleOpenAuthenticatorApp() {
+    if (!enrollment) return;
+    cancelAppLaunch.current?.();
+    cancelAppLaunch.current = openAuthenticatorApp(enrollment.provisioningUri, () => {
+      window.alert("연결할 인증 앱이 존재하지 않습니다. 인증 앱을 설치해서 진행해주세요.");
+    });
+  }
 
   const statusQuery = useAdminQuery(onAuthError, {
     queryKey: MFA_STATUS_QUERY_KEY,
@@ -287,18 +303,28 @@ export function AdminMfaSettings({
       {enrollment && (
         <>
           <div className="border rounded p-3 mb-3">
+            <p>Google Authenticator 등 인증 앱에서 QR 코드를 스캔해 주세요.</p>
+            <div className="mb-3">
+              <AuthenticatorQrCode provisioningUri={enrollment.provisioningUri} />
+            </div>
             <div className="mb-3">
               <div className="small text-secondary mb-1">인증 앱 등록 키</div>
               <code className="text-dark text-break user-select-all">{enrollment.secret}</code>
+              <p className="small text-secondary mt-2 mb-0">
+                QR 코드를 스캔할 수 없으면 인증 앱에서 설정 키 직접 입력을 선택하고, 위 키를 시간 기반으로 등록해 주세요.
+              </p>
             </div>
             <Button
-              as="a"
-              href={enrollment.provisioningUri}
+              type="button"
+              onClick={handleOpenAuthenticatorApp}
               size="sm"
               variant="outline-secondary"
             >
               인증 앱에서 열기
             </Button>
+            <p className="small text-secondary mt-2 mb-0">
+              이 기기에 설치된 인증 앱으로 연결합니다. 열리지 않으면 인증 앱을 설치한 뒤 QR 코드 또는 등록 키로 진행해 주세요.
+            </p>
           </div>
           <Form
             onSubmit={(event) => {
