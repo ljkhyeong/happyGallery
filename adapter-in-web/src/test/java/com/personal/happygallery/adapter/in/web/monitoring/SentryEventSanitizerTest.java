@@ -132,6 +132,8 @@ class SentryEventSanitizerTest {
         environment.setActiveProfiles("prod");
         environment.getPropertySources().addFirst(new MapPropertySource("sentry-log-test",
                 Map.of("sentry.logging.minimum-level", "WARN")));
+        // 앞선 테스트의 초기화 표식 때문에 WARN 설정을 건너뛰지 않도록 정리한다.
+        logging.cleanUp();
         logging.beforeInitialize();
         logging.initialize(new LoggingInitializationContext(environment), "classpath:logback-spring.xml", null);
         try {
