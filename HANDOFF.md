@@ -1,5 +1,14 @@
 # HANDOFF
 
+## 소셜 로그인 뒤로가기 버튼 복구 (2026-12-12)
+
+- 시작 SHA `613759641e9c6d705ed082ad462c6a2aaacd555f`, 시작 시 미커밋 변경 없음. `SocialLoginButtons`가 `pageshow`에서 연결 중 상태를 해제하도록 수정했다. 로그인·회원가입 모두 적용하며 기준 PRD에 복귀·재시도 동작을 반영했다.
+- `frontend/tests/e2e/social-login-return.spec.ts`에 로그인·회원가입별 실제 뒤로가기와 `persisted: true` 이벤트를 이용한 캐시 복원 회귀 4건을 추가했다. 캐시 복원 검사는 204 응답으로 문서를 유지해 비활성 상태를 만든 뒤 이벤트를 보낸다. 버튼 재활성화·다른 제공자 재시도·원래 목적지 보존을 확인한다.
+- 검증: `frontend`에서 `npm run typecheck`, 변경 TSX·spec ESLint, Playwright `--list`(4건) 통과. 지역 검사에는 `PYTHONPATH=/Users/lim/.codex/venvs/skill-validation/lib/python3.14/site-packages`를 지정했다. 코드·설정·환경이 같으면 통과 결과를 재사용한다.
+- 미확인: `PLAYWRIGHT_SKIP_MFA_WEB_SERVER=1 npx playwright test tests/e2e/social-login-return.spec.ts --project=app`는 테스트 서버 `127.0.0.1:3001` 바인딩이 `EPERM`으로 차단돼 테스트 본문을 실행하지 못했다. 로컬 서버 실행이 허용되는 환경에서 해당 4건을 실행해야 한다.
+- 커밋·푸시: 사용자 요청에 따라 변경 4개 파일을 `codex/work-social-login-back-navigation` 브랜치로 게시한다. 로컬 `.git/refs/heads/...lock` 생성은 `Operation not permitted`로 차단돼 GitHub 연결에서 시작 SHA를 부모로 하는 커밋과 원격 브랜치를 생성한다. 로컬 작업 트리는 `main`의 미커밋 변경 상태이므로 Git 쓰기가 허용되는 환경에서 원격 브랜치를 받아 연결해야 한다. PR·병합은 요청하지 않았다.
+- 다음 경로: `frontend/src/features/customer-auth/SocialLoginButtons.tsx`, `frontend/tests/e2e/social-login-return.spec.ts`, `docs/PRD/0001_기준_스펙/spec.md`. 아래 Trivy 후속 확인은 별도 작업으로 보존한다.
+
 ## 정기 Trivy 검사 이슈 추적 (2026-12-10)
 
 - 사용자 승인 범위는 정기 Trivy 실패의 이슈·알림 추적 구현·검증·커밋과 추가 요청한 작업 브랜치 푸시·main 대상 PR 게시다. 병합·운영 반영은 요청하지 않았다. 기존 CI 개선 PR #196은 main에 반영됐다.
