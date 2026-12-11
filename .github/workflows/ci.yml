@@ -291,7 +291,7 @@ jobs:
       - name: Start local backend
         env:
           SPRING_PROFILES_ACTIVE: local
-          DB_URL: jdbc:mysql://127.0.0.1:3306/happygallery?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+          DB_URL: jdbc:mysql://127.0.0.1:3306/happygallery?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=Asia/Seoul&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8
           DB_USERNAME: happygallery
           DB_PASSWORD: password
           REDIS_HOST: 127.0.0.1

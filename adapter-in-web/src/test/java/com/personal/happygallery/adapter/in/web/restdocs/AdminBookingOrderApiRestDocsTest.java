@@ -51,9 +51,9 @@ import com.personal.happygallery.domain.order.ShipmentTrackingStatus;
 import com.personal.happygallery.domain.order.ShippingCarrier;
 import com.personal.happygallery.domain.order.TrackingRegistrationStatus;
 import com.personal.happygallery.domain.product.ProductType;
+import com.personal.happygallery.domain.time.Clocks;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -558,7 +558,7 @@ class AdminBookingOrderApiRestDocsTest extends RestDocsTestSupport {
                 BookingSource.PHONE,
                 3, 15000L, LocalDateTime.of(2026, 5, 1, 20, 50),
                 135000L, BalanceStatus.UNPAID, null, false, false,
-                LocalDateTime.of(2026, 5, 1, 20, 50).atOffset(ZoneOffset.UTC));
+                LocalDateTime.of(2026, 5, 1, 20, 50).atZone(Clocks.SEOUL).toOffsetDateTime());
     }
 
     private static AdminOrderResponse adminOrderResponse() {
@@ -576,7 +576,7 @@ class AdminBookingOrderApiRestDocsTest extends RestDocsTestSupport {
                         null, null, null)),
                 LocalDateTime.of(2026, 5, 1, 20, 55),
                 LocalDateTime.of(2026, 5, 1, 21, 15),
-                LocalDateTime.of(2026, 5, 1, 20, 50).atOffset(ZoneOffset.UTC));
+                LocalDateTime.of(2026, 5, 1, 20, 50).atZone(Clocks.SEOUL).toOffsetDateTime());
     }
 
     private static AdminOrderFulfillmentResponse adminOrderFulfillmentResponse() {
@@ -601,7 +601,7 @@ class AdminBookingOrderApiRestDocsTest extends RestDocsTestSupport {
                 "홍길동", "01012345678",
                 LocalDateTime.of(2026, 5, 1, 20, 55),
                 LocalDateTime.of(2026, 5, 1, 21, 15),
-                LocalDateTime.of(2026, 5, 1, 20, 50).atOffset(ZoneOffset.UTC));
+                LocalDateTime.of(2026, 5, 1, 20, 50).atZone(Clocks.SEOUL).toOffsetDateTime());
     }
 
     private static OrderProductionUseCase.ProductionResult production(OrderStatus status) {

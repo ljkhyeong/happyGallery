@@ -24,7 +24,7 @@
              WHERE status = 'PAID_APPROVAL_PENDING') AS pendingApprovalCount,
             (SELECT COUNT(*) FROM bookings
              WHERE status = 'BOOKED'
-               AND created_at >= #{todayCreatedFrom} AND created_at &lt; #{todayCreatedTo}) AS todayBookingCount,
+               AND created_at >= #{todayFrom} AND created_at &lt; #{todayTo}) AS todayBookingCount,
             COALESCE((SELECT SUM(total_amount) FROM orders
                       WHERE paid_at >= #{rangeFrom} AND paid_at &lt; #{rangeTo}), 0)
               + COALESCE((SELECT SUM(deposit_amount) FROM bookings

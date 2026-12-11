@@ -7,7 +7,7 @@ metadata:
     app.kubernetes.io/part-of: happygallery
 data:
   SPRING_PROFILES_ACTIVE: prod
-  DB_URL: jdbc:mysql://mysql:3306/happygallery?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+  DB_URL: jdbc:mysql://mysql:3306/happygallery?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=Asia/Seoul&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8
   REDIS_HOST: redis
   REDIS_PORT: "6379"
   MANAGEMENT_PORT: "8081"

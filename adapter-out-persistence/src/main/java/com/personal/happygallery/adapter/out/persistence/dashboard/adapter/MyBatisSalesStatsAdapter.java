@@ -18,7 +18,7 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * 서울 현지시각 업무 열과 UTC DB 기본시각 열을 구분해 MyBatis 매퍼에 전달한다.
+ * 서울 시각으로 저장된 업무·생성 시각에 같은 날짜 범위를 전달한다.
  * WHERE 절에서 인덱스를 탈 수 있도록 sargable 조건을 보장한다.
  */
 @Component
@@ -38,8 +38,6 @@ class MyBatisSalesStatsAdapter implements SalesAnalyticsPort {
         return salesStatsMapper.findOverview(
                 SeoulDateTimeRangeConverter.toLocalStart(todayInSeoul),
                 SeoulDateTimeRangeConverter.toLocalExclusiveEnd(todayInSeoul),
-                SeoulDateTimeRangeConverter.toUtcStart(todayInSeoul),
-                SeoulDateTimeRangeConverter.toUtcExclusiveEnd(todayInSeoul),
                 SeoulDateTimeRangeConverter.toLocalStart(from),
                 SeoulDateTimeRangeConverter.toLocalExclusiveEnd(to));
     }

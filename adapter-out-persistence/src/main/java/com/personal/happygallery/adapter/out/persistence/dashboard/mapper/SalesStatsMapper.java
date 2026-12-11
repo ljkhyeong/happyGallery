@@ -17,8 +17,6 @@ public interface SalesStatsMapper {
 
     DashboardOverview findOverview(@Param("todayFrom") LocalDateTime todayFrom,
                                   @Param("todayTo") LocalDateTime todayTo,
-                                  @Param("todayCreatedFrom") LocalDateTime todayCreatedFrom,
-                                  @Param("todayCreatedTo") LocalDateTime todayCreatedTo,
                                   @Param("rangeFrom") LocalDateTime rangeFrom,
                                   @Param("rangeTo") LocalDateTime rangeTo);
 

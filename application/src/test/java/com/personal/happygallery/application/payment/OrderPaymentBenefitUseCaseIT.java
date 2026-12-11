@@ -50,7 +50,6 @@ import com.personal.happygallery.support.TestCleanupSupport;
 import com.personal.happygallery.support.UseCaseIT;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -365,7 +364,7 @@ class OrderPaymentBenefitUseCaseIT {
         PaymentAttempt attempt = attempt(prepared);
         LocalDateTime expirationBoundary = LocalDateTime.ofInstant(
                 clock.instant().minus(DefaultPaymentAttemptExpiryBatchService.PREPARE_TTL),
-                ZoneOffset.UTC);
+                clock.getZone());
         jdbcTemplate.update(
                 "UPDATE payment_attempt SET created_at = ? WHERE id = ?",
                 expirationBoundary.minusSeconds(1),

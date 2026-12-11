@@ -197,7 +197,7 @@ fulfillment의 `VerifiedGuestResolver`는 현재
   기존 관리자 대사 대상으로 남긴다. 재시도 여부는 내부 결과로만 전달하며 관리자 HTTP 응답은 유지한다.
   후보는 마지막 처리 시각(처리 전에는 수신 시각) 순으로 조회해 반복 실패한 앞쪽 기록이 처리 한도 20개를 독점하지 않게 한다.
 - confirm을 시작하지 않은 `PENDING`은 30분 유효시간을 둔다. confirm 진입과 만료 배치 모두 행 잠금 아래
-  같은 UTC `created_at` 경계를 확인하고, 만료 시 `CANCELED` 전이와 암호화 payload 제거를 먼저 커밋한다. confirm은 payload
+  같은 서울 `created_at` 경계를 확인하고, 만료 시 `CANCELED` 전이와 암호화 payload 제거를 먼저 커밋한다. confirm은 payload
   복호화와 PG 호출을 시도하지 않고 `PAYMENT_ATTEMPT_EXPIRED`를 반환하며, 배치는 confirm 요청이 없는 레코드를 일괄 정리한다.
 - `CONFIRMED`, `FAILED`, `COMPENSATED`, `CANCELED`은 생성 30일 뒤 `payload_enc`,
   `fulfilled_access_token_enc`, `owner_phone_hmac`과 `status_access_token_hash`를 제거한다. 상태·금액·PG 식별자·도메인 ID는 감사에 남기고,

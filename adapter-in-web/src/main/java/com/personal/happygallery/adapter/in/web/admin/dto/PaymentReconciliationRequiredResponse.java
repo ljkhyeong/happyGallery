@@ -3,10 +3,10 @@ package com.personal.happygallery.adapter.in.web.admin.dto;
 import com.personal.happygallery.domain.payment.PaymentAttempt;
 import com.personal.happygallery.domain.payment.PaymentAttemptStatus;
 import com.personal.happygallery.domain.payment.PaymentContext;
+import com.personal.happygallery.domain.time.Clocks;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 
 public record PaymentReconciliationRequiredResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long attemptId,
@@ -28,6 +28,6 @@ public record PaymentReconciliationRequiredResponse(
                 attempt.getAmount(),
                 attempt.getStatus(),
                 attempt.getFailReason(),
-                createdAt.atOffset(ZoneOffset.UTC));
+                createdAt.atZone(Clocks.SEOUL).toOffsetDateTime());
     }
 }

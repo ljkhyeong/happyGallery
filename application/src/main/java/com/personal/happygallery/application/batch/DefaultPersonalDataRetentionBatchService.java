@@ -15,7 +15,6 @@ import com.personal.happygallery.application.token.GuestTokenProperties;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
@@ -102,8 +101,7 @@ public class DefaultPersonalDataRetentionBatchService implements PersonalDataRet
     @Override
     public BatchResult cleanUpExpiredSensitiveData() {
         LocalDateTime now = LocalDateTime.now(clock);
-        LocalDateTime paymentCutoff = LocalDateTime.ofInstant(
-                clock.instant().minus(guestTokenProperties.accessExpiry()), ZoneOffset.UTC);
+        LocalDateTime paymentCutoff = now.minus(guestTokenProperties.accessExpiry());
         LocalDateTime verificationCutoff = now.minus(PHONE_VERIFICATION_RETENTION_AFTER_EXPIRY);
         LocalDateTime emailVerificationCutoff =
                 now.minus(EMAIL_VERIFICATION_RETENTION_AFTER_EXPIRY);

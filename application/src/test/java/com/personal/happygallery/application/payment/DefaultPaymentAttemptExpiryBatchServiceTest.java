@@ -2,10 +2,10 @@ package com.personal.happygallery.application.payment;
 
 import com.personal.happygallery.application.batch.BatchResult;
 import com.personal.happygallery.application.payment.port.out.PaymentAttemptReaderPort;
+import com.personal.happygallery.domain.time.Clocks;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.DisplayName;
@@ -25,10 +25,10 @@ class DefaultPaymentAttemptExpiryBatchServiceTest {
     void expirePendingAttempts_pagesBeyondTwoHundredAndIsolatesEarlyFailure() {
         PaymentAttemptReaderPort attemptReader = mock(PaymentAttemptReaderPort.class);
         PaymentAttemptExpiryProcessor expiryProcessor = mock(PaymentAttemptExpiryProcessor.class);
-        Clock clock = Clock.fixed(Instant.parse("2026-08-02T00:00:00Z"), ZoneOffset.UTC);
+        Clock clock = Clock.fixed(Instant.parse("2026-08-02T00:00:00Z"), Clocks.SEOUL);
         LocalDateTime cutoff = LocalDateTime.ofInstant(
                 clock.instant().minus(DefaultPaymentAttemptExpiryBatchService.PREPARE_TTL),
-                ZoneOffset.UTC);
+                Clocks.SEOUL);
         List<Long> firstPage = ids(1, 100);
         List<Long> secondPage = ids(101, 200);
         List<Long> thirdPage = ids(201, 205);

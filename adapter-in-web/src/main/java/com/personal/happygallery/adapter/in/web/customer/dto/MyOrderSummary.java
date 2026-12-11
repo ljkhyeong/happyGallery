@@ -3,10 +3,10 @@ package com.personal.happygallery.adapter.in.web.customer.dto;
 import com.personal.happygallery.application.order.port.in.OrderQueryUseCase.OrderSummary;
 import com.personal.happygallery.domain.order.OrderItem;
 import com.personal.happygallery.domain.order.OrderStatus;
+import com.personal.happygallery.domain.time.Clocks;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 
 public record MyOrderSummary(
@@ -19,7 +19,7 @@ public record MyOrderSummary(
     public static MyOrderSummary from(OrderSummary view) {
         var o = view.order();
         return new MyOrderSummary(o.getId(), o.getStatus(),
-                o.getTotalAmount(), o.getPaidAt(), o.getCreatedAt().atOffset(ZoneOffset.UTC),
+                o.getTotalAmount(), o.getPaidAt(), o.getCreatedAt().atZone(Clocks.SEOUL).toOffsetDateTime(),
                 view.items().stream().map(MyOrderItemSummary::from).toList());
     }
 

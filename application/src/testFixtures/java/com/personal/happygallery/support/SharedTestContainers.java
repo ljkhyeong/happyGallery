@@ -41,7 +41,10 @@ public final class SharedTestContainers {
     private static final class MysqlServer {
         private static final AtomicInteger DATABASE_SEQUENCE = new AtomicInteger();
         private static final MySQLContainer CONTAINER = new MySQLContainer("mysql:8.0")
-                .withUsername("root");
+                .withUsername("root")
+                .withCommand("--default-time-zone=+09:00")
+                .withUrlParam("connectionTimeZone", "Asia/Seoul")
+                .withUrlParam("forceConnectionTimeZoneToSession", "true");
 
         static {
             CONTAINER.start();

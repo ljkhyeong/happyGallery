@@ -19,7 +19,7 @@ import static org.mockito.Mockito.verify;
 class MyBatisSalesStatsAdapterPolicyTest {
 
     @Test
-    @DisplayName("개요 조회는 서울 업무 시각과 UTC 생성 시각의 날짜 경계를 구분한다")
+    @DisplayName("개요 조회는 업무 시각과 DB 생성 시각에 같은 서울 날짜 경계를 사용한다")
     void findOverviewUsesInjectedClockForTodayRange() {
         SalesStatsMapper mapper = mock(SalesStatsMapper.class);
         Clock fixedClock = Clock.fixed(
@@ -32,13 +32,10 @@ class MyBatisSalesStatsAdapterPolicyTest {
         ArgumentCaptor<LocalDateTime> rangeCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(mapper).findOverview(
                 rangeCaptor.capture(), rangeCaptor.capture(),
-                rangeCaptor.capture(), rangeCaptor.capture(),
                 rangeCaptor.capture(), rangeCaptor.capture());
         assertThat(rangeCaptor.getAllValues()).containsExactly(
                 LocalDateTime.of(2026, 3, 5, 0, 0),
                 LocalDateTime.of(2026, 3, 6, 0, 0),
-                LocalDateTime.of(2026, 3, 4, 15, 0),
-                LocalDateTime.of(2026, 3, 5, 15, 0),
                 LocalDateTime.of(2026, 3, 1, 0, 0),
                 LocalDateTime.of(2026, 4, 1, 0, 0));
     }

@@ -11,9 +11,7 @@ import com.personal.happygallery.domain.payment.PaymentAttempt;
 import com.personal.happygallery.domain.payment.PaymentAttemptStatus;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -53,14 +51,12 @@ class PaymentConfirmClaimTransactionService {
         if (attempt.getStatus() == PaymentAttemptStatus.CANCELED) {
             throw new HappyGalleryException(ErrorCode.PAYMENT_ATTEMPT_EXPIRED);
         }
-        Instant nowInstant = clock.instant();
-        LocalDateTime now = LocalDateTime.ofInstant(nowInstant, clock.getZone());
-        LocalDateTime prepareExpiredBeforeUtc = LocalDateTime.ofInstant(
-                nowInstant.minus(DefaultPaymentAttemptExpiryBatchService.PREPARE_TTL), ZoneOffset.UTC);
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime prepareExpiredBefore = now.minus(DefaultPaymentAttemptExpiryBatchService.PREPARE_TTL);
         PreparedPaymentPayload expiryPayload = attempt.getStatus() == PaymentAttemptStatus.PENDING
                 ? benefitReservationService.readPayloadForRelease(attempt)
                 : null;
-        if (attempt.expirePendingBefore(prepareExpiredBeforeUtc)) {
+        if (attempt.expirePendingBefore(prepareExpiredBefore)) {
             if (expiryPayload != null) {
                 benefitReservationService.release(attempt, expiryPayload, now);
             }
@@ -70,8 +66,7 @@ class PaymentConfirmClaimTransactionService {
         String paymentKey = StringUtils.hasText(command.paymentKey()) ? command.paymentKey() : null;
 
         if (attempt.requiresConfirmReconciliation(
-                LocalDateTime.ofInstant(
-                        nowInstant.minus(CONFIRM_AUTOMATIC_RETRY_MAX_AGE), ZoneOffset.UTC))) {
+                now.minus(CONFIRM_AUTOMATIC_RETRY_MAX_AGE))) {
             attempt.requireMatchingConfirmRequest(command.amount(), paymentKey);
             attempt.markConfirmReconciliationRequired(CONFIRM_RECONCILIATION_REASON);
             return new ConfirmationRejected(attempt.getId(), paymentFailure(attempt));

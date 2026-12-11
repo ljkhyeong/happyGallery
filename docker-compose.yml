@@ -9,11 +9,11 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
       MYSQL_USER: ${MYSQL_USER:-happygallery}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-password}
-      TZ: UTC
+      TZ: Asia/Seoul
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
-      - --default-time-zone=+00:00
+      - --default-time-zone=+09:00
       - --wait_timeout=600
       - --interactive_timeout=600
     volumes:
@@ -47,7 +47,7 @@ services:
       - "8080:8080"
     environment:
       SPRING_PROFILES_ACTIVE: local
-      DB_URL: jdbc:mysql://mysql:3306/happygallery?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+      DB_URL: jdbc:mysql://mysql:3306/happygallery?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=Asia/Seoul&forceConnectionTimeZoneToSession=true&characterEncoding=UTF-8
       DB_USERNAME: ${MYSQL_USER:-happygallery}
       DB_PASSWORD: ${MYSQL_PASSWORD:-password}
       ADMIN_API_KEY: ${ADMIN_API_KEY:-dev-admin-key}

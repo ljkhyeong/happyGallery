@@ -8,9 +8,9 @@ import com.personal.happygallery.domain.order.OrderOptionSnapshot;
 import com.personal.happygallery.domain.order.OrderStatus;
 import com.personal.happygallery.domain.product.ProductType;
 import com.personal.happygallery.domain.product.ProductOptionType;
+import com.personal.happygallery.domain.time.Clocks;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 
 public record AdminOrderResponse(
@@ -88,7 +88,7 @@ public record AdminOrderResponse(
                 orderItems.stream().map(OrderItemView::from).toList(),
                 order.getPaidAt(),
                 order.getApprovalDeadlineAt(),
-                order.getCreatedAt().atOffset(ZoneOffset.UTC)
+                order.getCreatedAt().atZone(Clocks.SEOUL).toOffsetDateTime()
         );
     }
 }

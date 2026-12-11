@@ -73,7 +73,6 @@ import com.personal.happygallery.domain.review.ReviewTargetType;
 import com.personal.happygallery.domain.user.User;
 import com.personal.happygallery.domain.user.SocialProvider;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,6 +89,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.personal.happygallery.domain.error.ErrorCode;
 
 import com.personal.happygallery.domain.error.HappyGalleryException;
+import com.personal.happygallery.domain.time.Clocks;
 
 import static org.hamcrest.Matchers.startsWith;
 import static org.hamcrest.Matchers.nullValue;
@@ -1209,7 +1209,7 @@ class CustomerApiRestDocsTest extends RestDocsTestSupport {
                 verified,
                 List.of(new GuestOrderSummary(
                         200L, OrderStatus.PAID_APPROVAL_PENDING, 39000L,
-                        LocalDateTime.of(2026, 5, 1, 20, 50).atOffset(ZoneOffset.UTC))),
+                        LocalDateTime.of(2026, 5, 1, 20, 50).atZone(Clocks.SEOUL).toOffsetDateTime())),
                 List.of(new GuestBookingSummary(
                         100L, BookingStatus.BOOKED, "향수 원데이",
                         LocalDateTime.of(2026, 5, 7, 19, 0),

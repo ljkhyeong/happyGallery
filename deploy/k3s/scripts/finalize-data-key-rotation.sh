@@ -48,7 +48,7 @@ pending_admin_totp_secrets() {
 
 pending_guest_payment_proofs() {
     cutover_epoch=$1
-    query="SET time_zone = '+00:00';
+    query="SET time_zone = '+09:00';
            SELECT COUNT(*) FROM payment_attempt
             WHERE owner_phone_hmac IS NOT NULL
               AND payload_enc IS NOT NULL

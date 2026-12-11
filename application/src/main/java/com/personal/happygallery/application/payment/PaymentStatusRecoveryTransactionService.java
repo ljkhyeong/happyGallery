@@ -16,7 +16,6 @@ import com.personal.happygallery.domain.payment.PaymentAttempt;
 import com.personal.happygallery.domain.payment.PaymentAttemptStatus;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -73,8 +72,7 @@ class PaymentStatusRecoveryTransactionService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public RecoveryResult recover(String phone) {
         List<String> phoneHmacCandidates = blindIndexKeyRing.indexCandidates(phone);
-        LocalDateTime terminalCutoff = LocalDateTime.ofInstant(
-                clock.instant().minus(guestTokenProperties.accessExpiry()), ZoneOffset.UTC);
+        LocalDateTime terminalCutoff = LocalDateTime.now(clock).minus(guestTokenProperties.accessExpiry());
         List<PaymentAttempt> attempts = attemptReader.findGuestRecoveryCandidatesForUpdate(
                 phoneHmacCandidates, TERMINAL_STATUSES, terminalCutoff);
         if (attempts.isEmpty()) {

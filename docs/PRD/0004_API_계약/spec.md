@@ -1682,7 +1682,7 @@ Authorization: Bearer {token}
         { "productId": 3, "productName": "우드 트레이", "productType": "MADE_TO_ORDER", "qty": 1, "unitPrice": 40000 }
       ],
       "paidAt": "2026-03-24T11:32:10",
-      "createdAt": "2026-03-24T02:32:10Z"
+      "createdAt": "2026-03-24T11:32:10+09:00"
     }
   ],
   "nextCursor": "MjAyNi0wMy0yNFQxMTozMjoxMHwxMjM",
@@ -1695,7 +1695,7 @@ Authorization: Bearer {token}
   - `400 INVALID_INPUT` — `size`가 1~100 범위를 벗어난 경우
 - 정책:
   - 상태 필터가 없으면 전체 주문을 `createdAt DESC, id DESC` 기준으로 조회한다.
-  - DB 생성 시각인 `createdAt`은 UTC 오프셋(`Z`)을 포함하고, 결제·승인 마감 같은 업무 시각은 서울 현지시각으로 반환한다.
+  - DB 생성 시각인 `createdAt`은 서울 오프셋(`+09:00`)을 포함하고, 결제·승인 마감 같은 업무 시각은 서울 현지시각으로 반환한다.
   - `cursor`는 `Base64("{ISO_LOCAL_DATE_TIME}|{id}")` 형식이다.
   - 프론트는 `hasMore=true`일 때만 `nextCursor`로 다음 페이지를 요청한다.
   - 목록에는 운영 분기를 위한 `fulfillmentType`만 포함하며 배송지 개인정보는 포함하지 않는다.
@@ -1748,7 +1748,7 @@ Authorization: Bearer {token}
       "buyerPhone": "01012345678",
       "paidAt": "2026-03-24T11:32:10",
       "approvalDeadlineAt": "2026-03-25T11:32:10",
-      "createdAt": "2026-03-24T02:32:10Z"
+      "createdAt": "2026-03-24T11:32:10+09:00"
     }
   ],
   "page": 0,
@@ -1765,7 +1765,7 @@ Authorization: Bearer {token}
   - `keyword`가 `ORD-{숫자}` 형식의 주문번호이면 해당 주문 ID와 정확 일치로 검색한다. 국내 휴대폰 형식이면 정규화한 전화 HMAC, 그 외 문자열은 회원·비회원 이름 HMAC 정확 일치로 검색하며 개인정보 부분 검색과 주문 ID 부분 검색은 제공하지 않는다.
   - `dateFrom`~`dateTo`는 KST 기준 주문 생성일 범위를 의미한다.
   - 결과는 `createdAt DESC` 기준 OFFSET 페이지로 반환한다.
-  - `createdAt`은 UTC 오프셋(`Z`)을 포함해 브라우저가 서울 시각으로 정확히 변환할 수 있게 한다.
+  - `createdAt`은 서울 오프셋(`+09:00`)을 포함해 브라우저가 서울 시각으로 정확히 변환할 수 있게 한다.
   - 관리자 화면의 검색 결과는 `orderId`와 `status`를 사용해 주문 탭의 기존 운영 패널로 이동하고 대상 주문을 강조한다.
 
 #### 2.7.3 주문 운영 엔드포인트
@@ -2097,14 +2097,14 @@ GET /api/v1/notices
     "pinned": true,
     "viewCount": 18,
     "version": 0,
-    "createdAt": "2026-03-24T00:00:00Z"
+    "createdAt": "2026-03-24T09:00:00+09:00"
   }
 ]
 ```
 
 - 성공: `200 OK`
 - 정책:
-  - DB 생성 시각인 `createdAt`은 UTC 오프셋(`Z`)을 포함한다. 관리자 공지 응답도 같다.
+  - DB 생성 시각인 `createdAt`은 서울 오프셋(`+09:00`)을 포함한다. 관리자 공지 응답도 같다.
   - pinned 우선, 같은 pinned 그룹 안에서는 `createdAt DESC`로 정렬한다.
   - 홈 위젯은 이 목록에서 최근 5건만 노출한다.
   - `200 OK` 응답에는 `ETag` 헤더를 포함한다.
@@ -2124,7 +2124,7 @@ GET /api/v1/notices/{id}
   "pinned": true,
   "viewCount": 19,
   "version": 0,
-  "createdAt": "2026-03-24T00:00:00Z"
+  "createdAt": "2026-03-24T09:00:00+09:00"
 }
 ```
 
@@ -2266,7 +2266,7 @@ Authorization: Bearer {token}
       "balancePaidAt": null,
       "arrears": false,
       "passBooking": false,
-      "createdAt": "2026-03-20T00:15:00Z"
+      "createdAt": "2026-03-20T09:15:00+09:00"
     }
   ],
   "page": 0,
@@ -2284,7 +2284,7 @@ Authorization: Bearer {token}
   - `keyword`가 `BK-{숫자}` 형식의 예약번호이면 해당 예약 ID와 정확 일치로 검색한다. 국내 휴대폰 형식이면 정규화한 전화 HMAC, 그 외 문자열은 회원·비회원 이름 HMAC 정확 일치로 검색하며 개인정보 부분 검색과 예약 ID 부분 검색은 제공하지 않는다.
   - 날짜 필터는 슬롯 시작 시간(`slotStart`) 기준 KST 범위를 사용한다.
   - 결과는 `createdAt DESC` 기준 OFFSET 페이지로 반환한다.
-  - DB 생성 시각인 `createdAt`은 UTC 오프셋(`Z`)을 포함한다. 슬롯·예약금·잔금 시각은 서울 현지시각이다.
+  - DB 생성 시각인 `createdAt`은 서울 오프셋(`+09:00`)을 포함한다. 슬롯·예약금·잔금 시각은 서울 현지시각이다.
 
 #### 2.9.3 관리자 예약 잔금 결제
 
@@ -2610,7 +2610,7 @@ Authorization: Bearer {token}
   - 자동 재시도를 모두 소진한 `FAILED` outbox를 오래된 순서로 최대 100건 반환한다.
   - 현재 도메인 상태와 맞지 않아 발송 없이 종결된 `OBSOLETE` 리마인드는 실패 목록에 포함하지 않는다.
   - `aggregateType`·`aggregateId`는 회원 알림함(2.12.7)과 같은 대상 종류·ID이며 대상이 없는 알림은 null이다.
-  - `createdAt`은 UTC 오프셋을 포함한 ISO-8601 시각으로 반환한다.
+  - `createdAt`은 서울 오프셋(`+09:00`)을 포함한 ISO-8601 시각으로 반환한다.
 - `POST /api/v1/admin/notifications/{outboxId}/retry`
   - 성공: `200 OK`, 기존 outbox를 `PENDING`으로 다시 연 결과를 반환한다.
   - 에러: `404 NOT_FOUND`, `400 INVALID_INPUT`(최종 실패가 아닌 outbox)
@@ -2628,7 +2628,7 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK`
-- 응답은 `attemptId`, `context`, `amount`, `status`, `reason`, `createdAt`을 포함하며 paymentKey와 저장 payload는 노출하지 않는다. `createdAt`은 UTC 오프셋을 포함한 ISO-8601 시각이다.
+- 응답은 `attemptId`, `context`, `amount`, `status`, `reason`, `createdAt`을 포함하며 paymentKey와 저장 payload는 노출하지 않는다. `createdAt`은 서울 오프셋(`+09:00`)을 포함한 ISO-8601 시각이다.
 
 ```http
 POST /api/v1/admin/payment-attempts/{attemptId}/reconcile

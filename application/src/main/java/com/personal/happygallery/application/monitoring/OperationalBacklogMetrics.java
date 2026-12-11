@@ -21,7 +21,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -172,7 +171,7 @@ public class OperationalBacklogMetrics {
         BookingCancellationTaskBacklogSummary summary =
                 bookingCancellationTaskPort.summarizePendingBacklog();
         bookingCancellationTaskState.update(
-                summary.count(), summary.oldestCreatedAt(), ZoneOffset.UTC);
+                summary.count(), summary.oldestCreatedAt(), clock.getZone());
     }
 
     private void updateSmartStoreOrderActionBacklog() {
@@ -192,11 +191,8 @@ public class OperationalBacklogMetrics {
         summaries.forEach(summary -> snapshot.put(summary.status(), summary));
         REFUND_BACKLOG_STATUSES.forEach(status -> {
             RefundBacklogSummary summary = snapshot.get(status);
-            ZoneId actionTimeZone = status == RefundStatus.REQUESTED || status == RefundStatus.FAILED
-                    ? ZoneOffset.UTC
-                    : clock.getZone();
             refundStates.get(status).update(
-                    summary.count(), summary.oldestActionAt(), actionTimeZone);
+                    summary.count(), summary.oldestActionAt(), clock.getZone());
         });
     }
 

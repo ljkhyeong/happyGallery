@@ -1,9 +1,9 @@
 package com.personal.happygallery.adapter.in.web.notice.dto;
 
 import com.personal.happygallery.domain.notice.Notice;
+import com.personal.happygallery.domain.time.Clocks;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 
 public record NoticeDetailResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id,
@@ -22,6 +22,6 @@ public record NoticeDetailResponse(
                 n.isPinned(),
                 n.getViewCount(),
                 n.getVersion(),
-                n.getCreatedAt().atOffset(ZoneOffset.UTC));
+                n.getCreatedAt().atZone(Clocks.SEOUL).toOffsetDateTime());
     }
 }

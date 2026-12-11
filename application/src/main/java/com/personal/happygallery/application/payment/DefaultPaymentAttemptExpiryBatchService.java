@@ -7,7 +7,6 @@ import com.personal.happygallery.application.payment.port.out.PaymentAttemptRead
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -30,9 +29,8 @@ public class DefaultPaymentAttemptExpiryBatchService implements PaymentAttemptEx
 
     @Override
     public BatchResult expirePendingAttempts() {
-        // payment_attempt.created_at은 UTC DB 시각으로 생성되므로 같은 시간대의 cutoff와 비교한다.
-        LocalDateTime cutoff = LocalDateTime.ofInstant(
-                clock.instant().minus(PREPARE_TTL), ZoneOffset.UTC);
+        // payment_attempt.created_at과 만료 cutoff를 같은 서울 시각으로 비교한다.
+        LocalDateTime cutoff = LocalDateTime.now(clock).minus(PREPARE_TTL);
         return BatchExecutor.executeByIdCursor(
                 afterId -> attemptReader.findExpiredPendingIdsAfterId(
                         cutoff, afterId, BATCH_SIZE),

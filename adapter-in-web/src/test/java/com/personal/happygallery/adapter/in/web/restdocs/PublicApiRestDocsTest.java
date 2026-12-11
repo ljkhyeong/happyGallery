@@ -787,7 +787,7 @@ class PublicApiRestDocsTest extends RestDocsTestSupport {
     void list_notices() throws Exception {
         mockMvc.perform(get("/api/v1/notices"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].createdAt").value(endsWith("Z")));
+                .andExpect(jsonPath("$[0].createdAt").value(endsWith("+09:00")));
     }
 
     @Test
@@ -795,7 +795,7 @@ class PublicApiRestDocsTest extends RestDocsTestSupport {
     void get_notice() throws Exception {
         mockMvc.perform(get("/api/v1/notices/{id}", 1L))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.createdAt").value(endsWith("Z")))
+                .andExpect(jsonPath("$.createdAt").value(endsWith("+09:00")))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
     }
 

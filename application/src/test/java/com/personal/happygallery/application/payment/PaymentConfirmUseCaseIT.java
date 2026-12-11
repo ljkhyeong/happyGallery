@@ -66,7 +66,6 @@ import com.personal.happygallery.support.TestCleanupSupport;
 import com.personal.happygallery.support.UseCaseIT;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -760,7 +759,7 @@ class PaymentConfirmUseCaseIT {
                 auth));
         LocalDateTime expiredCreatedAt = LocalDateTime.ofInstant(
                 clock.instant().minus(DefaultPaymentAttemptExpiryBatchService.PREPARE_TTL).minusSeconds(1),
-                ZoneOffset.UTC);
+                clock.getZone());
         jdbcTemplate.update(
                 "UPDATE payment_attempt SET created_at = ? WHERE order_id_external = ?",
                 expiredCreatedAt,

@@ -5,10 +5,10 @@ import com.personal.happygallery.domain.notification.NotificationEventType;
 import com.personal.happygallery.domain.notification.NotificationOutbox;
 import com.personal.happygallery.domain.notification.NotificationOutboxStatus;
 import com.personal.happygallery.domain.notification.NotificationRecipientType;
+import com.personal.happygallery.domain.time.Clocks;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 
 public record FailedNotificationResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long outboxId,
@@ -39,6 +39,6 @@ public record FailedNotificationResponse(
                 outbox.getStatus(),
                 outbox.getAttemptCount(),
                 outbox.getLastError(),
-                createdAt.atOffset(ZoneOffset.UTC));
+                createdAt.atZone(Clocks.SEOUL).toOffsetDateTime());
     }
 }

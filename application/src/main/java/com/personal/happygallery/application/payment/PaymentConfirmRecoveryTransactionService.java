@@ -7,9 +7,7 @@ import com.personal.happygallery.application.payment.port.out.PaymentAttemptRead
 import com.personal.happygallery.domain.error.NotFoundException;
 import com.personal.happygallery.domain.payment.PaymentAttempt;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,17 +37,15 @@ class PaymentConfirmRecoveryTransactionService {
     public ConfirmRecoveryStep resolveConfirmRecovery(Long attemptId) {
         PaymentAttempt attempt = attemptReader.findByIdForUpdate(attemptId)
                 .orElseThrow(() -> new NotFoundException("결제 시도"));
-        Instant nowInstant = clock.instant();
-        LocalDateTime now = LocalDateTime.ofInstant(nowInstant, clock.getZone());
+        LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime activityStaleBefore =
                 now.minus(PaymentConfirmClaimTransactionService.CONFIRM_RECOVERY_DELAY);
         if (!attempt.isConfirmRecoveryCandidate(activityStaleBefore)) {
             return new RecoverySkipped();
         }
         attempt.markConfirmRecoveryAttempted(now);
-        if (attempt.requiresConfirmReconciliation(LocalDateTime.ofInstant(
-                nowInstant.minus(PaymentConfirmClaimTransactionService.CONFIRM_AUTOMATIC_RETRY_MAX_AGE),
-                ZoneOffset.UTC))) {
+        if (attempt.requiresConfirmReconciliation(now.minus(
+                PaymentConfirmClaimTransactionService.CONFIRM_AUTOMATIC_RETRY_MAX_AGE))) {
             attempt.markConfirmReconciliationRequired(
                     PaymentConfirmClaimTransactionService.CONFIRM_RECONCILIATION_REASON);
             return new ReconciliationRequired();

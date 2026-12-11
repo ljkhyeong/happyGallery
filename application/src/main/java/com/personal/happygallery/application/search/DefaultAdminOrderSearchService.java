@@ -7,8 +7,8 @@ import com.personal.happygallery.application.search.port.out.AdminOrderSearchRes
 import com.personal.happygallery.application.shared.page.OffsetPage;
 import com.personal.happygallery.domain.order.OrderStatus;
 import com.personal.happygallery.domain.crypto.FieldEncryptor;
+import com.personal.happygallery.domain.time.Clocks;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,7 +42,7 @@ class DefaultAdminOrderSearchService implements AdminOrderSearchUseCase {
                 fieldEncryptor.decryptNullable(result.buyerPhoneEnc()),
                 result.paidAt(),
                 result.approvalDeadlineAt(),
-                result.createdAt().atOffset(ZoneOffset.UTC));
+                result.createdAt().atZone(Clocks.SEOUL).toOffsetDateTime());
     }
 
 }

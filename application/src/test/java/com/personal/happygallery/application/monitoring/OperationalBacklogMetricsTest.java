@@ -62,7 +62,7 @@ class OperationalBacklogMetricsTest {
                         3, LocalDateTime.of(2026, 7, 19, 15, 0)));
         when(bookingCancellationTaskPort.summarizePendingBacklog())
                 .thenReturn(new BookingCancellationTaskBacklogSummary(
-                        2, LocalDateTime.of(2026, 7, 19, 23, 55)));
+                        2, LocalDateTime.of(2026, 7, 20, 8, 55)));
         when(smartStoreOrderActionHistoryPort.summarizeUnresolvedBacklog(
                 LocalDateTime.of(2026, 7, 20, 8, 55)))
                 .thenReturn(new SmartStoreOrderActionBacklogSummary(
@@ -75,7 +75,7 @@ class OperationalBacklogMetricsTest {
                 new RefundBacklogSummary(
                         RefundStatus.REQUESTED,
                         1,
-                        LocalDateTime.of(2026, 7, 19, 23, 50))));
+                        LocalDateTime.of(2026, 7, 20, 8, 50))));
         when(outboxPort.summarizeUnresolvedBacklog()).thenReturn(List.of(
                 new NotificationOutboxBacklogSummary(
                         NotificationOutboxStatus.PENDING,

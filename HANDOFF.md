@@ -1,5 +1,15 @@
 # HANDOFF
 
+## DB 시각 한국 시간 통일 — 로컬 완료·운영 전환 대기 (2026-11-20)
+
+- 작업 공간 `/tmp/hg-kst-unification`, 브랜치 `codex/work-20261120-kst-time`. 운영 기준 `origin/main` SHA `14209421d726cbc6a81daab5c12096197803ca7b`에서 분리했고 시작 시 사용자 미커밋 변경은 없었다. 기존 리팩토링 checkout과 브랜치는 보존했다.
+- 내부 `DATETIME`·DB 기본값·JDBC·테스트 DB를 서울 기준으로 통일했다. 기존 UTC 기본값 컬럼만 변환하는 V2와 V1 초기값을 보존하는 Flyway callback을 추가했다. [ADR-0051](docs/ADR/0051_DB_시각_서울_통일/adr.md), [운영 전환 절차](deploy/k3s/database-time-zone.md) 참고.
+- 남은 행동은 사용자 운영 반영 요청 후 앱 중지 전환이다. 푸시·운영 DB 변경·배포는 하지 않았다. 구버전과 공존할 수 없어 기존 일반 롤링 배포 호환성 검사에서 V2를 차단하는 것이 정상이며 차단을 우회하지 않는다.
+- Java 25·Docker: `:application:useCaseTest`의 `DatabaseTimeZoneMigrationUseCaseIT`·`DatabaseTimeZoneUseCaseIT`·`PaymentAttemptExpiryBatchUseCaseIT`·`PaymentConfirmRecoveryUseCaseIT`·`PaymentStatusRecoveryUseCaseIT`·`PaymentConfirmUseCaseIT`·`OrderPaymentBenefitUseCaseIT` 59건 통과. 관련 단위·매출 날짜 정책과 `:application:architectureTest` 11건 통과. 최종 로그 `/tmp/hg-kst-backend-final.log`, 정책·지표 로그 `/tmp/hg-kst-backend-retry.log`.
+- `:adapter-in-web:restDocsTest`의 `CustomerApiRestDocsTest`·`AdminBookingOrderApiRestDocsTest`·`AdminDashboardContentApiRestDocsTest`·`PublicApiRestDocsTest` 164건 검증. 공지의 이전 `Z` 기대값 2건을 `+09:00`으로 수정한 뒤 Public 클래스 재통과. `openapi3`·`npm run api:generate` 결과 생성 계약 파일 차이 없음. 로그 `/tmp/hg-kst-api-tests.log`, `/tmp/hg-kst-api-retry.log`, `/tmp/hg-kst-client-generation.log`.
+- 프론트 `node --test tests/unit/{seo,eventTime,bookingCalendar}.test.mjs`·`npm run build`, `docker compose config --quiet`, `bash deploy/k3s/scripts/validate.sh` 177건, actionlint·스킬 검사 통과. 로그 `/tmp/hg-kst-frontend-tests.log`, `/tmp/hg-kst-frontend-build.log`, `/tmp/hg-kst-deploy-validation.log`.
+- `ruby tools/agent-feedback.rb final 14209421d726cbc6a81daab5c12096197803ca7b`는 V2의 비호환 데이터 변환을 예상대로 차단했다. 뒤에서 실행되지 않은 지역·구조 검사는 별도 실행해 통과했고 전체 diff를 검토했다. 원본 바이트가 같은 `gradlew.bat`의 줄끝 정규화 표시만 커밋에서 제외했다. 실제 운영 전환·복구 실습·브라우저 E2E는 미실행이다. 대상 코드·설정·의존성·환경이 바뀔 때만 해당 범위를 재검증한다.
+
 ## 일일 Security Scan의 npm 고위험 취약점 수정 (2026-11-03)
 
 - 브랜치 `codex/work-20261103-security-scan`, 시작 SHA `4aaba8ee22769ea04fd010c6464c6c21c4b4286f`(원격 main과 일치). 작업 폴더 `/tmp/hg-security-20261103`. 생성 직후 `gradlew.bat`의 줄바꿈 차이만 있었고 변경·커밋 대상에서 제외했다. 기존 디자인·리팩토링 브랜치는 보존했다.

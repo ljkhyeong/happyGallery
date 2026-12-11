@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
-/** DB UTC 기본값으로 저장된 주문 생성 시각의 KST 날짜 범위를 MyBatis 매퍼에 전달한다. */
+/** 서울 시각으로 저장된 주문 생성 시각의 날짜 범위를 MyBatis 매퍼에 전달한다. */
 @Component
 class MyBatisAdminOrderSearchAdapter implements AdminOrderSearchPort {
 
@@ -34,8 +34,8 @@ class MyBatisAdminOrderSearchAdapter implements AdminOrderSearchPort {
                 AdminSearchIndexes.from(searchKeyword.keyword(), blindIndexer);
         return mapper.search(
                 status != null ? status.name() : null,
-                dateFrom != null ? SeoulDateTimeRangeConverter.toUtcStart(dateFrom) : null,
-                dateTo != null ? SeoulDateTimeRangeConverter.toUtcExclusiveEnd(dateTo) : null,
+                dateFrom != null ? SeoulDateTimeRangeConverter.toLocalStart(dateFrom) : null,
+                dateTo != null ? SeoulDateTimeRangeConverter.toLocalExclusiveEnd(dateTo) : null,
                 searchKeyword.keyword(), indexes.nameHmac(), indexes.phoneHmac(),
                 searchKeyword.exactId(), offset, size);
     }
@@ -47,8 +47,8 @@ class MyBatisAdminOrderSearchAdapter implements AdminOrderSearchPort {
                 AdminSearchIndexes.from(searchKeyword.keyword(), blindIndexer);
         return mapper.count(
                 status != null ? status.name() : null,
-                dateFrom != null ? SeoulDateTimeRangeConverter.toUtcStart(dateFrom) : null,
-                dateTo != null ? SeoulDateTimeRangeConverter.toUtcExclusiveEnd(dateTo) : null,
+                dateFrom != null ? SeoulDateTimeRangeConverter.toLocalStart(dateFrom) : null,
+                dateTo != null ? SeoulDateTimeRangeConverter.toLocalExclusiveEnd(dateTo) : null,
                 searchKeyword.keyword(), indexes.nameHmac(), indexes.phoneHmac(),
                 searchKeyword.exactId());
     }

@@ -5,8 +5,8 @@ const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_OFFSET_SUFFIX = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 
 /**
- * API의 offset 없는 업무 시각은 Asia/Seoul 현지시각으로 해석한다.
- * UTC 또는 offset을 명시한 DB 생성 시각은 원래 offset을 그대로 보존한다.
+ * API의 offset 없는 DB·업무 시각은 Asia/Seoul 현지시각으로 해석한다.
+ * 외부에서 offset을 명시한 시각은 원래 offset을 그대로 보존한다.
  */
 export function parseApiDateTime(value: string): number {
   const trimmed = value.trim();
@@ -20,12 +20,12 @@ export function parseApiDateTime(value: string): number {
 }
 
 /**
- * DB 기본값으로 생성한 `created_at`은 UTC다.
- * offset 없이 내려온 값에 `Z`를 붙여 외부로 내보낼 때 절대 시각을 보존한다.
+ * offset 없이 내려온 서울 시각에 `+09:00`을 붙여 외부로 내보낸다.
+ * 이미 offset이 있는 시각은 그대로 유지한다.
  */
-export function withUtcOffset(value: string): string {
+export function withSeoulOffset(value: string): string {
   const trimmed = value.trim();
-  return ISO_OFFSET_SUFFIX.test(trimmed) ? trimmed : `${trimmed}Z`;
+  return ISO_OFFSET_SUFFIX.test(trimmed) ? trimmed : `${trimmed}+09:00`;
 }
 
 export function formatKRW(amount: number): string {

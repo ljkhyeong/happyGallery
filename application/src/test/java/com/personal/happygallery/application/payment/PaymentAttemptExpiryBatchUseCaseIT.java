@@ -30,7 +30,6 @@ import com.personal.happygallery.support.TestCleanupSupport;
 import com.personal.happygallery.support.UseCaseIT;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -81,7 +80,7 @@ class PaymentAttemptExpiryBatchUseCaseIT {
         PaymentAttempt expiredAttempt = attemptReader.findByOrderIdExternal(expired.orderId()).orElseThrow();
         PaymentAttempt freshAttempt = attemptReader.findByOrderIdExternal(fresh.orderId()).orElseThrow();
         LocalDateTime expirationBoundary = LocalDateTime.ofInstant(
-                clock.instant().minus(DefaultPaymentAttemptExpiryBatchService.PREPARE_TTL), ZoneOffset.UTC);
+                clock.instant().minus(DefaultPaymentAttemptExpiryBatchService.PREPARE_TTL), clock.getZone());
         jdbcTemplate.update(
                 "UPDATE payment_attempt SET created_at = ? WHERE id = ?",
                 expirationBoundary.minusSeconds(1),
@@ -126,7 +125,7 @@ class PaymentAttemptExpiryBatchUseCaseIT {
         }
         LocalDateTime expirationBoundary = LocalDateTime.ofInstant(
                 clock.instant().minus(DefaultPaymentAttemptExpiryBatchService.PREPARE_TTL),
-                ZoneOffset.UTC);
+                clock.getZone());
         jdbcTemplate.update(
                 "UPDATE payment_attempt SET created_at = ? WHERE owner_user_id = ?",
                 expirationBoundary.minusSeconds(1),
@@ -151,7 +150,7 @@ class PaymentAttemptExpiryBatchUseCaseIT {
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime paymentCutoff = LocalDateTime.ofInstant(
                 clock.instant().minus(guestTokenProperties.accessExpiry()),
-                ZoneOffset.UTC);
+                clock.getZone());
         PaymentAttempt oldConfirmed = saveAttempt("old-payload");
         PaymentAttempt oldReconciliationRequired = saveAttempt("recovery-payload");
         PaymentAttempt freshConfirmed = saveAttempt("fresh-payload");

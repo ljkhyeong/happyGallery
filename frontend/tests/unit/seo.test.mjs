@@ -122,7 +122,7 @@ test("과거 정책 문서는 색인하지 않되 링크 추적은 허용하고,
   );
 });
 
-test("공지 게시 시각은 DB 생성 시각 기준인 UTC offset을 붙여 내보낸다", () => {
+test("공지 게시 시각은 서울 offset을 붙이고 명시된 외부 offset은 보존한다", () => {
   const article = buildNoticeArticleJsonLd(notice, "/notices/3", "/images/notice.jpg");
   const offsetArticle = buildNoticeArticleJsonLd(
     { ...notice, createdAt: "2026-10-04T08:30:00+09:00" },
@@ -130,8 +130,8 @@ test("공지 게시 시각은 DB 생성 시각 기준인 UTC offset을 붙여 �
     "/images/notice.jpg",
   );
 
-  assert.equal(article.datePublished, "2026-10-03T23:30:00Z");
-  assert.equal(Date.parse(article.datePublished), Date.parse("2026-10-04T08:30:00+09:00"));
+  assert.equal(article.datePublished, "2026-10-03T23:30:00+09:00");
+  assert.equal(Date.parse(article.datePublished), Date.parse("2026-10-03T23:30:00+09:00"));
   assert.equal(offsetArticle.datePublished, "2026-10-04T08:30:00+09:00");
 });
 
