@@ -15,7 +15,7 @@ cd /opt/happygallery
 
 1. 현재 release와 실제 실행 이미지가 같고 노드가 하나인지 확인한다. 가격·배송비 등 일반 설정 변경, 문서 변경과 호환 API 확장은 자동 허용한다. DB 연결·저장 경로 등 기반 설정과 기반 서비스 이미지·볼륨 변경은 별도 전환 대상으로 표시한다. 인증·세션은 CI의 저장 계약 테스트로 검증하고, 보호 Spring 설정 변경은 별도 전환 대상으로 차단한다. 상세 판정은 아래 표를 따른다. 구버전 앱이 온라인 백업 표식을 제공하지 않는 최초 전환은 사전에 검증한 R2 복구 묶음을 1회 사용하고, 새 app의 온라인 백업 표식을 확인한 뒤 완료한다.
 2. 이전 frontend에서 파일을 받아 새 파일과 함께 `frontend-assets` PVC에 게시한다. 같은 이름의 다른 내용은 거부하며 파일을 덮어쓰거나 이전 파일을 삭제하지 않는다. 전용 정적 서버가 준비되고 `/assets/happygallery-asset-store-v1.txt`가 `shared-assets-v1`을 반환한 뒤 앱 교체로 진행한다.
-3. 미디어 PVC의 `.deployment-in-progress/owner`로 새 정기 배치 시작을 잠시 보류한다. 새 app 이미지의 `/app/rolling-deployment-v1` 지원 표시를 확인한다. 이 파일 잠금 방식은 같은 노드의 파일시스템 공유가 전제다.
+3. 미디어 PVC의 `.deployment-in-progress/owner`로 새 업무 배치 시작을 잠시 보류한다. 인스턴스별 backlog 스냅샷·이미지 용량을 수집하는 조회 전용 모니터링은 배포 중에도 갱신한다. 새 app 이미지의 `/app/rolling-deployment-v1` 지원 표시를 확인한다. 이 파일 잠금 방식은 같은 노드의 파일시스템 공유가 전제다.
 4. 새 app/frontend가 준비되면 기존 Pod를 종료한다. app readiness에는 DB·Redis 상태가 포함된다. `preStop` 10초 후 [Spring graceful shutdown](https://docs.spring.io/spring-boot/reference/web/graceful-shutdown.html)이 처리 중인 요청을 최대 30초 기다린다. 최초 전환의 구 Pod는 원래 배포된 종료 설정을 사용한다.
 5. 구 app Pod의 삭제까지 확인하고 배포 검증을 마친 뒤 배치 보호를 해제한다. 다음 cron부터 재개하며 누락된 시각의 cron을 소급 실행하지 않는다. 알림·재시도 지연을 확인하고 일/시간 단위 배치가 걸친 경우 필요한 작업만 관리자 실행으로 보완한다.
 

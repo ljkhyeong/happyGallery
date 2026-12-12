@@ -1,5 +1,16 @@
 # HANDOFF
 
+## 배포 중 운영 지표 갱신 유지 (2026-12-12)
+
+- 사용자 승인: 운영 지표 갱신 수정·검증·커밋에 이어 작업 브랜치 게시와 main 대상 PR 생성을 요청했다. main 병합·운영 배포는 요청하지 않았다.
+- 사용자 증상: 배포할 때마다 `OperationalBacklogRefreshStalled` critical 6종이 발생한다. 배포 후 `.deployment-in-progress/owner`는 없었고 최근 30분의 갱신 실패·배치 잠금 오류 검색 결과도 없었다. 운영 접속 설정이 없어 배포 시점 지표·로그의 직접 대조는 미확인이다.
+- `ScheduledExecutionGuardAspect`가 조회 전용 모니터링까지 실행 보류하던 경로를 수정했다. `application.monitoring`의 정기 조회는 인스턴스별로 배포 중에도 실행한다. 업무 배치의 실행 보류·공유 잠금과 실제 DB 조회 실패·지연 경보는 유지한다. ADR-0015와 롤링 배포 안내에 적용 범위를 반영했다.
+- 시작 SHA `3207bd272d0ac7aa2b0b02c2cb4d38524cde3934`. 원본의 기존 프런트 E2E 변경 5개는 보존했고, `.git` 쓰기 제한으로 `/tmp/hg-backlog-monitoring-20261212`의 `codex/work-backlog-monitoring-20261212`에서 변경을 관리한다. 원격 게시 전 상태이며 운영 배포는 실행하지 않았다.
+- 검증: 준비된 의존성으로 운영 Java 소스 1,455개와 선택한 테스트를 Java 25로 컴파일했다. JUnit Launcher 직접 실행으로 `MonitoringSchedulingTest` 2건, `ScheduledExecutionGuardAspectTest` 3건, `OperationalBacklogMetricsTest` 1건, `LayerDependencyPolicyTest` 11건 등 17건 통과. 수정 전 aspect에서는 신규 회귀 2건이 갱신 차단으로 실패하는 것을 확인했다. 기록은 작업 폴더 `.gradle/backlog-verification/`의 `main.args`, `test.args`, `test-command.json`, `tests.log`, `before-tests.log`다.
+- Gradle 실행은 전역 배포본 lock 쓰기 권한과 별도 `GRADLE_USER_HOME`의 소켓 생성 제한으로 준비 단계에서 실패했다. 지역 검사 공백 확인은 통과했으나 Gradle 태스크를 통과로 보고하지 않는다. 정상 환경에서 `./gradlew :application:test --tests '*MonitoringSchedulingTest' --tests '*ScheduledExecutionGuardAspectTest' --tests '*OperationalBacklogMetricsTest'`와 `PYTHONPATH=<프로젝트 Python 의존성> python3 tools/agent_feedback.py final 3207bd272d0ac7aa2b0b02c2cb4d38524cde3934`를 실행한다. 코드·의존성이 같으면 직접 실행 검사는 재사용한다.
+- 다음 행동: 원격 작업 브랜치와 main 대상 PR을 게시하고 해당 PR의 CI에서 정식 Gradle 검사를 확인한다. main 병합·운영 배포는 추가 요청 전 진행하지 않는다. 운영 적용 뒤 다음 배포에서 여섯 backlog 지표가 계속 갱신되고 해당 경보가 재발하지 않는지 확인한다. 현재 진행 중인 경보를 배포 전 코드 수정만으로 해소한 것은 아니다.
+- 다음 경로: `application/src/main/java/com/personal/happygallery/application/batch/ScheduledExecutionGuardAspect.java`, `application/src/test/java/com/personal/happygallery/application/monitoring/MonitoringSchedulingTest.java`, `docs/ADR/0015_Observability_로깅과_비즈니스_예외/adr.md`, `deploy/k3s/rolling-deployments.md`.
+
 ## 계약 폐기 기록 생성 명령 (2026-12-12)
 
 - 사용자 지적: 계약 폐기 JSON의 기준 커밋·키 경로·해시를 사람이 직접 쓰기 불편하다. 생성 명령으로 기계적 필드를 채우고 사람은 검토 근거만 답하도록 개선했다. 이후 브랜치 정리 요청으로 이 변경의 작업 브랜치 게시·main 대상 PR 생성이 승인됐다.

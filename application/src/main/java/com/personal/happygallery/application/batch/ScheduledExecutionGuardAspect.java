@@ -23,7 +23,9 @@ public class ScheduledExecutionGuardAspect {
         this.enabled = enabled;
     }
 
-    @Around("@annotation(org.springframework.scheduling.annotation.Scheduled)")
+    // 조회 전용 모니터링은 인스턴스별 지표가 오래되지 않도록 배포 중에도 갱신한다.
+    @Around("@annotation(org.springframework.scheduling.annotation.Scheduled)"
+            + " && !within(com.personal.happygallery.application.monitoring..*)")
     public Object execute(ProceedingJoinPoint invocation) throws Throwable {
         if (!enabled) {
             return invocation.proceed();
