@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fulfillEmptyAdminResponse } from "./admin-api-fixture";
 import { EMPTY_CART_VERSION, fulfillJson, openMockedAdmin } from "./mock-support";
 
 const EMPTY_CURSOR_PAGE = {
@@ -48,15 +49,7 @@ test("@admin 클래스 목록과 회차 관리 선택기는 조회 실패를 빈
       await fulfillJson(route, slotsAvailable ? [] : temporaryError, slotsAvailable ? 200 : 503);
       return;
     }
-    if (pathname === "/api/v1/admin/slots/calendar") {
-      await fulfillJson(route, {
-        settings: { openTime: "10:00", closeTime: "19:00", slotIntervalMin: 30, blockPublicHolidays: true, version: 1 },
-        days: [],
-      });
-      return;
-    }
-
-    await fulfillJson(route, []);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await openMockedAdmin(page, "classes");
@@ -97,26 +90,7 @@ test("@admin 수기 예약 선택기는 클래스와 슬롯 조회 실패를 각
       await fulfillJson(route, slotsAvailable ? [] : temporaryError, slotsAvailable ? 200 : 503);
       return;
     }
-    if (pathname === "/api/v1/admin/bookings/cancellation-tasks") {
-      await fulfillJson(route, []);
-      return;
-    }
-    if (pathname === "/api/v1/admin/bookings") {
-      await fulfillJson(route, []);
-      return;
-    }
-    if (pathname === "/api/v1/admin/passes/search") {
-      await fulfillJson(route, {
-        content: [],
-        page: 0,
-        size: 10,
-        totalCount: 0,
-        totalPages: 0,
-      });
-      return;
-    }
-
-    await fulfillJson(route, []);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await openMockedAdmin(page, "bookings");
@@ -154,21 +128,7 @@ test("@admin 환불 조회 실패는 확인 필요 0건으로 단정하지 않�
       );
       return;
     }
-    if (pathname === "/api/v1/admin/order-claims" || pathname === "/api/v1/admin/orders") {
-      await fulfillJson(route, EMPTY_CURSOR_PAGE);
-      return;
-    }
-    if (
-      pathname === "/api/v1/admin/payment-attempts/reconciliation-required"
-      || pathname === "/api/v1/admin/notifications/failed"
-      || pathname === "/api/v1/admin/bookings/cancellation-tasks"
-      || pathname === "/api/v1/admin/bookings"
-    ) {
-      await fulfillJson(route, []);
-      return;
-    }
-
-    await fulfillJson(route, []);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await openMockedAdmin(page, "today");

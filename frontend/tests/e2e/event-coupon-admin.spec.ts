@@ -1,3 +1,4 @@
+import { fulfillEmptyAdminResponse } from "./admin-api-fixture";
 import { expect, test } from "@playwright/test";
 import {
   clearSsrUpstreamFixtures,
@@ -389,7 +390,7 @@ test("@admin 관리자는 이벤트를 등록·수정·삭제할 수 있다", as
       }]);
       return;
     }
-    await fulfillJson(route, []);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await openMockedAdmin(page, "events");
@@ -479,7 +480,7 @@ test("@admin 관리자는 공개 발급 쿠폰을 등록·수정·비활성화�
       await route.fulfill({ status: 204 });
       return;
     }
-    await fulfillJson(route, []);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await openMockedAdmin(page, "coupons");
@@ -561,7 +562,7 @@ test("@admin 발급된 쿠폰 조건 변경 오류를 동시 수정 충돌로 �
       }, 409);
       return;
     }
-    await fulfillJson(route, []);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await openMockedAdmin(page, "coupons");

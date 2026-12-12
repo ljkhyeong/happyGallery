@@ -1,3 +1,4 @@
+import { fulfillEmptyAdminResponse } from "./admin-api-fixture";
 import { expect, test, type Route } from "@playwright/test";
 import {
   clearSsrUpstreamFixtures,
@@ -299,21 +300,8 @@ test("관리자 상품별 Q&A는 page API 커서를 이전·다음 이력 UI에 
 
   await page.route("**/api/v1/admin/**", async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/api/v1/admin/smartstore-notices") {
-      await fulfillJson(route, { notices: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
-      return;
-    }
-    if (url.pathname === "/api/v1/admin/smartstore-inquiries/page"
-        || url.pathname === "/api/v1/admin/smartstore-inquiries/customers/page") {
-      await fulfillJson(route, { content: [], page: 0, size: 50, totalCount: 0, totalPages: 0 });
-      return;
-    }
     if (url.pathname === "/api/v1/admin/products") {
       await fulfillJson(route, [{ id: 42, name: "관리 Q&A 작품" }]);
-      return;
-    }
-    if (url.pathname === "/api/v1/admin/qna/unanswered") {
-      await fulfillJson(route, { content: [], hasMore: false, nextCursor: null });
       return;
     }
     if (url.pathname === "/api/v1/admin/qna/page") {
@@ -354,16 +342,7 @@ test("관리자 상품별 Q&A는 page API 커서를 이전·다음 이력 UI에 
           });
       return;
     }
-    if (url.pathname === "/api/v1/admin/inquiries") {
-      await fulfillJson(route, { content: [], hasMore: false, nextCursor: null });
-      return;
-    }
-    if (url.pathname === "/api/v1/admin/notices") {
-      await fulfillJson(route, []);
-      return;
-    }
-
-    await fulfillJson(route, []);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await page.goto("/admin?view=support");
