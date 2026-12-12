@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "react-bootstrap";
 import { resolveSafeReturnTo } from "@/features/customer-auth/navigation";
 import { writeSessionValue } from "@/shared/storage/browserSessionStorage";
@@ -21,6 +21,13 @@ export function SocialLoginButtons({
 }: SocialLoginButtonsProps) {
   const [startingProvider, setStartingProvider] = useState<SocialProvider | null>(null);
   const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    // 뒤로가기 캐시에서 복원되면 이동 직전의 연결 중 상태도 함께 복원된다.
+    const handlePageShow = () => setStartingProvider(null);
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   async function startSocialLogin(provider: SocialProvider) {
     setError(null);
