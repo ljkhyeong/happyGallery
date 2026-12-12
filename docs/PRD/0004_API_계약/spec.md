@@ -119,6 +119,8 @@ Authorization: Bearer {token}
 
 - 등록 시작 응답은 `Cache-Control: no-store`이며, 비밀키는 인증 앱에 등록한 뒤 별도 보관하지 않는다.
 - 서버는 비밀키를 AES-GCM 암호문으로 저장한다. 등록 시작만으로 MFA를 활성화하지 않는다.
+- 관리자 화면은 `provisioningUri`를 브라우저 안에서 QR 코드로 변환해 표시한다. 외부 QR 이미지 API는 호출하지 않으며, QR 코드를 사용할 수 없는 경우 `secret`을 시간 기반 인증 앱에 직접 입력한다.
+- 인증 앱 열기 후 2.5초 동안 창 전환이 없으면 앱 연결 실패 안내를 띄운다. 포커스 이동·페이지 숨김·페이지 이동·등록 화면 종료 시 대기를 취소한다. 이는 설치 여부의 확정 판정이 아닌 연결 실패 추정이며, QR 코드와 직접 입력을 대체 경로로 제공한다.
 
 ```http
 POST /api/v1/admin/auth/mfa/enrollment/confirm
@@ -165,7 +167,7 @@ Content-Type: application/json
   성공 응답을 받으면 로컬 토큰과 관리자 캐시를 먼저 제거한 뒤 새 로그인·MFA 등록을 안내한다.
 - 로그인·MFA 확인과 같은 fail-closed IP 처리율 제한을 공유하며 기본값은 분당 5회다. Redis 제한 상태를
   확인할 수 없으면 현재 비밀번호 BCrypt 검증과 관리자 행 잠금에 진입하지 않고 `503`으로 거절한다.
-- 인증 앱과 모든 복구 코드를 함께 잃었을 때의 자동 복구는 지원하지 않는다. `ADMIN_SETUP_TOKEN`을 재사용하거나 DB에서 MFA를 직접 해제하지 않는다. 별도 검토된 오프라인 복구 기능을 배포하기 전까지 관리자 접근을 복구할 수 없으므로 복구 코드는 MFA 등록 직후 별도 장소에 보관한다.
+- 인증 앱과 모든 복구 코드를 함께 잃었을 때의 자동 복구는 지원하지 않는다. DB에서 MFA를 직접 해제하지 않는다. 별도 검토된 오프라인 복구 기능을 배포하기 전까지 관리자 접근을 복구할 수 없으므로 복구 코드는 MFA 등록 직후 별도 장소에 보관한다.
 
 ```http
 POST /api/v1/admin/auth/logout
@@ -198,43 +200,12 @@ Content-Type: application/json
 - 관리자 클라이언트는 `401 INVALID_CREDENTIALS`를 폼 입력 오류로 표시하고 현재 관리자 세션과 입력값을
   유지한다. 실제 세션 만료·폐기를 뜻하는 `401 UNAUTHORIZED`만 로컬 관리자 토큰을 제거한다.
 
-#### 최초 관리자 계정 생성
+#### 관리자 계정 등록
 
-- `admin_user`가 비어 있고 `app.admin.setup.token`(`ADMIN_SETUP_TOKEN`)이 설정된 동안에만 노출된다.
-- 최초 관리자 계정 생성 경로는 관리자 Bearer 인증 없이 호출할 수 있지만, `RateLimitFilter`의 `admin-setup-per-minute` 별도 제한(기본 5/min)을 적용한다.
-- 초기 설정 토큰이 비어 있거나 이미 관리자 계정이 생성된 뒤에는 엔드포인트를 `404 NOT_FOUND`로 숨긴다.
-
-```http
-GET /api/v1/admin/setup/status
-```
-
-```json
-{ "required": true }
-```
-
-- 성공: `200 OK`
-
-```http
-POST /api/v1/admin/setup
-Content-Type: application/json
-
-{
-  "token": "one-time-setup-token",
-  "username": "admin",
-  "password": "admin123456"
-}
-```
-
-- 성공: `201 Created`
-- 실패:
-  - `401 UNAUTHORIZED` — 초기 설정 토큰 불일치
-  - `404 NOT_FOUND` — 초기 관리자 계정 생성 비활성(토큰 없음 또는 이미 관리자 계정 존재)
-  - `409 EMAIL_ALREADY_EXISTS` — 같은 username이 이미 존재
-- 운영 규칙:
-  - `username`은 개인 이메일·실명 대신 3~50자의 영문, 숫자, `.`, `_`, `-`로 구성한 운영 식별자를 사용한다.
-- 계정 생성 직후 `status.required`는 `false`가 된다.
-- 동시에 여러 설정 요청이 들어와도 DB의 단일 setup 잠금 행으로 직렬화하며 한 요청만 생성에 성공한다.
-- 운영자는 최초 관리자 계정 생성이 끝나면 즉시 `ADMIN_SETUP_TOKEN`을 제거한다.
+- 관리자 계정 생성 HTTP API는 제공하지 않는다. 최초 설정 API와 상태 조회 API는 제거했다.
+- 운영자가 `admin_user`에 고유한 아이디와 BCrypt 비밀번호 해시를 직접 등록한다. 계정 수는 1개로 제한하지 않는다.
+- 계정별 운영 MFA 등록 정책과 기존 로그인·비밀번호 변경 계약은 유지한다.
+- 등록 절차는 [운영 안내](../../../deploy/k3s/README.md#관리자-계정-등록)를 따른다.
 
 #### API Key 폴백
 
@@ -4243,7 +4214,7 @@ file={JPEG|PNG|WebP binary}
 | 409 | `CONFLICT` | 주문 승인/픽업/배치, 문의·Q&A 중복 답변 등 현재 상태와 충돌하는 요청 |
 | 409 | `LOCAL_PASSWORD_NOT_SET` | 소셜 전용 회원이 현재 비밀번호 변경을 요청 |
 | 409 | `PHONE_ALREADY_IN_USE` | 회원가입 또는 휴대폰 변경 번호를 다른 회원이 이미 사용 중 |
-| 409 | `EMAIL_ALREADY_EXISTS` | 회원가입·기준 이메일 등록 주소 중복 또는 최초 관리자 username 중복 |
+| 409 | `EMAIL_ALREADY_EXISTS` | 회원가입·기준 이메일 등록 주소 중복 |
 | 410 | `PAYMENT_ATTEMPT_EXPIRED` | 결제 준비 후 30분 안에 confirm을 시작하지 않음 |
 | 410 | `PAYMENT_RESULT_RETENTION_EXPIRED` | 최종 결제 결과의 30일 재조회 보존 기간이 지남 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 요청 본문의 미디어 타입을 처리할 수 없음 |

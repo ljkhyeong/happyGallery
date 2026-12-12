@@ -1267,35 +1267,6 @@
         "required" : [ "authorName", "content", "contentRevision", "createdAt", "edited", "editedAt", "helpfulCount", "hiddenAt", "hiddenByAdminId", "hiddenReason", "id", "images", "officialReply", "rating", "sourceId", "sourceType", "status", "targetId", "targetName", "targetType", "updatedAt", "userId", "verifiedTransaction", "version" ],
         "type" : "object"
       },
-      "AdminSetupRequest" : {
-        "properties" : {
-          "password" : {
-            "maxLength" : 72,
-            "minLength" : 10,
-            "type" : "string"
-          },
-          "token" : {
-            "minLength" : 1,
-            "type" : "string"
-          },
-          "username" : {
-            "maxLength" : 50,
-            "minLength" : 3,
-            "pattern" : "^[A-Za-z0-9._-]+$",
-            "type" : "string"
-          }
-        },
-        "required" : [ "password", "token", "username" ],
-        "type" : "object"
-      },
-      "AdminSetupStatusResponse" : {
-        "properties" : {
-          "required" : {
-            "type" : "boolean"
-          }
-        },
-        "type" : "object"
-      },
       "AdminSlotSessionCancelRequest" : {
         "properties" : {
           "reason" : {
@@ -13514,45 +13485,6 @@
           "AdminBearer" : [ ]
         } ],
         "tags" : [ "admin-review-controller" ]
-      }
-    },
-    "/api/v1/admin/setup" : {
-      "post" : {
-        "operationId" : "setup",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/AdminSetupRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "description" : "Created"
-          }
-        },
-        "tags" : [ "admin-setup-controller" ]
-      }
-    },
-    "/api/v1/admin/setup/status" : {
-      "get" : {
-        "operationId" : "status",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/AdminSetupStatusResponse"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "admin-setup-controller" ]
       }
     },
     "/api/v1/admin/slots" : {

@@ -86,11 +86,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     FAIL_CLOSED,
                     IpRules::adminLogin),
             new RouteRule(
-                    "ADMIN_SETUP_IP",
-                    pathPattern(POST, "/api/v1/admin/setup"),
-                    FAIL_CLOSED,
-                    IpRules::adminSetup),
-            new RouteRule(
                     "PHONE_VERIFICATION_IP",
                     pathPattern(POST, "/api/v1/bookings/phone-verifications"),
                     FAIL_CLOSED,

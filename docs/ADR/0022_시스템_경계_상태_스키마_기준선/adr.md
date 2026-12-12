@@ -103,7 +103,7 @@
   - `id`, `admin_user_id nullable`, `subject_hmac nullable`, `hmac_key_id nullable`, `outcome`, `created_at`
   - 로그인·MFA 결과만 남기고 입력 사용자명과 challenge 원문은 저장하지 않는다. 180일 보존 뒤 배치 삭제한다.
 - `admin_setup_lock`
-  - `id=1`인 단일 행만 유지한다. 최초 관리자 생성 트랜잭션이 이 행을 `FOR UPDATE`로 잠가 동시 setup 요청을 직렬화한다.
+  - 과거 최초 관리자 설정 API의 동시 생성 잠금 테이블이다. API 제거 후 현재 코드는 사용하지 않으며, 기존 마이그레이션·배포와의 호환성을 위해 보존한다.
 - `data_key_rotation_lock`
   - `id=1`인 단일 행만 유지한다. 개인정보 키 회전 트랜잭션이 `FOR UPDATE NOWAIT`로 잠가 중복 회전을 커밋·롤백까지 직렬화한다.
 

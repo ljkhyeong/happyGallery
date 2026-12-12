@@ -14,12 +14,10 @@ import com.personal.happygallery.adapter.in.web.admin.AdminLoginController;
 import com.personal.happygallery.adapter.in.web.admin.AdminMediaController;
 import com.personal.happygallery.adapter.in.web.admin.AdminMfaController;
 import com.personal.happygallery.adapter.in.web.admin.AdminProductController;
-import com.personal.happygallery.adapter.in.web.admin.AdminSetupController;
 import com.personal.happygallery.adapter.in.web.admin.AdminSlotController;
 import com.personal.happygallery.adapter.in.web.admin.AdminSmartStoreOrderController;
 import com.personal.happygallery.adapter.in.web.admin.AdminSmartStoreInquiryController;
 import com.personal.happygallery.adapter.in.web.admin.AdminWorkshopProfileController;
-import com.personal.happygallery.adapter.in.web.config.properties.AdminSetupProperties;
 import com.personal.happygallery.adapter.in.web.security.admin.AdminBearerTokenResolver;
 import com.personal.happygallery.application.admin.port.AdminAuthenticationMethod;
 import com.personal.happygallery.application.admin.port.in.AdminAuthUseCase;
@@ -29,7 +27,6 @@ import com.personal.happygallery.application.admin.port.in.AdminMfaUseCase;
 import com.personal.happygallery.application.admin.port.in.AdminMfaUseCase.MfaEnrollment;
 import com.personal.happygallery.application.admin.port.in.AdminMfaUseCase.MfaStatus;
 import com.personal.happygallery.application.admin.port.in.AdminMfaUseCase.RecoveryCodes;
-import com.personal.happygallery.application.admin.port.in.AdminSetupUseCase;
 import com.personal.happygallery.application.booking.port.in.ClassManagementUseCase;
 import com.personal.happygallery.application.booking.port.in.ClassQueryUseCase;
 import com.personal.happygallery.application.booking.port.in.BookingCalendarUseCase;
@@ -121,7 +118,6 @@ class AdminAuthCatalogApiRestDocsTest extends RestDocsTestSupport {
     private AdminAuthUseCase adminAuthUseCase;
     private AdminCredentialUseCase adminCredentialUseCase;
     private AdminMfaUseCase adminMfaUseCase;
-    private AdminSetupUseCase adminSetupUseCase;
     private ProductAdminUseCase productAdminUseCase;
     private ProductQueryUseCase productQueryUseCase;
     private SmartStoreInventoryUseCase smartStoreInventoryUseCase;
@@ -140,7 +136,6 @@ class AdminAuthCatalogApiRestDocsTest extends RestDocsTestSupport {
         adminAuthUseCase = mock(AdminAuthUseCase.class);
         adminCredentialUseCase = mock(AdminCredentialUseCase.class);
         adminMfaUseCase = mock(AdminMfaUseCase.class);
-        adminSetupUseCase = mock(AdminSetupUseCase.class);
         productAdminUseCase = mock(ProductAdminUseCase.class);
         productQueryUseCase = mock(ProductQueryUseCase.class);
         smartStoreInventoryUseCase = mock(SmartStoreInventoryUseCase.class);
@@ -177,7 +172,6 @@ class AdminAuthCatalogApiRestDocsTest extends RestDocsTestSupport {
                 .thenReturn(new RecoveryCodes(List.of(
                         "aaaa-bbbb-cccc-0001",
                         "aaaa-bbbb-cccc-0002")));
-        when(adminSetupUseCase.isAvailable()).thenReturn(true);
         when(productAdminUseCase.register(any()))
                 .thenReturn(product);
         when(productQueryUseCase.listAllProducts()).thenReturn(List.of(product));
@@ -353,7 +347,6 @@ class AdminAuthCatalogApiRestDocsTest extends RestDocsTestSupport {
                 new AdminLoginController(adminAuthUseCase, new AdminBearerTokenResolver()),
                 new AdminCredentialController(adminCredentialUseCase),
                 new AdminMfaController(adminMfaUseCase),
-                new AdminSetupController(new AdminSetupProperties("setup-token"), adminSetupUseCase),
                 new AdminProductController(
                         productAdminUseCase, productQueryUseCase, smartStoreInventoryUseCase),
                 new AdminSmartStoreOrderController(smartStoreChannelOrderUseCase),
@@ -474,28 +467,6 @@ class AdminAuthCatalogApiRestDocsTest extends RestDocsTestSupport {
                                 }
                                 """))
                 .andExpect(status().isNoContent());
-    }
-
-    @Test
-    @DisplayName("관리자 최초 설정 상태 API를 문서화한다")
-    void admin_setup_status() throws Exception {
-        mockMvc.perform(get("/api/v1/admin/setup/status"))
-                .andExpect(status().isOk());
-    }
-
-    @Test
-    @DisplayName("관리자 최초 설정 API를 문서화한다")
-    void admin_setup() throws Exception {
-        mockMvc.perform(post("/api/v1/admin/setup")
-                        .contentType(APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "token": "setup-token",
-                                  "username": "admin",
-                                  "password": "admin123456"
-                                }
-                                """))
-                .andExpect(status().isCreated());
     }
 
     @Test
