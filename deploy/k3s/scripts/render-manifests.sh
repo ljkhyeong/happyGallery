@@ -48,6 +48,19 @@ if [ "$worker_enabled" = true ]; then
     worker_targets='[worker-management:8081]'
 fi
 
+# subPath로 마운트한 설정·경보는 Pod를 교체해야 반영된다.
+prometheus_sha=$(python3 - "$BASE_DIR" "$worker_targets" <<'PYTHON'
+import hashlib
+from pathlib import Path
+import sys
+base = Path(sys.argv[1])
+digest = hashlib.sha256(sys.argv[2].encode())
+for name in ('prometheus.yaml', 'prometheus-alerts.generated.yml'):
+    digest.update((base / name).read_bytes())
+print(digest.hexdigest())
+PYTHON
+)
+
 require_command awk
 mkdir -p "$(dirname -- "$output")"
 tmp=$(mktemp "${TMPDIR:-/tmp}/happygallery-manifests.XXXXXX")
@@ -62,6 +75,7 @@ trap 'rm -f "$tmp" "$tmp.rendered"' EXIT HUP INT TERM
 awk \
     -v worker_replicas="$worker_replicas" \
     -v api_background="$api_background" \
+    -v prometheus_sha="$prometheus_sha" \
     -v worker_targets="$worker_targets" \
     -v host="$PUBLIC_HOST" \
     -v email="$ACME_EMAIL" \
@@ -70,6 +84,7 @@ awk \
     -v image_tag="$IMAGE_TAG" \
     -v image_pull_policy="$image_pull_policy" '
     {
+        gsub(/__PROMETHEUS_CONFIG_SHA__/, prometheus_sha)
         gsub(/__WORKER_REPLICAS__/, worker_replicas)
         gsub(/__API_BACKGROUND_ENABLED__/, "\"" api_background "\"")
         gsub(/__WORKER_METRICS_TARGETS__/, worker_targets)
