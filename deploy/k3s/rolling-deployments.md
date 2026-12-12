@@ -84,6 +84,22 @@ OpenAPI는 실제 속성 이름과 문서 키를 구분한다. `properties.descr
 
 단일 활성 기록 [contract-retirement.json](contract-retirement.json)에 새 `id`, 기준 커밋 `baseline`, 검토 근거와 `removals`를 적는다. 각 항목은 파일·객체 키 경로·기준 항목의 SHA-256으로 고정한다. 해시는 `ops_common.fingerprint`가 사용하는 정규화 JSON(UTF-8, 키 정렬, 공백 없는 구분자) 기준이다.
 
+### GitHub 입력 화면에서 생성
+
+[계약 폐기 기록 생성 워크플로](../../.github/workflows/contract-retirement.yml)는 `workflow_dispatch`로만 실행한다. 일반 PR CI에는 검토 근거를 입력하는 단계가 추가되지 않는다. 이 워크플로 파일이 먼저 `main`에 병합돼야 GitHub의 Actions 화면에서 실행할 수 있다.
+
+최초 한 번 저장소 **Settings → Secrets and variables → Actions**에 `CONTRACT_RETIREMENT_PUSH_TOKEN` Secret을 등록한다. 이 저장소만 선택한 fine-grained PAT에 **Contents: Read and write** 권한을 부여한다. 만료 전에 교체하고 토큰을 입력 폼이나 소스에 적지 않는다. 기본 `GITHUB_TOKEN`으로 만든 커밋은 일반 사용자 push와 같은 자동 실행을 보장하지 않으므로, 기존 PR의 `synchronize` CI를 실행하는 게시 단계에 전용 토큰을 사용한다. 토큰은 생성용 실행기에는 전달하지 않는다.
+
+1. API·설정과 관련 테스트·사용처를 수정하고 `codex/work-*` 브랜치에 커밋·푸시한다. IDE의 Git 화면을 사용해도 된다. 최신 `main`을 작업 브랜치에 merge 또는 rebase하고, 같은 저장소에서 `main`을 대상으로 PR을 연다.
+2. GitHub **Actions → 계약 폐기 기록 생성 → Run workflow**를 연다. 실행 브랜치 드롭다운은 `main`으로 두고 `target_branch`에 PR의 작업 브랜치를 입력한다.
+3. 전환 이름과 이유·호출자/구버전 영향·복구 방법·검증 결과를 입력하고 실행한다. 이 입력은 의도된 폐기 전환을 준비할 때만 필요하다.
+4. 워크플로가 고정한 PR head에서 OpenAPI·TypeScript client를 재생성하고 타입 검사, 폐기 기록 생성을 수행한다. 게시 전에는 main의 실행 로직으로 산출물과 기존 소스 호환성을 재검증한다. 성공하면 기록·OpenAPI·생성 client만 같은 작업 브랜치에 한 커밋으로 추가한다.
+5. PR의 생성 diff와 기존 CI 결과를 확인한다. 생성 작업 성공은 PR CI 통과나 사람의 검토를 대신하지 않으며 자동 병합·배포하지 않는다. 로컬 작업을 이어가기 전에 IDE에서 원격 커밋을 pull한다.
+
+원격에 푸시한 코드만 처리한다. main/fork/태그·열린 PR이 없는 브랜치는 받지 않는다. 최신 main이 작업 브랜치에 반영되지 않았거나 게시 전 확인에서 main 또는 PR head가 바뀌었으면 중단하며, 마지막 push도 예상 head와 일치할 때만 수행해 다른 작업자의 커밋을 보존한다. 폐기 대상 없음·빈 근거·검증 실패이면 원격 커밋을 만들지 않는다. 실패한 실행의 원인을 고친 뒤 다시 실행한다.
+
+### 터미널에서 생성
+
 기록은 생성 명령으로 준비한다. 먼저 API·설정 코드를 변경하고, API를 변경했다면 `./gradlew --no-daemon :adapter-in-web:openapi3`로 계약을 재생성한다. 프로젝트 Python 의존성은 [requirements.txt](scripts/requirements.txt)를 따른다.
 
 ```bash
