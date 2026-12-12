@@ -156,6 +156,89 @@
           ]
         }
       ]
+    },
+    {
+      "name": "짧은 롤아웃은 허용하고 동기화 실패와 장기 지연은 경보한다",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "argocd_app_info{job=\"argocd\",name=\"happygallery\",sync_status=\"OutOfSync\",health_status=\"Progressing\"}",
+          "values": "1+0x20 stale"
+        },
+        {
+          "series": "argocd_app_info{job=\"argocd\",name=\"happygallery\",phase=\"Failed\"}",
+          "values": "_ _ 1 stale"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "ALERTS{alertname=\"ArgoCDSyncDelayed\",alertstate=\"firing\"}",
+          "eval_time": "19m",
+          "exp_samples": []
+        },
+        {
+          "expr": "ALERTS{alertname=\"ArgoCDSyncDelayed\",alertstate=\"firing\"}",
+          "eval_time": "20m",
+          "exp_samples": [
+            {
+              "labels": "ALERTS{alertname=\"ArgoCDSyncDelayed\",alertstate=\"firing\",severity=\"warning\"}",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "expr": "ALERTS{alertname=\"ArgoCDSyncFailed\",alertstate=\"firing\"}",
+          "eval_time": "2m",
+          "exp_samples": [
+            {
+              "labels": "ALERTS{alertname=\"ArgoCDSyncFailed\",alertstate=\"firing\",severity=\"critical\"}",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "expr": "ALERTS{alertname=\"ArgoCDSyncFailed\",alertstate=\"firing\"}",
+          "eval_time": "10m",
+          "exp_samples": []
+        },
+        {
+          "expr": "ALERTS{alertname=\"ArgoCDMetricsMissing\",alertstate=\"firing\"}",
+          "eval_time": "26m",
+          "exp_samples": [
+            {
+              "labels": "ALERTS{alertname=\"ArgoCDMetricsMissing\",alertstate=\"firing\",severity=\"warning\"}",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "상태 악화 후 정상화하면 해제한다",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "argocd_app_info{job=\"argocd\",name=\"happygallery\",health_status=\"Degraded\",sync_status=\"Synced\"}",
+          "values": "1 1 1 1 stale"
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "ALERTS{alertname=\"ArgoCDDegraded\",alertstate=\"firing\"}",
+          "eval_time": "3m",
+          "exp_samples": [
+            {
+              "labels": "ALERTS{alertname=\"ArgoCDDegraded\",alertstate=\"firing\",severity=\"critical\"}",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "expr": "ALERTS{alertname=\"ArgoCDDegraded\",alertstate=\"firing\"}",
+          "eval_time": "4m",
+          "exp_samples": []
+        }
+      ]
     }
   ]
 }

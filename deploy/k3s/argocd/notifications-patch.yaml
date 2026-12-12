@@ -1,0 +1,27 @@
+# argocd-notifications-cm에 merge patch로 적용한다. 토큰은 별도 Secret에서 읽는다.
+data:
+  service.webhook.happygallery-github: |
+    url: https://api.github.com
+    headers:
+      - name: Authorization
+        value: Bearer $happygallery-github-token
+      - name: Content-Type
+        value: application/json
+  template.happygallery-status: |
+    webhook:
+      happygallery-github:
+        method: POST
+        path: /repos/ljkhyeong/happyGallery/statuses/{{.app.status.operationState.syncResult.revision}}
+        body: |
+          {
+            "context": "Argo CD / production",
+            "state": "{{if eq .app.status.operationState.phase "Succeeded"}}success{{else if eq .app.status.operationState.phase "Running"}}pending{{else}}failure{{end}}",
+            "description": "happygallery {{.app.status.operationState.phase}}"
+          }
+  trigger.happygallery-rollout: |
+    - when: app.metadata.name == 'happygallery' and app.status.operationState?.syncResult?.revision != nil and app.status.operationState.syncResult.revision != '' and app.status.operationState.phase == 'Running'
+      send: [happygallery-status]
+    - when: app.metadata.name == 'happygallery' and app.status.operationState?.syncResult?.revision != nil and app.status.operationState.syncResult.revision != '' and app.status.operationState.phase in ['Failed', 'Error']
+      send: [happygallery-status]
+    - when: app.metadata.name == 'happygallery' and app.status.operationState?.phase == 'Succeeded' and app.status.operationState.syncResult?.revision == app.status.sync.revision and app.status.sync.status == 'Synced' and app.status.health.status == 'Healthy'
+      send: [happygallery-status]

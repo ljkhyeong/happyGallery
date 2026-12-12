@@ -1,0 +1,17 @@
+name: Weekly Regression
+on:
+  schedule:
+    - cron: '10 17 * * 6' # 일요일 02:10 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  regression:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    with:
+      production_candidate: true
+      full_e2e: true

@@ -15,6 +15,9 @@ on:
         description: 호출 잡이 취소 범위를 관리하면 공용 CI의 실행 그룹을 분리한다.
         type: boolean
         default: false
+      full_e2e:
+        type: boolean
+        default: false
       production_release:
         type: boolean
         default: false
@@ -22,9 +25,9 @@ on:
         type: boolean
         default: false
     outputs:
-      security_failed:
-        description: 이미지 보안 검사가 취약점으로 실패해 패치 검토가 필요한지 여부
-        value: ${{ jobs.container-security.outputs.security_failed }}
+      docs_only:
+        description: 문서만 변경되어 운영 이미지가 필요 없는지 표시한다.
+        value: ${{ jobs.compatibility.outputs.docs_only }}
 
 concurrency:
   # Production은 validate 잡만 취소한다. 전체 실행의 잠금이 게시 단계까지 이어지지 않게 분리한다.
@@ -38,6 +41,8 @@ permissions:
 jobs:
   compatibility:
     name: Rolling Compatibility
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -52,9 +57,9 @@ jobs:
           cache-dependency-path: deploy/k3s/scripts/requirements.txt
       - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
       - name: Check source compatibility before builds
+        id: scope
         env:
-          GH_TOKEN: ${{ github.token }}
-          PRODUCTION_RELEASE: ${{ inputs.production_release }}
+          INITIAL_RELEASE_SHA: ${{ vars.INITIAL_RELEASE_SHA }}
         run: python3 deploy/k3s/scripts/ci_compatibility.py
 
   agent-feedback:
@@ -126,6 +131,7 @@ jobs:
 
   backend-package:
     needs: compatibility
+    if: needs.compatibility.outputs.docs_only == 'false'
     name: Backend Package & Module Checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -171,6 +177,7 @@ jobs:
 
   backend-tests:
     needs: compatibility
+    if: needs.compatibility.outputs.docs_only == 'false'
     name: Backend Tests (${{ matrix.module }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -210,23 +217,11 @@ jobs:
             build/reports/profile/
           retention-days: 7
 
-  backend:
-    name: Backend Build & Test
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    needs: [backend-package, backend-tests]
-    if: always()
-    steps:
-      - name: Require every backend check
-        env:
-          PACKAGE_RESULT: ${{ needs.backend-package.result }}
-          TEST_RESULT: ${{ needs.backend-tests.result }}
-        run: test "$PACKAGE_RESULT" = success && test "$TEST_RESULT" = success
-
   frontend:
     needs: compatibility
+    if: needs.compatibility.outputs.docs_only == 'false'
     name: Frontend Build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
@@ -251,7 +246,22 @@ jobs:
           npm run api:check
           npm run build
 
+      - name: SEO Contract Checks
+        working-directory: frontend
+        run: npm run test:seo
+      - name: Upload SEO diagnostics
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: seo-contract-diagnostics
+          path: |
+            frontend/seo-report/
+            frontend/test-results/
+          retention-days: 7
+
   deployment-config:
+    needs: compatibility
+    if: needs.compatibility.outputs.docs_only == 'false'
     name: Deployment Configuration
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -268,42 +278,32 @@ jobs:
       - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
 
       - name: Validate deployment manifests and CSP
-        run: ./deploy/k3s/scripts/validate.sh
-
-  seo:
-    name: SEO Contract Checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Build and check production SSR contracts
-        working-directory: frontend
         run: |
-          npm ci
-          npm run build
-          npm run test:seo
-      - name: Upload SEO diagnostics
-        if: always()
+          mkdir -p "$RUNNER_TEMP/manifests"
+          CI_MANIFEST_DIR="$RUNNER_TEMP/manifests" ./deploy/k3s/scripts/validate.sh
+      - name: Kubernetes 설정의 HIGH·CRITICAL 항목 보고
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: config
+          scan-ref: ${{ runner.temp }}/manifests
+          severity: HIGH,CRITICAL
+          exit-code: '0'
+          format: table
+          output: k8s-trivy.txt
+      - name: 설정 검사 보고서 보관
+        if: always() && hashFiles('k8s-trivy.txt') != ''
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: seo-contract-diagnostics
-          path: |
-            frontend/seo-report/
-            frontend/test-results/
+          name: k8s-trivy
+          path: k8s-trivy.txt
           retention-days: 7
+          if-no-files-found: error
 
   e2e-smoke:
     name: Browser Smoke E2E
     # Playwright 1.58.2는 Ubuntu 26.04의 Chromium 설치를 지원하지 않는다.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: ${{ inputs.full_e2e && 45 || 15 }}
     needs: backend-package
     services:
       mysql:
@@ -354,6 +354,11 @@ jobs:
           name: application-jar
           path: bootstrap/build/libs
 
+      - name: Chromium 다운로드 캐시
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu24-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
       - name: Install frontend and Chromium
         working-directory: frontend
         run: |
@@ -377,12 +382,23 @@ jobs:
             -o /dev/null http://127.0.0.1:8080/actuator/health \
             || { cat /tmp/happygallery-e2e-app.log; exit 1; }
 
-      - name: Run smoke browser paths
+      - name: 브라우저 시나리오 실행
         working-directory: frontend
         env:
           CI: "true"
           PLAYWRIGHT_BACKEND_URL: http://127.0.0.1:8080/api/v1
-        run: npm run e2e
+        run: npm run ${{ inputs.full_e2e && 'e2e:full -- --grep-invert @seo' || 'e2e' }}
+
+      - name: 테스트 DB를 네트워크가 차단된 MySQL에 복원해 검사
+        if: inputs.full_e2e
+        shell: bash
+        env:
+          MYSQL_SERVICE: ${{ job.services.mysql.id }}
+        run: |
+          docker exec "$MYSQL_SERVICE" sh -ec '
+            export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+            exec mysqldump --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF --databases happygallery
+          ' | gzip | bash deploy/k3s/scripts/rehearse-mysql.sh
 
       - name: Upload browser diagnostics
         if: always()
@@ -401,8 +417,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [backend-package, frontend]
-    outputs:
-      security_failed: ${{ steps.scan.outputs.security-failed }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -436,6 +450,19 @@ jobs:
           SECURITY_PASSED: ${{ steps.scan.outputs.passed }}
         run: test "$SECURITY_PASSED" = true
 
+      - name: 게시할 이미지의 CycloneDX SBOM 생성
+        if: inputs.production_release
+        run: |
+          for component in app frontend; do
+            trivy image --image-src docker --format cyclonedx --output "$component.cdx.json" "happygallery-$component:production"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: inputs.production_release
+        with:
+          name: sbom-${{ github.sha }}
+          path: '*.cdx.json'
+          retention-days: 90
+          if-no-files-found: error
       - name: Export scanned production images
         if: inputs.production_release
         run: |
@@ -457,11 +484,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     if: always()
-    needs: [compatibility, agent-feedback, dependency-review, dependency-policy, backend, frontend, deployment-config, seo, e2e-smoke, container-security]
+    needs: [compatibility, agent-feedback, dependency-review, dependency-policy, backend-package, backend-tests, frontend, deployment-config, e2e-smoke, container-security]
     steps:
       - name: Require all applicable checks
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          DOCS_ONLY: ${{ needs.compatibility.outputs.docs_only }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           python3 - <<'PYTHON'
@@ -469,6 +497,9 @@ jobs:
           skipped = set()
           if os.environ['EVENT_NAME'] != 'pull_request':
               skipped.add('dependency-review')
+          if os.environ.get('DOCS_ONLY') == 'true':
+              skipped.update({'backend-package', 'backend-tests', 'frontend', 'deployment-config',
+                              'e2e-smoke', 'container-security'})
           failed = {name: job['result'] for name, job in json.loads(os.environ['NEEDS_JSON']).items()
                     if job['result'] != ('skipped' if name in skipped else 'success')}
           if failed:
