@@ -11,6 +11,10 @@ on:
         default: false
   workflow_call:
     inputs:
+      caller_controls_concurrency:
+        description: 호출 잡이 취소 범위를 관리하면 공용 CI의 실행 그룹을 분리한다.
+        type: boolean
+        default: false
       production_release:
         type: boolean
         default: false
@@ -23,7 +27,8 @@ on:
         value: ${{ jobs.container-security.outputs.security_failed }}
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Production은 validate 잡만 취소한다. 전체 실행의 잠금이 게시 단계까지 이어지지 않게 분리한다.
+  group: ci-${{ github.workflow }}-${{ inputs.caller_controls_concurrency && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
