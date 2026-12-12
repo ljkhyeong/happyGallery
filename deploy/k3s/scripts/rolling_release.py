@@ -185,6 +185,12 @@ def changed_fields(old, fresh, path=''):
     return [path]
 
 
+def protected_application_changes(old, fresh):
+    return [field for field in changed_fields(old, fresh)
+            if any(field == prefix or field.startswith(prefix + '.') or prefix.startswith(field + '.')
+                   for prefix in PROTECTED_APPLICATION_PATHS)]
+
+
 def validate_source_compatibility(repository, old, new, paths):
     errors = []
     reset = schema_reset_id(repository, old, new, paths)
@@ -196,7 +202,7 @@ def validate_source_compatibility(repository, old, new, paths):
     for path in (p for p in paths if p.endswith('.yml')):
         left, right = [yaml.load(git_blob(repository, revision, path), Loader=StrictLoader) for revision in (old, new)]
         left = reviewed.get(path, left)
-        protected = [field for field in changed_fields(left, right) if any(field == prefix or field.startswith(prefix + '.') or prefix.startswith(field + '.') for prefix in PROTECTED_APPLICATION_PATHS)]
+        protected = protected_application_changes(left, right)
         if protected:
             errors.append(f'보호 설정 별도 전환 필요: {path}: {", ".join(protected)}')
     for review_path in (p for p in paths if p.startswith('deploy/k3s/migration-reviews/') and not reset):
