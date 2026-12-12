@@ -7,7 +7,7 @@ test.afterEach(async () => { await clearSsrUpstreamFixtures(); });
 
 for (const action of ["로그인", "회원가입"] as const) {
   for (const cached of [false, true]) {
-    test(`@identity ${action} 소셜 인증에서 ${cached ? "캐시 복원" : "뒤로가기"} 후 모든 버튼으로 재시도한다`, async ({ page }) => {
+    test(`@smoke @identity ${action} 소셜 인증에서 ${cached ? "캐시 복원" : "뒤로가기"} 후 모든 버튼으로 재시도한다`, async ({ page }) => {
       await replaceSsrUpstreamFixtures(...homeSsrFixtures({ workshop: { name: "해피갤러리" } }));
       const returnTo = "/bookings/new?classId=42";
       const path = `${action === "로그인" ? "/login" : "/signup"}?${new URLSearchParams({ redirect: returnTo })}`;

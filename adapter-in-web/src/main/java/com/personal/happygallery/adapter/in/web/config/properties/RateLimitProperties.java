@@ -26,7 +26,6 @@ public record RateLimitProperties(
             @Valid @NotNull Rule customerLogin,
             @Valid @NotNull Rule customerSignup,
             @Valid @NotNull Rule adminLogin,
-            @Valid @NotNull Rule adminSetup,
             @Valid @NotNull Rule adminApi,
             @Valid @NotNull Rule socialLogin,
             @Valid @NotNull Rule paymentPrepare,

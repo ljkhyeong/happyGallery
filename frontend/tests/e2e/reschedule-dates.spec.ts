@@ -78,7 +78,7 @@ async function openBooking(page: Page, member: boolean, options = { upcomingFail
   return { changes, panel: page.locator(".card").filter({ has: page.getByText("예약 변경", { exact: true }) }) };
 }
 
-test("회원은 현재 인원이 모두 이동 가능한 날짜만 골라 예약을 변경한다", async ({ page }, testInfo) => {
+test("@smoke 회원은 현재 인원이 모두 이동 가능한 날짜만 골라 예약을 변경한다", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const { panel, changes } = await openBooking(page, true);
   const calendarLink = page.getByRole("link", { name: "Google 캘린더에 추가" });
@@ -100,7 +100,10 @@ test("회원은 현재 인원이 모두 이동 가능한 날짜만 골라 예약
   await expect(quickDates.locator('[data-booking-date="2099-01-14"]')).toHaveAttribute("aria-pressed", "true");
   await expect(panel.getByLabel("변경할 날짜")).toHaveValue("2099-01-14");
   await expect(panel.locator("[data-slot-id]")).toHaveCount(2);
+  await expect(panel.locator('[data-slot-id="72"]')).toHaveAttribute("aria-pressed", "false");
   await panel.locator('[data-slot-id="72"]').click();
+  await expect(panel.locator('[data-slot-id="72"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.locator('[data-slot-id="73"]')).toHaveAttribute("aria-pressed", "false");
   await page.screenshot({ path: testInfo.outputPath("desktop.png"), fullPage: true });
   await panel.getByRole("button", { name: "선택한 시간으로 변경" }).click();
   await expect(page.getByText("회원 예약이 변경되었습니다.", { exact: true })).toBeVisible();
@@ -110,7 +113,7 @@ test("회원은 현재 인원이 모두 이동 가능한 날짜만 골라 예약
   await expect(panel.getByRole("button", { name: "선택한 시간으로 변경" })).toBeDisabled();
 });
 
-test("비회원은 날짜·시간 조회 실패를 재시도하고 직접 입력한 날짜도 조회한다", async ({ page }, testInfo) => {
+test("@smoke 비회원은 날짜·시간 조회 실패를 재시도하고 직접 입력한 날짜도 조회한다", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const options = { upcomingFailure: true, dateFailure: true, noUpcoming: false };
   const { panel, changes } = await openBooking(page, false, options);

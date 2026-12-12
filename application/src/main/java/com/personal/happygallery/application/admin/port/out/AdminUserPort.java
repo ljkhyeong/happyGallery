@@ -17,6 +17,4 @@ public interface AdminUserPort {
     Optional<AdminUser> findByIdForUpdate(Long id);
 
     <S extends AdminUser> S save(S adminUser);
-
-    long count();
 }

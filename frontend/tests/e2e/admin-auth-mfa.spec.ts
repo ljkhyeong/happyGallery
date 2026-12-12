@@ -52,11 +52,14 @@ test("P8-MFA @admin 운영 MFA 미등록 관리자는 등록과 복구 코드 �
   await expect(page.getByRole("tab", { name: "오늘 할 일" })).toHaveCount(0);
   await page.getByRole("button", { name: "2단계 인증 설정" }).click();
   await expect(page.getByText("JBSWY3DPEHPK3PXP")).toBeVisible();
+  await expect(page.getByRole("img", { name: "인증 앱 등록 QR 코드" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "인증 앱에서 열기" })).toBeVisible();
 
   await page.getByLabel("인증 앱의 6자리 코드").fill("123456");
   await page.getByRole("button", { name: "등록 확인" }).click();
 
   await expect(page.getByText("aaaa-bbbb-cccc-0001")).toBeVisible();
+  await expect(page.getByRole("img", { name: "인증 앱 등록 QR 코드" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "보관 완료, 다시 로그인" })).toBeVisible();
 });
 

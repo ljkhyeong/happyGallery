@@ -119,6 +119,8 @@ Authorization: Bearer {token}
 
 - 등록 시작 응답은 `Cache-Control: no-store`이며, 비밀키는 인증 앱에 등록한 뒤 별도 보관하지 않는다.
 - 서버는 비밀키를 AES-GCM 암호문으로 저장한다. 등록 시작만으로 MFA를 활성화하지 않는다.
+- 관리자 화면은 `provisioningUri`를 브라우저 안에서 QR 코드로 변환해 표시한다. 외부 QR 이미지 API는 호출하지 않으며, QR 코드를 사용할 수 없는 경우 `secret`을 시간 기반 인증 앱에 직접 입력한다.
+- 인증 앱 열기 후 2.5초 동안 창 전환이 없으면 앱 연결 실패 안내를 띄운다. 포커스 이동·페이지 숨김·페이지 이동·등록 화면 종료 시 대기를 취소한다. 이는 설치 여부의 확정 판정이 아닌 연결 실패 추정이며, QR 코드와 직접 입력을 대체 경로로 제공한다.
 
 ```http
 POST /api/v1/admin/auth/mfa/enrollment/confirm
@@ -165,7 +167,7 @@ Content-Type: application/json
   성공 응답을 받으면 로컬 토큰과 관리자 캐시를 먼저 제거한 뒤 새 로그인·MFA 등록을 안내한다.
 - 로그인·MFA 확인과 같은 fail-closed IP 처리율 제한을 공유하며 기본값은 분당 5회다. Redis 제한 상태를
   확인할 수 없으면 현재 비밀번호 BCrypt 검증과 관리자 행 잠금에 진입하지 않고 `503`으로 거절한다.
-- 인증 앱과 모든 복구 코드를 함께 잃었을 때의 자동 복구는 지원하지 않는다. `ADMIN_SETUP_TOKEN`을 재사용하거나 DB에서 MFA를 직접 해제하지 않는다. 별도 검토된 오프라인 복구 기능을 배포하기 전까지 관리자 접근을 복구할 수 없으므로 복구 코드는 MFA 등록 직후 별도 장소에 보관한다.
+- 인증 앱과 모든 복구 코드를 함께 잃었을 때의 자동 복구는 지원하지 않는다. DB에서 MFA를 직접 해제하지 않는다. 별도 검토된 오프라인 복구 기능을 배포하기 전까지 관리자 접근을 복구할 수 없으므로 복구 코드는 MFA 등록 직후 별도 장소에 보관한다.
 
 ```http
 POST /api/v1/admin/auth/logout
@@ -198,43 +200,12 @@ Content-Type: application/json
 - 관리자 클라이언트는 `401 INVALID_CREDENTIALS`를 폼 입력 오류로 표시하고 현재 관리자 세션과 입력값을
   유지한다. 실제 세션 만료·폐기를 뜻하는 `401 UNAUTHORIZED`만 로컬 관리자 토큰을 제거한다.
 
-#### 최초 관리자 계정 생성
+#### 관리자 계정 등록
 
-- `admin_user`가 비어 있고 `app.admin.setup.token`(`ADMIN_SETUP_TOKEN`)이 설정된 동안에만 노출된다.
-- 최초 관리자 계정 생성 경로는 관리자 Bearer 인증 없이 호출할 수 있지만, `RateLimitFilter`의 `admin-setup-per-minute` 별도 제한(기본 5/min)을 적용한다.
-- 초기 설정 토큰이 비어 있거나 이미 관리자 계정이 생성된 뒤에는 엔드포인트를 `404 NOT_FOUND`로 숨긴다.
-
-```http
-GET /api/v1/admin/setup/status
-```
-
-```json
-{ "required": true }
-```
-
-- 성공: `200 OK`
-
-```http
-POST /api/v1/admin/setup
-Content-Type: application/json
-
-{
-  "token": "one-time-setup-token",
-  "username": "admin",
-  "password": "admin123456"
-}
-```
-
-- 성공: `201 Created`
-- 실패:
-  - `401 UNAUTHORIZED` — 초기 설정 토큰 불일치
-  - `404 NOT_FOUND` — 초기 관리자 계정 생성 비활성(토큰 없음 또는 이미 관리자 계정 존재)
-  - `409 EMAIL_ALREADY_EXISTS` — 같은 username이 이미 존재
-- 운영 규칙:
-  - `username`은 개인 이메일·실명 대신 3~50자의 영문, 숫자, `.`, `_`, `-`로 구성한 운영 식별자를 사용한다.
-- 계정 생성 직후 `status.required`는 `false`가 된다.
-- 동시에 여러 설정 요청이 들어와도 DB의 단일 setup 잠금 행으로 직렬화하며 한 요청만 생성에 성공한다.
-- 운영자는 최초 관리자 계정 생성이 끝나면 즉시 `ADMIN_SETUP_TOKEN`을 제거한다.
+- 관리자 계정 생성 HTTP API는 제공하지 않는다. 최초 설정 API와 상태 조회 API는 제거했다.
+- 운영자가 `admin_user`에 고유한 아이디와 BCrypt 비밀번호 해시를 직접 등록한다. 계정 수는 1개로 제한하지 않는다.
+- 계정별 운영 MFA 등록 정책과 기존 로그인·비밀번호 변경 계약은 유지한다.
+- 등록 절차는 [운영 안내](../../../deploy/k3s/README.md#관리자-계정-등록)를 따른다.
 
 #### API Key 폴백
 
@@ -787,7 +758,7 @@ Content-Type: application/json
   - 공백 카테고리는 미입력과 동일하게 처리한다.
   - `price`는 1원 이상 `9,007,199,254,740,991원` 이하의 정수다. 상한은 웹 클라이언트가 원 단위 금액을 정밀도 손실 없이 전달할 수 있는 기술 경계다.
   - `description`, `imageUrl`, `specification`, `careInstructions`는 선택값이며 `imageUrl`은 `/`로 시작하는 서비스 경로 또는 `http(s)` URL이어야 한다.
-  - `MADE_TO_ORDER`는 `specification`과 1~180일 `productionLeadDays`가 필수다. `READY_STOCK`은 `productionLeadDays=null`이어야 한다.
+  - `MADE_TO_ORDER`는 `specification`과 1~180일 `productionLeadDays`가 필수다. `READY_STOCK`은 `productionLeadDays=null`이어야 하고 1 이상의 초기 `quantity`가 필수다(없거나 0이면 `400 INVALID_INPUT`).
   - 주문제작은 선택형 옵션 그룹 최대 3개, 직접입력형 최대 5개, 전체 조합 최대 500개다. 선택 그룹은 미선택 조합을 포함하며 각 variant에 선택값, 가격 추가금, 재고, 판매 여부를 보낸다.
   - 선택형 옵션이 없는 주문제작 상품은 `optionGroups`, `variants`를 생략하고 `quantity`를 보내면 기본 variant 한 개를 만든다. 기성품의 옵션 배열은 생략하거나 빈 배열로 보낸다.
 
@@ -869,7 +840,7 @@ Content-Type: application/json
 
 - 성공: `200 OK`
 - 에러:
-  - `400 INVALID_INPUT` — 유형 누락, 1 미만 수량, 빈 사유 또는 500자 초과 사유
+  - `400 INVALID_INPUT` — 유형 누락, 1 미만 수량, 빈 사유 또는 500자 초과 사유, 상품 유형과 맞지 않는 `productVariantId`(기성품에 지정하거나 주문제작에 누락)
   - `404 NOT_FOUND` — 상품 재고 미존재
   - `409 INVENTORY_NOT_ENOUGH` — 감소 수량이 현재 재고보다 큼
 - 정책:
@@ -922,7 +893,7 @@ Content-Type: application/json
 
 - 성공: `200 OK` — 저장된 매핑의 불투명 `mappingVersion`과 `PENDING|PROCESSING|SYNCED|FAILED` 동기화 상태, 시도 횟수, 마지막 오류와 완료 시각 반환
 - 최초 등록은 `expectedMappingVersion=null`, 수정은 직전 조회·저장 응답의 `mappingVersion`을 보낸다. 현재 값과 다르면 다른 화면에서 설정이 변경·삭제·재등록된 것이므로 `409 CONFLICT`를 반환하며 자동 병합하지 않는다.
-- 기성품은 `variants=[]`로 보내고 스마트스토어 원상품 재고를 갱신한다.
+- 기성품은 `variants=[]`로 보내고 스마트스토어 원상품 재고를 갱신한다. 기성품에 옵션 번호를 보내거나, 주문제작 상품의 현재 조합을 빠뜨리거나, 옵션 번호를 중복 지정하면 `400 INVALID_INPUT`이다.
 - 주문제작 상품은 관리자 상품 응답에 표시되는 현재 조합을 판매 중지 여부와 관계없이 정확히 한 번씩 보내야 한다. 과거 주문 보존용 조합은 입력하지 않는다. 각 `optionId`는 같은 원상품 안에서 중복할 수 없다.
 - 매핑 응답의 `variants`에는 현재 연결만 반환한다. 같은 원상품에서 옵션 구조 변경 또는 같은 조합의 원격 옵션 번호 변경으로 해제된 연결은 내부에 보존하며 자동 재고 전송에서는 0개를 보낸다. 실패하면 기존 재시도 경로에서 현재·과거 옵션을 함께 다시 전송한다. 현재 조합이 그 원격 옵션 번호를 재사용하면 과거 연결은 제거해 중복 전송하지 않는다. 전체 연동 해제는 보존된 매핑도 제거하며, 원상품 번호를 바꾸는 경우 이전 원상품 판매 상태는 스마트스토어에서 별도로 관리한다.
 - 원상품 번호가 바뀌면 `previousOriginConfirmed=true`가 필수다. 서버는 기존 매핑이 남아 있는 동안 변경 주문을 현재 시점까지 수집하고, 수집 실패·진행 중·남은 페이지가 있으면 `409 CONFLICT`로 저장을 보류한다. 외부 수집 트랜잭션이 끝난 뒤 상품 행을 잠그고 `mappingVersion`을 다시 비교한 경우에만 새 원상품을 저장한다.
@@ -1011,7 +982,7 @@ Content-Type: application/json
 }
 ```
 
-- `MAPPING_REQUIRED|STATUS_REVIEW` 주문만 처리한다. `productId`는 필수이며 기성품의 `productVariantId`는 명시적 `null`, 주문제작 상품은 해당 상품의 옵션 조합 ID가 필수다.
+- `MAPPING_REQUIRED|STATUS_REVIEW` 주문만 처리한다. `productId`는 필수이며 기성품의 `productVariantId`는 명시적 `null`, 주문제작 상품은 해당 상품의 옵션 조합 ID가 필수다. 어기면 `400 INVALID_INPUT`이다.
 - `action`은 남은 주문 수량까지 차감하는 `APPLY_REMAINING`, 현재 차감 수량을 모두 복원하는 `RESTORE_ALL`, 현재 차감을 유지하고 확인만 끝내는 `KEEP_CURRENT`다. 처리 사유는 500자 이하로 필수다.
 - 주문 잠금 안에서 `resolutionVersion`을 다시 비교하며 대상이 바뀌었으면 `409 CONFLICT`를 반환한다. 이미 재고가 반영된 주문은 다른 상품·옵션 조합으로 바꿀 수 없다.
 - 성공하면 상품 연결·재고 변경·`INVENTORY_RESOLVED` 처리 이력을 같은 트랜잭션으로 저장한다. 재고가 부족하면 연결은 유지하고 `STOCK_SHORTAGE`와 거절 이력을 반환 주문에 남긴다.
@@ -4243,7 +4214,7 @@ file={JPEG|PNG|WebP binary}
 | 409 | `CONFLICT` | 주문 승인/픽업/배치, 문의·Q&A 중복 답변 등 현재 상태와 충돌하는 요청 |
 | 409 | `LOCAL_PASSWORD_NOT_SET` | 소셜 전용 회원이 현재 비밀번호 변경을 요청 |
 | 409 | `PHONE_ALREADY_IN_USE` | 회원가입 또는 휴대폰 변경 번호를 다른 회원이 이미 사용 중 |
-| 409 | `EMAIL_ALREADY_EXISTS` | 회원가입·기준 이메일 등록 주소 중복 또는 최초 관리자 username 중복 |
+| 409 | `EMAIL_ALREADY_EXISTS` | 회원가입·기준 이메일 등록 주소 중복 |
 | 410 | `PAYMENT_ATTEMPT_EXPIRED` | 결제 준비 후 30분 안에 confirm을 시작하지 않음 |
 | 410 | `PAYMENT_RESULT_RETENTION_EXPIRED` | 최종 결제 결과의 30일 재조회 보존 기간이 지남 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 요청 본문의 미디어 타입을 처리할 수 없음 |

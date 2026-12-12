@@ -9,9 +9,10 @@ import sys
 import yaml
 from ops_common import StrictLoader, dig, documents, git, run
 from openapi_compatibility import OpenapiCompatibility
+from contract_retirement import RETIREMENT_PATH, reviewed_removals
 
 SCHEMA_RESET_PATH = 'deploy/k3s/schema-reset.json'
-COMPATIBILITY_PATHS = [SCHEMA_RESET_PATH, 'deploy/k3s/migration-reviews',
+COMPATIBILITY_PATHS = [SCHEMA_RESET_PATH, RETIREMENT_PATH, 'deploy/k3s/migration-reviews',
     'bootstrap/src/main/resources/db/migration',
     'bootstrap/src/main/java/com/personal/happygallery/bootstrap/migration',
     'bootstrap/src/main/resources/application.yml', 'bootstrap/src/main/resources/application-prod.yml',
@@ -160,11 +161,12 @@ def validate_expand_migrations(repository, revision, paths, statuses, old=None):
         raise ValueError('\n'.join(errors))
 
 
-def validate_additive_openapi(repository, old, new, paths):
+def validate_additive_openapi(repository, old, new, paths, reviewed=None):
     path = 'docs/PRD/0004_API_계약/openapi3.json'
     if path not in paths:
         return
-    errors = OpenapiCompatibility(json.loads(git_blob(repository, old, path)), json.loads(git_blob(repository, new, path))).differences()
+    left = reviewed[path] if reviewed and path in reviewed else json.loads(git_blob(repository, old, path))
+    errors = OpenapiCompatibility(left, json.loads(git_blob(repository, new, path))).differences()
     if errors:
         raise ValueError('OpenAPI 비호환 변경:\n' + '\n'.join(errors))
 
@@ -186,8 +188,14 @@ def changed_fields(old, fresh, path=''):
 def validate_source_compatibility(repository, old, new, paths):
     errors = []
     reset = schema_reset_id(repository, old, new, paths)
+    retirement, reviewed, applied = None, {}, 0
+    try:
+        retirement, reviewed, applied = reviewed_removals(repository, old, new, paths, git_blob, git_blob_if_present)
+    except (ValueError, RuntimeError, KeyError, TypeError) as error:
+        errors.append(str(error))
     for path in (p for p in paths if p.endswith('.yml')):
         left, right = [yaml.load(git_blob(repository, revision, path), Loader=StrictLoader) for revision in (old, new)]
+        left = reviewed.get(path, left)
         protected = [field for field in changed_fields(left, right) if any(field == prefix or field.startswith(prefix + '.') or prefix.startswith(field + '.') for prefix in PROTECTED_APPLICATION_PATHS)]
         if protected:
             errors.append(f'보호 설정 별도 전환 필요: {path}: {", ".join(protected)}')
@@ -213,13 +221,15 @@ def validate_source_compatibility(repository, old, new, paths):
         except (ValueError, RuntimeError, KeyError, TypeError) as error:
             errors.append(str(error))
     if not reset:
-        for validation in (lambda: validate_expand_migrations(repository, new, paths, git_diff_statuses(repository, old, new), old), lambda: validate_additive_openapi(repository, old, new, paths)):
+        for validation in (lambda: validate_expand_migrations(repository, new, paths, git_diff_statuses(repository, old, new), old), lambda: validate_additive_openapi(repository, old, new, paths, reviewed)):
             try:
                 validation()
             except (ValueError, RuntimeError) as error:
                 errors.append(str(error))
     if errors:
         raise ValueError('\n'.join(errors))
+    if retirement:
+        print(f'검토한 계약 폐기 적용: {retirement} ({applied}개 항목, 일반 호환성 검사는 유지)')
     return reset
 
 

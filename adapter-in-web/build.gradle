@@ -50,6 +50,8 @@ tasks.register('restDocsTest', Test) {
 
 tasks.named('test') {
 	useJUnitPlatform { excludeTags 'restdocs', 'openapi' }
+	// CI 로그에서도 복수 assertion의 실패 원인을 확인한다.
+	testLogging { exceptionFormat = 'full' }
 }
 
 tasks.register('openApiTest', Test) {
