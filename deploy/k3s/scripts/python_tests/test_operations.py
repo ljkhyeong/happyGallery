@@ -223,22 +223,26 @@ class GitopsTest(unittest.TestCase):
             self.assertNotEqual(before, release.manifest_digest(path))
 
     def test_CI는_PR기준과_GitOps승격기준을_구분한다(self):
-        def forbidden(_):
-            self.fail('배포 이력을 조회하면 안 됩니다.')
-        self.assertEqual(SHA, ci.baseline({'pull_request': {'base': {'sha': SHA}}}, False, 'owner/repo', api=forbidden))
-        self.assertEqual(SHA, ci.baseline({}, True, 'owner/repo', api=forbidden, published_source=SHA))
-        self.assertEqual(SHA, ci.baseline({'before': SHA}, False, 'owner/repo', api=forbidden))
-        with self.assertRaises(ValueError):
-            ci.baseline({}, True, 'owner/repo', published_source='invalid')
-        with self.assertRaises(ValueError):
-            ci.baseline({}, True, 'owner/repo', api=lambda _: [{'workflow_runs': []}])
+        other = 'b' * 40
+        self.assertEqual(SHA, ci.baseline({'pull_request': {'base': {'sha': SHA}}}, other))
+        for event in ({}, {'before': other}, {'schedule': 'daily'}):
+            self.assertEqual(SHA, ci.baseline(event, SHA))
+            for missing in ('invalid', None):
+                with self.assertRaises(ValueError):
+                    ci.baseline(event, missing)
 
-    def test_건너뛴_배포를_성공기준으로_선택하지_않는다(self):
-        def api(path):
-            if '/workflows/' in path:
-                return [{'workflow_runs': [{'id': 3, 'updated_at': '2026-12-03', 'head_sha': 'c' * 40}, {'id': 1, 'updated_at': '2026-12-01', 'head_sha': SHA}]}]
-            return [{'jobs': [{'name': 'Roll out production', 'conclusion': 'skipped' if '/3/' in path else 'success'}]}]
-        self.assertEqual(SHA, ci.baseline({'before': 'b' * 40}, True, 'owner/repo', api=api))
+    def test_최초_설치_기준은_브랜치가_없을_때만_허용한다(self):
+        with patch.dict(os.environ, INITIAL_RELEASE_SHA=SHA), patch.object(ci, 'run') as probe:
+            probe.return_value.returncode = 1
+            self.assertEqual(SHA, ci.published_sha())
+            probe.return_value.returncode = 0
+            with patch.object(ci, 'git', return_value='{}'), self.assertRaises(KeyError):
+                ci.published_sha()
+
+    def test_문서_생략은_명시적_목록에만_적용한다(self):
+        self.assertTrue(ci.docs_only(['HANDOFF.md', 'docs/ADR/test.md']))
+        for paths in ([], ['docs/PRD/openapi3.json'], ['README.md', 'app.java'], ['frontend/a.md']):
+            self.assertFalse(ci.docs_only(paths))
 
 
 class RenovatePolicyTest(unittest.TestCase):

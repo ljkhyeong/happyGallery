@@ -22,7 +22,7 @@ jobs:
 
   publish:
     name: Publish verified production images
-    if: github.ref == 'refs/heads/main' && vars.CD_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && vars.CD_ENABLED == 'true' && needs.validate.outputs.docs_only == 'false'
     needs: validate
     concurrency:
       group: production-images-main
