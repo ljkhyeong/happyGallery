@@ -84,6 +84,22 @@ OpenAPI는 실제 속성 이름과 문서 키를 구분한다. `properties.descr
 
 단일 활성 기록 [contract-retirement.json](contract-retirement.json)에 새 `id`, 기준 커밋 `baseline`, 검토 근거와 `removals`를 적는다. 각 항목은 파일·객체 키 경로·기준 항목의 SHA-256으로 고정한다. 해시는 `ops_common.fingerprint`가 사용하는 정규화 JSON(UTF-8, 키 정렬, 공백 없는 구분자) 기준이다.
 
+기록은 생성 명령으로 준비한다. 먼저 API·설정 코드를 변경하고, API를 변경했다면 `./gradlew --no-daemon :adapter-in-web:openapi3`로 계약을 재생성한다. 프로젝트 Python 의존성은 [requirements.txt](scripts/requirements.txt)를 따른다.
+
+```bash
+git fetch origin main
+python3 deploy/k3s/scripts/prepare_contract_retirement.py --name remove-old-api
+```
+
+기본 비교 기준은 `origin/main`이며 다른 버전과 비교하려면 `--base <커밋 또는 브랜치>`를 지정한다. 삭제된 전체 API 경로·전용 schema·보호 설정을 자동으로 찾고, 기준 SHA·서울 날짜를 붙인 전환 ID·항목별 해시·범위를 채운다. 화면에 표시된 대상을 확인한 뒤 다음 네 질문에 답하면 JSON을 저장한다.
+
+1. 폐기 이유
+2. 기존 호출자·구버전 영향과 전환 방법
+3. 문제 발생 시 복구 방법
+4. 실행한 검증과 결과
+
+작성 중인 기록은 기본적으로 보존한다. 내용을 교체하려면 보존 여부를 확인한 뒤 `--overwrite`를 지정한다. 입력 취소·입력 중 대상 변경·남은 schema 참조·그 밖의 API/보호 설정 비호환 변경이 있으면 저장하지 않는다. 생성 명령은 검토 근거를 대신 작성하거나 CI 예외를 확대하지 않으며, 생성된 diff 검토와 기존 검증은 그대로 필요하다.
+
 - 기준 커밋과 실제 비교 기준에 항목이 있으면 둘 다 해시가 일치해야 한다. 후보 소스에서는 항목이 완전히 없어야 한다. API의 개별 필드 변경을 폐기로 처리할 수 없다.
 - 검토한 항목만 비교 기준에서 제외하고 나머지 API·보호 설정·migration·워크로드 검사는 유지한다. 검토하지 않은 다른 삭제나 MFA 설정 변경은 계속 차단한다. 폐기 schema를 참조하는 새 계약도 차단한다.
 - 기록이 추가·교체된 소스 전환에서만 적용한다. 동일 `id`의 내용 변경과 기록 삭제를 거절한다. 다음 배포에서 기록이 그대로면 폐기 예외를 적용하지 않으므로 상시 허용 목록으로 재사용할 수 없다. 새 폐기는 새 `id`와 검토 근거가 필요하며 이전 기록은 Git 이력에 남는다.
