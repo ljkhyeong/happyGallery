@@ -20,7 +20,7 @@ for (const action of ["로그인", "회원가입"] as const) {
           if (cached) return route.fulfill({ status: 204 });
           // 새 문서로 이동한 뒤 실제 브라우저 뒤로가기로 복귀한다.
           return route.fulfill({
-            contentType: "text/html",
+            contentType: "text/html; charset=utf-8",
             body: "<!doctype html><html lang='ko'><title>소셜 인증</title><h1>제공자 동의 화면</h1></html>",
           });
         }
