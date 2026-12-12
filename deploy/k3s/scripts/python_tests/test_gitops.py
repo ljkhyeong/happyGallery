@@ -132,34 +132,124 @@ class GitopsFlowTest(unittest.TestCase):
         self.assertEqual(generated['manifest_sha256'], release.manifest_digest(path))
         self.assertEqual(['PreSync', 'PostSync', 'SyncFail'], [doc['metadata']['annotations']['argocd.argoproj.io/hook'] for doc in documents(self.root / 'hooks.yaml')])
 
-    def test_게시가_소스와_배포이력을_보존하고_오래된_main을_거절한다(self):
-        remote, source = self.root / 'remote.git', self.root / 'source'
-        git(self.root, 'init', '--bare', '-q', str(remote))
-        git(self.root, 'init', '-q', '-b', 'main', str(source))
-        git(source, 'config', 'user.name', '검사')
-        git(source, 'config', 'user.email', 'test@example.org')
-        git(source, 'remote', 'add', 'origin', str(remote))
-        def commit(content):
-            (source / 'source.txt').write_text(content)
-            git(source, 'add', 'source.txt')
-            git(source, 'commit', '-qm', content)
-            git(source, 'push', '-q', 'origin', 'main')
-            return git(source, 'rev-parse', 'HEAD')
-        first = commit('first')
-        output = self.root / 'release'
-        output.mkdir()
+class GitopsPublicationTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='hg-publication-', dir='/tmp')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.remote, self.source = self.root / 'remote.git', self.root / 'source'
+        git(self.root, 'init', '--bare', '-q', str(self.remote))
+        git(self.root, 'init', '-q', '-b', 'main', str(self.source))
+        git(self.source, 'config', 'user.name', '검사')
+        git(self.source, 'config', 'user.email', 'test@example.org')
+        git(self.source, 'remote', 'add', 'origin', str(self.remote))
+        self.output = self.root / 'release'
+        self.output.mkdir()
         for name in ('manifests.yaml', 'hooks.yaml', 'release.json'):
-            (output / name).write_text(name)
-        command = publication.git
-        with patch.object(publication, 'git', lambda *args, **kwargs: command('-C', str(source), *args, **kwargs)):
-            publication.publish(output, first)
-            previous = git(source, 'ls-remote', 'origin', 'refs/heads/gitops-production').split()[0]
-            self.assertEqual(['production/hooks.yaml', 'production/manifests.yaml', 'production/release.json'], git(source, 'ls-tree', '-r', '--name-only', previous).splitlines())
-            second = commit('second')
-            with self.assertRaises(ValueError):
-                publication.publish(output, first)
-            publication.publish(output, second)
-            current = git(source, 'ls-remote', 'origin', 'refs/heads/gitops-production').split()[0]
-            git(source, 'merge-base', '--is-ancestor', previous, current)
-            git(source, 'merge-base', '--is-ancestor', second, current)
-            self.assertNotEqual(previous, current)
+            (self.output / name).write_text(name)
+        self.original_git = publication.git
+        patched = patch.object(publication, 'git', self.command)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def command(self, *args, **kwargs):
+        return self.original_git('-C', str(self.source), *args, **kwargs)
+
+    def commit(self, content):
+        (self.source / 'source.txt').write_text(content)
+        git(self.source, 'add', 'source.txt')
+        git(self.source, 'commit', '-qm', content)
+        git(self.source, 'push', '-q', 'origin', 'main')
+        return git(self.source, 'rev-parse', 'HEAD')
+
+    def desired(self):
+        rows = git(self.source, 'ls-remote', 'origin', 'refs/heads/gitops-production').split()
+        return rows[0] if rows else None
+
+    def cli(self, sha, *args, ref='refs/heads/main'):
+        return subprocess.run([sys.executable, str(Path(publication.__file__).resolve()), *args],
+                              cwd=self.source, capture_output=True, text=True,
+                              env={**os.environ, 'GITHUB_REF': ref, 'GITHUB_SHA': sha,
+                                   'GITHUB_OUTPUT': str(self.root / 'output'),
+                                   'GITHUB_STEP_SUMMARY': str(self.root / 'summary')})
+
+    def test_최신_게시만_소스와_배포이력을_보존하고_오래된_main은_생략한다(self):
+        first = self.commit('first')
+        self.assertTrue(publication.publish(self.output, first))
+        previous = self.desired()
+        self.assertEqual(['production/hooks.yaml', 'production/manifests.yaml', 'production/release.json'],
+                         git(self.source, 'ls-tree', '-r', '--name-only', previous).splitlines())
+        second = self.commit('second')
+        self.assertFalse(publication.publish(self.output, first))
+        self.assertEqual(previous, self.desired())
+        self.assertTrue(publication.publish(self.output, second))
+        current = self.desired()
+        git(self.source, 'merge-base', '--is-ancestor', previous, current)
+        git(self.source, 'merge-base', '--is-ancestor', second, current)
+        self.assertNotEqual(previous, current)
+
+    def test_commit_생성_중_main이_바뀌면_push하지_않는다(self):
+        first = self.commit('first')
+        publication.publish(self.output, first)
+        previous = self.desired()
+        second = self.commit('second')
+
+        def changed(*args, **kwargs):
+            result = self.command(*args, **kwargs)
+            if args[0] == 'commit-tree':
+                self.commit('third')
+            return result
+
+        with patch.object(publication, 'git', changed):
+            self.assertFalse(publication.publish(self.output, second))
+        self.assertEqual(previous, self.desired())
+
+    def test_비어있거나_잘못된_main_응답은_생략으로_처리하지_않는다(self):
+        for response in ('', 'broken refs/heads/main', SHA + ' refs/heads/other'):
+            with self.subTest(response=response), patch.object(publication, 'git', return_value=response):
+                with self.assertRaisesRegex(ValueError, '원격 main'):
+                    publication.current_source(SHA)
+
+    def test_원격_조회와_push_실패는_실패로_전달한다(self):
+        sha = self.commit('first')
+        with patch.object(publication, 'git', side_effect=RuntimeError('원격 인증 실패')):
+            with self.assertRaisesRegex(RuntimeError, '인증 실패'):
+                publication.publish(self.output, sha)
+
+        def rejected(*args, **kwargs):
+            if args[0] == 'push':
+                raise RuntimeError('게시 권한 없음')
+            return self.command(*args, **kwargs)
+
+        with patch.object(publication, 'git', rejected):
+            with self.assertRaisesRegex(RuntimeError, '게시 권한'):
+                publication.publish(self.output, sha)
+        self.assertIsNone(self.desired())
+
+    def test_CLI는_대체된_실행을_정상_생략하고_Actions_출력에_남긴다(self):
+        first = self.commit('first')
+        self.commit('second')
+        for args, name in [(('--check-source',), 'current'), ((str(self.output),), 'promoted')]:
+            with self.subTest(mode=name):
+                result = self.cli(first, *args)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn(name + '=false', (self.root / 'output').read_text())
+                self.assertIn('게시 생략', (self.root / 'summary').read_text())
+                self.assertIsNone(self.desired())
+
+    def test_CLI의_게시완료_출력은_실제_GitOps_갱신과_일치한다(self):
+        sha = self.commit('first')
+        result = self.cli(sha, str(self.output))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual('promoted=true\n', (self.root / 'output').read_text())
+        self.assertIn('GitOps 게시 완료', (self.root / 'summary').read_text())
+        self.assertIsNotNone(self.desired())
+
+    def test_CLI의_조회실패와_main_외_실행은_성공으로_보고하지_않는다(self):
+        sha = self.commit('first')
+        result = self.cli(sha, '--check-source', ref='refs/pull/1/merge')
+        self.assertNotEqual(0, result.returncode)
+        git(self.source, 'remote', 'set-url', 'origin', str(self.root / 'missing.git'))
+        result = self.cli(sha, '--check-source')
+        self.assertNotEqual(0, result.returncode)
+        self.assertFalse((self.root / 'output').exists())

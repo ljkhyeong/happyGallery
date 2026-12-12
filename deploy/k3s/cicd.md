@@ -19,6 +19,23 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 
 운영 설정(`CD_ENABLED=true`)이면 보안 검사를 통과한 두 이미지를 `verified-production-images` artifact에 1일 보관한다. 전체 CI가 성공한 뒤 게시 잡이 같은 실행의 archive를 불러와 재빌드 없이 GHCR에 게시한다. 테스트·배포 구성·이미지 검사 중 하나라도 실패하면 게시와 GitOps 승격을 실행하지 않는다. PR·정기 보안 검사·배포 비활성 실행은 운영 게시용 archive를 만들지 않는다. 잡 간 이미지 전달 시간과 캐시 적중에 따른 실제 단축 시간은 GitHub Actions에서 확인한다.
 
+### 검증 취소와 게시 순서
+
+Production 전체를 한 concurrency 그룹으로 묶지 않는다. 새 main 실행은 이전 `validate` 잡만 취소하고 최신 소스를 검증한다. 호출부가 취소를 관리할 때 공용 CI는 `github.run_id`별 그룹을 사용해 게시 단계까지 남은 이전 실행의 잠금과 충돌하지 않는다. PR은 기존 PR별 취소 정책을 유지하고 정기 Security Scan은 이 옵션을 사용하지 않는다.
+
+| 단계 | 새 main 실행의 처리 |
+| --- | --- |
+| `validate` | `production-validate-main`에서 이전 검증을 취소하고 최신 검증 시작 |
+| `publish` | `production-images-main`에서 실행 중 이미지 게시를 완료. 대기 뒤 최신 main을 확인하고 같은 실행의 검사 이미지 게시 |
+| `promote` | `production-gitops-main`에서 실행 중 GitOps 게시를 완료. 대기 뒤와 push 직전에 최신 main 재확인 |
+| Argo CD | Actions 취소와 별개로 기존 진행 중 release 보호·PreSync·PostSync 절차 유지 |
+
+이미지 게시와 GitOps 게시의 대기 실행은 더 최신 대기로 대체될 수 있다. 모든 중간 커밋의 순차 배포를 보장하지 않는다. 검증이 취소·실패하면 게시 잡도 실행하지 않는다. 검증이 끝난 이전 실행이 이미 게시 중이면 새 검증 때문에 중단하지 않는다.
+
+`publish_gitops.py --check-source`의 `current=false` 또는 게시 명령의 `promoted=false`는 소스가 최신 main으로 대체돼 정상 생략됐다는 뜻이다. 원격 SHA 조회 실패·인증 실패·push 오류는 계속 실패로 처리한다. Actions 실행이 성공해도 게시를 생략했을 수 있으므로 Step Summary의 `GitOps 게시 완료`와 `promoted=true`를 확인한다.
+
+push 직전 확인을 통과한 뒤 새 main이 도착하면 다음 검증·게시에서 최신 revision으로 수렴한다. 이미 게시된 GitOps commit이나 진행 중 Argo CD 동기화는 Actions 취소로 되돌리지 않는다.
+
 ## 1. 운영 전환 준비
 
 현재 온라인 백업과 수동 배포가 정상인 기존 단일 노드 k3s에 전환한다. `rolling-deployments.md`의 스키마 초기화 등 미완료 전환이 있으면 먼저 해당 절차를 마친다. Argo CD의 PreSync에도 기존 호환성 검사가 적용된다.
@@ -28,7 +45,7 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 3. 기존 `/etc/happygallery/release.env`의 `ACME_EMAIL`을 GitHub `production` environment 변수 `PRODUCTION_ACME_EMAIL`에 등록한다. 값이 다르면 manifest 비교에서 적용 전에 중단한다.
 4. 아래 Argo CD 설치와 실행기 설치를 마친다. 기존 app/frontend와 runtime Secret·PVC·TLS는 준비돼 있어야 한다.
 5. main 반영 후 `CD_ENABLED=true`로 설정하고 Production을 실행해 첫 배포 브랜치를 만든다. Application을 등록해 자동 동기화를 시작한다.
-6. Argo CD의 PreSync·Sync·PostSync 성공과 `Synced`·`Healthy`, 실제 HTTPS 경로를 확인한다. Actions 성공은 GitOps 승격 완료를 의미한다.
+6. Actions의 `promoted=true`와 Step Summary의 `GitOps 게시 완료`, Argo CD의 PreSync·Sync·PostSync 성공과 `Synced`·`Healthy`, 실제 HTTPS 경로를 확인한다. 최신 소스로 대체돼 생략된 Actions 성공을 게시 완료로 간주하지 않는다.
 7. 전환 성공 후 GitHub의 `CD_SSH_PRIVATE_KEY`·`CD_SSH_KNOWN_HOSTS`·`CD_HOST`·`CD_PORT`·`CD_USER`와 서버의 기존 배포 전용 authorized_keys 행을 정리한다.
 
 운영 Secret 원문은 Git에 넣지 않는다. `production` environment는 main만 허용한다. Actions 기본 권한은 읽기이며 GitOps 승격 job에만 `contents:write`, 이미지 게시 job에만 `packages:write`를 부여한다. 브랜치 보호로 main의 PR·CI Gate를 요구하고 `gitops-production`은 배포 실행 권한이 있는 운영자와 게시 workflow만 변경한다.
@@ -89,7 +106,7 @@ GitOps manifest와 release 메타데이터는 `ghcr.io/ljkhyeong/happygallery-<�
 
 ## 4. 배포 상태와 재시도
 
-- Actions의 `Publish GitOps desired state` 성공 뒤 실제 배포는 Argo CD에서 추적한다. 훅 실패는 Job 로그와 서버의 `~/.local/state/happygallery/cd/gitops.log`를 확인한다.
+- Actions의 `promoted=true`와 `GitOps 게시 완료` 확인 뒤 실제 배포는 Argo CD에서 추적한다. 최신 소스에 의한 게시 생략은 실패나 배포 완료가 아니다. 훅 실패는 Job 로그와 서버의 `~/.local/state/happygallery/cd/gitops.log`를 확인한다.
 - 호스트의 `releases/gitops-active`와 `cd/gitops-request.json`은 준비 중인 release를 기록한다. 같은 요청의 재시도는 준비 상태를 이어받는다. 이미 적용된 Pod를 수동으로 이전 이미지로 바꾸지 않는다.
 - 공개 경로 검사 실패 뒤에는 실행 이미지에 맞게 current가 갱신되며 완료 재시도로 검사를 다시 수행한다. 구 Pod가 남은 혼합 상태에서는 배치 일시정지를 유지한다.
 - 새 revision이 이전 동기화 도중 도착하면 먼저 진행 중 release를 완료한다. 이전 요청의 PostSync가 끝나기 전에 다른 release가 그 상태를 덮지 못하게 한다.
