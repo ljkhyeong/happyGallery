@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { SmartStoreNoticePageResponse } from "../../src/generated/api/adminCatalog";
-import type { SmartStoreAccountingReportResponse } from "../../src/generated/api/adminOperations";
-import type { SmartStoreInquiryPageResponse, SmartStoreInquiryAnswerTemplateResponse } from "../../src/generated/api/productQna";
+import { fulfillEmptyAdminResponse } from "./admin-api-fixture";
 import { skipExternalFonts } from "./external-fonts";
 import { ADMIN_TOKEN_KEY, fulfillJson, openMockedAdmin } from "./mock-support";
 
@@ -75,36 +73,7 @@ test("P8-CONTENT-1 @admin 공지 수정은 기존 본문을 불러오고 충돌 
       return;
     }
 
-    if (pathname === "/api/v1/admin/products") {
-      await fulfillJson(route, []);
-      return;
-    }
-    if (pathname === "/api/v1/admin/qna/unanswered") {
-      await fulfillJson(route, EMPTY_CURSOR_PAGE);
-      return;
-    }
-    if (pathname === "/api/v1/admin/inquiries" || pathname === "/api/v1/admin/group-inquiries") {
-      await fulfillJson(route, EMPTY_CURSOR_PAGE);
-      return;
-    }
-    if (pathname === "/api/v1/admin/smartstore-inquiries/page") {
-      await fulfillJson(route, {
-        content: [], totalPages: 0, totalCount: 0, page: 0, size: 50,
-      } satisfies SmartStoreInquiryPageResponse);
-      return;
-    }
-    if (pathname === "/api/v1/admin/smartstore-inquiries/template") {
-      await fulfillJson(route, { content: "", questionType: "", subject: "" } satisfies SmartStoreInquiryAnswerTemplateResponse);
-      return;
-    }
-    if (pathname === "/api/v1/admin/smartstore-notices") {
-      await fulfillJson(route, {
-        notices: [], page: 1, size: 100, totalElements: 0, totalPages: 0,
-      } satisfies SmartStoreNoticePageResponse);
-      return;
-    }
-
-    throw new Error(`정의하지 않은 관리자 요청: ${request.method()} ${pathname}`);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await openMockedAdmin(page, "support", ADMIN_TOKEN);
@@ -216,7 +185,7 @@ test("P8-CONTENT-2 @admin 공방 주소 변경과 설정 충돌·인증·로그�
       return;
     }
 
-    throw new Error(`정의하지 않은 관리자 요청: ${request.method()} ${pathname}`);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await page.route("https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js", (route) => route.fulfill({
@@ -299,28 +268,7 @@ test("P8-CONTENT-3 @admin 주문 조회 실패는 빈 목록으로 단정하지 
       );
       return;
     }
-    if (pathname === "/api/v1/admin/order-claims") {
-      await fulfillJson(route, EMPTY_CURSOR_PAGE);
-      return;
-    }
-    if (pathname === "/api/v1/admin/smartstore-orders") {
-      await fulfillJson(route, EMPTY_CURSOR_PAGE);
-      return;
-    }
-    if (pathname === "/api/v1/admin/smartstore-settlements/issues") {
-      await fulfillJson(route, []);
-      return;
-    }
-    if (pathname === "/api/v1/admin/smartstore-settlements/accounting") {
-      const params = new URL(route.request().url()).searchParams;
-      await fulfillJson(route, {
-        from: params.get("from")!, to: params.get("to")!, vatAvailableThrough: "2026-07-31",
-        dailySettlements: [], commissionDetails: [], dailyVat: [],
-      } satisfies SmartStoreAccountingReportResponse);
-      return;
-    }
-
-    throw new Error(`정의하지 않은 관리자 요청: ${route.request().method()} ${pathname}`);
+    await fulfillEmptyAdminResponse(route);
   });
 
   await openMockedAdmin(page, "orders", ADMIN_TOKEN);
