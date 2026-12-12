@@ -18,24 +18,21 @@ for (const action of ["로그인", "회원가입"] as const) {
           authorizations.push(pathname.split("/").at(-1)!);
           // 204로 문서를 유지해 캐시 복원 직전의 React 상태를 결정적으로 재현한다.
           if (cached) return route.fulfill({ status: 204 });
+          // 새 문서로 이동한 뒤 실제 브라우저 뒤로가기로 복귀한다.
           return route.fulfill({
-            status: 302,
-            headers: { location: "https://social-consent.example.test/authorize" },
+            contentType: "text/html",
+            body: "<!doctype html><html lang='ko'><title>소셜 인증</title><h1>제공자 동의 화면</h1></html>",
           });
         }
         if (pathname === "/api/v1/me") return fulfillJson(route, { code: "UNAUTHORIZED" }, 401);
         if (pathname === "/api/v1/workshop") return fulfillJson(route, { name: "해피갤러리" });
+        if (pathname === "/api/v1/bot-protection") return fulfillJson(route, { siteKey: null });
         if (pathname === "/api/v1/policies/current") return fulfillJson(route, {
           terms: { version: TERMS_POLICY_VERSION, documentPath: `/terms/${TERMS_POLICY_VERSION}` },
           privacy: { version: PRIVACY_POLICY_VERSION, documentPath: `/privacy/${PRIVACY_POLICY_VERSION}` },
         });
         throw new Error(`예상하지 못한 API 요청: ${route.request().method()} ${pathname}`);
       });
-      await page.route("https://social-consent.example.test/**", (route) => route.fulfill({
-        contentType: "text/html",
-        body: "<!doctype html><html lang='ko'><title>소셜 인증</title><h1>제공자 동의 화면</h1></html>",
-      }));
-
       await page.goto(path);
       await page.getByRole("button", { name: `네이버로 ${action}`, exact: true }).click();
       if (cached) {
