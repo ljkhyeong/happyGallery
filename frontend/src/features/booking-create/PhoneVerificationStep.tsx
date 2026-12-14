@@ -1,3 +1,4 @@
+import { RequiredMark } from "@/shared/ui/RequiredMark";
 import { useEffect, useId, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Form, Button, Row, Col } from "react-bootstrap";
@@ -42,6 +43,7 @@ export function PhoneVerificationStep({
   confirmDisabled = false,
   confirmedNote,
 }: Props) {
+  const isSignup = purpose === "SIGNUP";
   const fieldId = useId();
   const [phone, setPhone] = useState(normalizePhone(initialPhone));
   const [code, setCode] = useState("");
@@ -82,8 +84,9 @@ export function PhoneVerificationStep({
       <Row className="g-2 align-items-end mb-3">
         <Col xs={12} sm={8}>
           <Form.Group controlId={`${fieldId}-phone`}>
-            <Form.Label>휴대폰 번호</Form.Label>
+            <Form.Label>휴대폰 번호{isSignup && <RequiredMark />}</Form.Label>
             <Form.Control
+              required={isSignup}
               type="tel"
               inputMode="numeric"
               autoComplete="tel-national"
@@ -127,8 +130,9 @@ export function PhoneVerificationStep({
           <Row className="g-2 align-items-end">
             <Col xs={12} sm={8}>
               <Form.Group controlId={`${fieldId}-code`}>
-                <Form.Label>인증번호</Form.Label>
+                <Form.Label>인증번호{isSignup && <RequiredMark />}</Form.Label>
                 <Form.Control
+                  required={isSignup}
                   value={code}
                   disabled={confirming}
                   onChange={(e) => {
