@@ -1,3 +1,4 @@
+import { RequiredFieldsHint, RequiredMark } from "@/shared/ui/RequiredMark";
 import { PasswordLengthFeedback } from "@/shared/ui/PasswordLengthFeedback";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -177,15 +178,16 @@ export function AuthGateModal({ show, onClose, onMemberAuthenticated, onGuestCon
 
         {tab === "signup" && (
           <Form onSubmit={handleSignup}>
+            <RequiredFieldsHint />
             <Form.Group className="mb-2" controlId="gate-signup-email">
-              <Form.Label className="small">이메일</Form.Label>
+              <Form.Label className="small">이메일<RequiredMark /></Form.Label>
               <Form.Control
                 type="email" size="sm" autoComplete="email" value={email}
                 onChange={(e) => setEmail(e.target.value)} required
               />
             </Form.Group>
             <Form.Group className="mb-2" controlId="gate-signup-password">
-              <Form.Label className="small">비밀번호</Form.Label>
+              <Form.Label className="small">비밀번호<RequiredMark /></Form.Label>
               <Form.Control
                 type="password" size="sm" autoComplete="new-password" value={password}
                 onChange={(e) => setPassword(e.target.value)} required minLength={8}
@@ -194,7 +196,7 @@ export function AuthGateModal({ show, onClose, onMemberAuthenticated, onGuestCon
               <PasswordLengthFeedback value={password} />
             </Form.Group>
             <Form.Group className="mb-2" controlId="gate-signup-name">
-              <Form.Label className="small">이름</Form.Label>
+              <Form.Label className="small">이름<RequiredMark /></Form.Label>
               <Form.Control
                 size="sm" autoComplete="name" value={signupName}
                 onChange={(e) => setSignupName(e.target.value)} required

@@ -1,3 +1,4 @@
+import { RequiredFieldsHint, RequiredMark } from "@/shared/ui/RequiredMark";
 import { PasswordLengthFeedback } from "@/shared/ui/PasswordLengthFeedback";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -73,8 +74,9 @@ export function SignupPage() {
     >
       <ErrorAlert error={signupMutation.error} />
       <Form onSubmit={handleSubmit}>
+        <RequiredFieldsHint />
         <Form.Group className="mb-3" controlId="email">
-          <Form.Label>이메일</Form.Label>
+          <Form.Label>이메일<RequiredMark /></Form.Label>
           <Form.Control
             type="email"
             autoComplete="email"
@@ -85,7 +87,7 @@ export function SignupPage() {
           />
         </Form.Group>
         <Form.Group className="mb-3" controlId="password">
-          <Form.Label>비밀번호</Form.Label>
+          <Form.Label>비밀번호<RequiredMark /></Form.Label>
           <PasswordInput
             autoComplete="new-password"
             value={password}
@@ -100,7 +102,7 @@ export function SignupPage() {
           </Form.Text>
         </Form.Group>
         <Form.Group className="mb-3" controlId="name">
-          <Form.Label>이름</Form.Label>
+          <Form.Label>이름<RequiredMark /></Form.Label>
           <Form.Control
             type="text"
             autoComplete="name"
