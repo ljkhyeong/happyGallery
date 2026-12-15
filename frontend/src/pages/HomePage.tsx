@@ -29,7 +29,7 @@ import { SHOP_CATEGORIES, type ShopCategory } from "@/features/product/shopCateg
 import { useWorkshopProfile } from "@/features/workshop/useWorkshopProfile";
 import { PUBLIC_DATA_STALE_TIME } from "@/shared/api/staleTimes";
 import { CLASS_SITUATION_TAG_OPTIONS, classImageSrc, formatKRW, getClassCategoryLabel, telHref, workshopAddress } from "@/shared/lib";
-import { ErrorAlert, LinkButton } from "@/shared/ui";
+import { ErrorAlert } from "@/shared/ui";
 import type { ClassResponse } from "@/generated/api/booking";
 import type { EventResponse } from "@/generated/api/event";
 import type { NoticeListResponse } from "@/generated/api/notice";
@@ -137,28 +137,26 @@ export function HomePage({
       <h1 className="visually-hidden">충주 공예 공방 해피갤러리</h1>
 
       <section className="gallery-hero" aria-labelledby="home-hero-title">
-        <Container className="gallery-hero-inner">
-          <div className="gallery-hero-copy">
-            <h2 id="home-hero-title" className="gallery-hero-title">HappyGallery</h2>
-            <p className="gallery-hero-lead">
-              공방에서 가죽, 레진, 향, 양말목, 톨페인팅 작품을 만들어 팝니다.
-              마음에 드는 작품은 같은 재료로 직접 만들어 볼 수도 있습니다.
-            </p>
-            <dl className="gallery-hero-facts">
-              {address && <div><dt>장소</dt><dd>{address}</dd></div>}
-              {workshop.businessHours && <div><dt>운영 시간</dt><dd>{workshop.businessHours}</dd></div>}
-              <div><dt>구매</dt><dd>온라인 주문 · 택배 또는 매장 수령</dd></div>
-              <div><dt>수업</dt><dd>원데이 클래스 · 정규반 4회권 · 단체 출강</dd></div>
-            </dl>
-            <div className="gallery-hero-actions">
-              <LinkButton to="/products" variant="dark" size="lg">작품 보기</LinkButton>
-              <LinkButton to="/classes" variant="outline-dark" size="lg">클래스 예약</LinkButton>
-            </div>
+        <Container>
+          <h2 id="home-hero-title" className="visually-hidden">HappyGallery</h2>
+          <div className="gallery-scenes">
+            <Link to="/classes">
+              <img src={leatherWorkshopHands} alt="가죽 카드지갑에 각인을 찍는 손" fetchPriority="high" />
+              <strong>클래스 예약</strong>
+              <span>원데이 클래스 · 정규반 4회권 · 단체 출강</span>
+            </Link>
+            <Link to="/products">
+              <img src={leatherClass} alt="수업에서 완성한 가죽 카드지갑 두 개" />
+              <strong>작품 보기</strong>
+              <span>온라인 주문 · 택배 또는 매장 수령</span>
+            </Link>
+            <a href="#home-shop">
+              <img src={heroWorkshop} alt="가죽 가방과 소품이 놓인 공방 진열장" />
+              <strong>공방 이야기</strong>
+              {address && <span>{address}</span>}
+              {workshop.businessHours && <span>{workshop.businessHours}</span>}
+            </a>
           </div>
-          <figure className="gallery-hero-figure">
-            <img src={heroWorkshop} alt="가죽 가방과 소품이 놓인 공방 진열 선반" fetchPriority="high" />
-            <figcaption>계명대로 공방 진열장</figcaption>
-          </figure>
         </Container>
       </section>
 
@@ -279,10 +277,10 @@ export function HomePage({
         </Container>
       </section>
 
-      <section className="gallery-section" aria-labelledby="home-shop-title">
+      <section id="home-shop" className="gallery-section" aria-labelledby="home-shop-title">
         <Container>
           <div className="gallery-story">
-            <img src={leatherWorkshopHands} alt="빈티지 가죽에 각인 도장을 찍는 손" loading="lazy" />
+            <img src={heroWorkshop} alt="계명대로 해피갤러리 공방 내부" loading="lazy" />
             <div className="gallery-story-copy">
               <h2 id="home-shop-title">{workshop.name}</h2>
               {workshop.introduction && <p>{workshop.introduction}</p>}
