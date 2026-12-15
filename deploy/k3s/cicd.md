@@ -19,6 +19,16 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 
 운영 설정(`CD_ENABLED=true`)이면 보안 검사를 통과한 두 이미지를 `verified-production-images` artifact에 1일 보관한다. 전체 CI가 성공한 뒤 게시 잡이 같은 실행의 archive를 불러와 재빌드 없이 GHCR에 게시한다. 테스트·배포 구성·이미지 검사 중 하나라도 실패하면 게시와 GitOps 승격을 실행하지 않는다. PR·정기 보안 검사·배포 비활성 실행은 운영 게시용 archive를 만들지 않는다. 잡 간 이미지 전달 시간과 캐시 적중에 따른 실제 단축 시간은 GitHub Actions에서 확인한다.
 
+### 검사 범위와 캐시
+
+- PR은 base와 병합 후보를 비교한다. main push는 마지막 GitOps 승격부터의 누적 변경으로 판단한다. 직전 검증이 취소돼 미게시 코드가 남아 있으면 후속 문서 커밋에서도 배포한다.
+- 루트의 README·HANDOFF·AGENTS·CLAUDE·plan·simple-idea Markdown과 `docs/**/*.md`만 바뀌면 호환성·개발 도구·의존성 정책·PR Dependency Review·CI Gate를 유지하고 빌드·E2E·이미지 검사·배포를 생략한다. 이름 변경은 삭제와 추가 양쪽을 본다. OpenAPI JSON, 빈 차이, 수동 실행은 전체 검사한다. 정기 회귀 검사도 전체 실행한다.
+- Gradle, npm, pip와 BuildKit 캐시는 기존 방식으로 유지한다. Chromium은 Ubuntu 24.04·CPU 아키텍처·npm lockfile 해시로 Actions Cache를 분리한다. 캐시가 있어도 Playwright 설치 명령으로 필요한 브라우저와 OS 의존성을 확인한다. JAR·운영 이미지는 해당 실행의 artifact로 전달한다.
+- Deployment Configuration은 렌더링된 GitOps manifest와 배포 훅·DDNS의 Trivy 설정 검사 결과를 `k8s-trivy`로 7일 보관한다. HIGH·CRITICAL 발견은 초기 보고 대상이다. 도구 자체의 실행 오류는 CI를 차단한다. 예외 검토 후 차단할 때는 config 검사 exit-code를 1로 변경한다. 실패 시에도 생성된 보고서를 업로드한다.
+- 운영 빌드에서는 검사한 두 이미지의 CycloneDX 목록을 `sbom-<소스 SHA>`로 최대 90일 보관한다. GHCR digest는 동일 실행의 게시 요약에서 확인한다.
+- 매일 03:30 KST [보안 검사](dependency-updates.md)를 실행한다. 매주 일요일 02:10 KST `Weekly Regression`은 전체 CI와 Playwright 전체 시나리오를 실행한다. SEO는 production SSR에서 한 번만 실행한다. E2E 성공 후 테스트 DB 덤프를 네트워크가 없는 별도 MySQL의 임시 파일시스템에 복원해 테이블과 Flyway 이력을 검사한다. 이 검사는 실제 R2 백업·복호화 키·미디어 복구를 검증하지 않는다.
+- 실제 백업은 [R2 다운로드](r2-backups.md)로 무결성을 확인하고 신뢰할 수 있는 별도 복구 장비에서 `age -d -i "$IDENTITY" "$DB_BACKUP" | bash deploy/k3s/scripts/rehearse-mysql.sh`로 DB를 점검할 수 있다. Bash의 `set -o pipefail`을 사용한다. 임시 DB는 2GiB 이내의 happygallery 덤프용이다. 키와 덤프를 Actions에 올리지 않는다. 전체 복원 훈련은 [기존 절차](README.md#8-복원-훈련)를 따른다.
+
 ### 검증 취소와 게시 순서
 
 Production 전체를 한 concurrency 그룹으로 묶지 않는다. 새 main 실행은 이전 `validate` 잡만 취소하고 최신 소스를 검증한다. 호출부가 취소를 관리할 때 공용 CI는 `github.run_id`별 그룹을 사용해 게시 단계까지 남은 이전 실행의 잠금과 충돌하지 않는다. PR은 기존 PR별 취소 정책을 유지하고 정기 Security Scan은 이 옵션을 사용하지 않는다.
@@ -44,7 +54,7 @@ push 직전 확인을 통과한 뒤 새 main이 도착하면 다음 검증·게�
 2. 이 변경을 반영한 서버 checkout과 호스트 실행기를 설치한다. 원격 반영은 저장소의 푸시·병합 절차를 따른다.
 3. 기존 `/etc/happygallery/release.env`의 `ACME_EMAIL`을 GitHub `production` environment 변수 `PRODUCTION_ACME_EMAIL`에 등록한다. 값이 다르면 manifest 비교에서 적용 전에 중단한다.
 4. 아래 Argo CD 설치와 실행기 설치를 마친다. 기존 app/frontend와 runtime Secret·PVC·TLS는 준비돼 있어야 한다.
-5. main 반영 후 `CD_ENABLED=true`로 설정하고 Production을 실행해 첫 배포 브랜치를 만든다. Application을 등록해 자동 동기화를 시작한다.
+5. 최초 배포 브랜치가 없는 경우 아래 5절의 `INITIAL_RELEASE_SHA`를 준비한다. main 반영 후 `CD_ENABLED=true`로 설정하고 Production을 실행해 첫 배포 브랜치를 만든다. Application을 등록해 자동 동기화를 시작한다.
 6. Actions의 `promoted=true`와 Step Summary의 `GitOps 게시 완료`, Argo CD의 PreSync·Sync·PostSync 성공과 `Synced`·`Healthy`, 실제 HTTPS 경로를 확인한다. 최신 소스로 대체돼 생략된 Actions 성공을 게시 완료로 간주하지 않는다.
 7. 전환 성공 후 GitHub의 `CD_SSH_PRIVATE_KEY`·`CD_SSH_KNOWN_HOSTS`·`CD_HOST`·`CD_PORT`·`CD_USER`와 서버의 기존 배포 전용 authorized_keys 행을 정리한다.
 
@@ -124,13 +134,29 @@ sudo -u ronaldo python3 -c 'import json; request = json.load(open("/home/ronaldo
 
 응답 `ok=true`와 실제 검증 성공을 확인하고 Application의 자동 동기화를 재개한다. 48시간이 지난 준비 상태나 적용되지 않은 서로 다른 이미지가 섞인 실패는 상태를 진단한 뒤 기존 복구 절차로 처리한다.
 
+### Argo CD 경보와 GitHub 상태 연결
+
+운영 Prometheus는 `argocd-metrics.argocd.svc:8082`에서 happygallery의 `argocd_app_info`를 수집한다. 동기화 Failed·Error, 비정상 health 3분, 상태 수집 누락 5분, 동기화·배포 지연 20분을 Alertmanager로 전달한다. 설정과 경보가 바뀌면 Pod 템플릿 해시가 바뀐다. 단일 Prometheus가 Recreate되는 동안 일시적인 수집 공백이 있다. 배포 후 Prometheus에서 `up{job="argocd"}`와 `argocd_app_info{name="happygallery"}`를 확인한다.
+
+GitHub 연동은 선택 사항이다. Production 성공은 GitOps 게시 단계까지만 의미한다. 다음 설정은 `gitops-production`의 해당 커밋에 `Argo CD / production` 상태를 기록한다. GitHub Deployments 이력과 main PR 필수 검사에는 등록하지 않는다.
+
+1. Argo CD Notifications 컨트롤러가 실행 중인지 확인한다. 이 저장소의 Commit statuses 쓰기 권한만 가진 토큰을 `argocd` 네임스페이스의 `argocd-notifications-secret`에 `happygallery-github-token` 키로 추가한다. 기존 키는 보존한다.
+2. 아래 명령을 서버의 저장소 루트에서 실행한다. 다른 알림 설정을 보존하도록 merge patch를 쓴다.
+
+```bash
+sudo k3s kubectl -n argocd patch configmap argocd-notifications-cm --type merge --patch-file deploy/k3s/argocd/notifications-patch.yaml
+sudo k3s kubectl -n argocd annotate application happygallery notifications.argoproj.io/subscribe.happygallery-rollout.happygallery-github="" --overwrite
+```
+
+3. 다음 Sync에서 실제 syncResult revision과 GitHub 상태 대상이 같은지 확인한다. 실행 중 pending, 실패 시 failure, 같은 revision에서 Succeeded·Synced·Healthy를 모두 만족하면 success다. revision 확인 전 실패는 Prometheus와 Argo CD 작업 기록에서 확인한다. 연결 해제는 구독 annotation을 제거하고 토큰을 폐기한다.
+
 ## 5. 호환성·검증
 
-CI의 Rolling Compatibility는 PR 대상 또는 마지막 GitOps 승격 소스와 비교한다. 첫 전환에서 배포 브랜치가 없을 때만 기존 `Roll out production` 성공 이력을 사용한다. CI와 별도로 PreSync가 현재 운영 manifest와 실제 실행 이미지를 대조하고 전체 누적 소스 차이를 검사한다.
+CI의 Rolling Compatibility는 PR 대상 또는 마지막 GitOps 승격 소스와 비교한다. 첫 전환에서 배포 브랜치가 없을 때만 저장소 변수 `INITIAL_RELEASE_SHA`에 실제 운영 중인 소스의 40자리 SHA를 지정한다. 최초 승격 직후 변수를 제거한다. 브랜치가 있는데 release 정보가 잘못되면 검사를 중단한다. CI와 별도로 PreSync가 현재 운영 manifest와 실제 실행 이미지를 대조하고 전체 누적 소스 차이를 검사한다.
 
 ```bash
 LANG=ko_KR.UTF-8 bash deploy/k3s/scripts/validate.sh
-actionlint .github/workflows/ci.yml .github/workflows/production.yml
+actionlint
 ```
 
 `validate.sh`에는 기존 백업·복구·롤링 검사와 GitOps 요청 검증·게시 이력·실패 후 재시도 검사가 포함된다. 실제 systemd socket 연결·GHCR 반입·Argo CD sync·백업·공개 HTTPS 경로는 운영 전환에서 추가 확인한다.

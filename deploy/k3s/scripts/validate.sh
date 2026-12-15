@@ -22,6 +22,15 @@ FRONTEND_IMAGE_DIGEST=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 IMAGE_TAG=0123456789abcdef0123456789abcdef01234567 \
     "$SCRIPT_DIR/render-manifests.sh" "$rendered"
 
+if [ -n "${CI_MANIFEST_DIR:-}" ]; then
+    # GitOps 전용 PreSync·PostSync·SyncFail Job까지 동일한 렌더러로 검사한다.
+    GITHUB_SHA=0123456789abcdef0123456789abcdef01234567 \
+    ACME_EMAIL=ops@example.com \
+    APP_REGISTRY_DIGEST=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+    FRONTEND_REGISTRY_DIGEST=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \
+        python3 "$SCRIPT_DIR/gitops_release.py" "$CI_MANIFEST_DIR"
+fi
+
 runtime_references="$tmp_dir/runtime-image-references.tsv"
 runtime_metadata="$tmp_dir/runtime-images.env"
 runtime_inventory="$tmp_dir/runtime-image-inventory.tsv"
@@ -233,5 +242,9 @@ bash "$SCRIPT_DIR/tests/create-secrets-allowlist-test.sh"
 ddns_rendered="$tmp_dir/ddns.yaml"
 kube kustomize "$DEPLOY_DIR/addons/cloudflare-ddns" > "$ddns_rendered"
 python3 "$SCRIPT_DIR/validate_manifests.py" ddns "$ddns_rendered"
+
+if [ -n "${CI_MANIFEST_DIR:-}" ]; then
+    cp "$ddns_rendered" "$CI_MANIFEST_DIR/ddns.yaml"
+fi
 
 info "k3s manifest와 운영 스크립트 검증 완료"

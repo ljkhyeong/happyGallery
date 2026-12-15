@@ -35,8 +35,8 @@ class ProductionConcurrencyTest(unittest.TestCase):
                          self.ci['concurrency']['cancel-in-progress'])
         events = self.ci.get('on', self.ci.get(True))
         self.assertFalse(events['workflow_call']['inputs']['caller_controls_concurrency']['default'])
-        scheduled = yaml.safe_load((ROOT / '.github/workflows/security-scan.yml').read_text())
-        self.assertNotIn('caller_controls_concurrency', scheduled['jobs']['validate']['with'])
+        scheduled = yaml.safe_load((ROOT / '.github/workflows/regression.yml').read_text())
+        self.assertNotIn('caller_controls_concurrency', scheduled['jobs']['regression']['with'])
 
     def test_오래된_소스는_이미지_업로드와_GitOps_게시를_모두_생략한다(self):
         jobs = self.production['jobs']

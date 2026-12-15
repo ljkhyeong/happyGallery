@@ -19,10 +19,10 @@ class CiGateTest(unittest.TestCase):
         cls.required = gate['needs']
         cls.script = gate['steps'][0]['run']
 
-    def run_gate(self, event, results):
+    def run_gate(self, event, results, docs=False):
         return subprocess.run(
             ['bash', '-eo', 'pipefail', '-c', self.script],
-            env={**os.environ, 'EVENT_NAME': event,
+            env={**os.environ, 'EVENT_NAME': event, 'DOCS_ONLY': str(docs).lower(),
                  'NEEDS_JSON': json.dumps({name: {'result': result}
                                            for name, result in results.items()})},
             capture_output=True, text=True, timeout=10,
@@ -54,3 +54,12 @@ class CiGateTest(unittest.TestCase):
         result = self.run_gate('push', {**self.results('push'), 'dependency-review': 'failure'})
         self.assertNotEqual(0, result.returncode)
         self.assertIn('dependency-review', result.stderr)
+
+    def test_문서_PR도_정책과_구조검사_실패를_차단한다(self):
+        results = self.results('pull_request')
+        for job in ('backend-package', 'backend-tests', 'frontend', 'deployment-config',
+                    'container-security', 'e2e-smoke'):
+            results[job] = 'skipped'
+        self.assertEqual(0, self.run_gate('pull_request', results, True).returncode)
+        for job in ('compatibility', 'agent-feedback', 'dependency-review', 'dependency-policy'):
+            self.assertNotEqual(0, self.run_gate('pull_request', {**results, job: 'failure'}, True).returncode)

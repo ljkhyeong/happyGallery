@@ -111,7 +111,7 @@ docker compose up -d --build
 - 앱 실행: `./gradlew :bootstrap:bootRun`
 
 `./gradlew build`의 `check` 단계에는 정책·구조 검사, REST Docs 계약 테스트와 Controller·DTO와 OpenAPI 명세의 일치 여부 검사가 포함된다. 빠른 로컬 확인이 필요할 때만 위 개별 태스크를 사용한다.
-CI는 같은 검사 범위를 패키징·기타 모듈(`build -x :application:check -x :adapter-in-web:check`), application(`:application:check`), 웹(`:adapter-in-web:check`)으로 나누어 독립 실행기에서 병렬 실행한다. JAR가 준비되면 E2E·컨테이너 검사도 시작하며, `Backend Build & Test`는 모든 백엔드 분할 작업의 성공을 요구한다. 운영 배포는 E2E를 포함한 전체 CI가 성공해야 진행한다.
+CI는 같은 검사 범위를 패키징·기타 모듈(`build -x :application:check -x :adapter-in-web:check`), application(`:application:check`), 웹(`:adapter-in-web:check`)으로 나누어 독립 실행기에서 병렬 실행한다. JAR가 준비되면 E2E가 시작되고 프런트 빌드·SEO까지 통과하면 이미지 검사를 시작한다. `CI Gate`가 백엔드 분할 작업까지 직접 집계한다. [문서 변경 생략 조건과 정기 검사](deploy/k3s/cicd.md#검사-범위와-캐시)를 참고한다. 운영 배포는 E2E를 포함한 전체 CI가 성공해야 진행한다.
 각 백엔드 작업은 성공 여부와 관계없이 `backend-*-diagnostics` artifact에 Gradle `--profile` 보고서와 테스트 XML·HTML을 7일간 보관한다. 태스크 시간은 profile, 개별 테스트 시간과 Spring 시작 로그는 XML에서 확인한다. 테스트 본문 시간에는 컨텍스트 준비 시간이 모두 포함되지 않으므로 함께 비교한다.
 배포용 `:bootstrap:bootJar` 산출물은 `bootstrap/build/libs/happygallery-app.jar`로 고정하며
 Docker, CI artifact와 k3s 이미지 반입이 모두 이 경로만 사용한다. Gradle 모듈 간 테스트 classpath에
@@ -142,7 +142,7 @@ Wrapper 배포 ZIP은 저장소의 SHA-256으로 검증하고 CI는 wrapper JAR 
 - React feature 계층의 HTTP API 호출은 모두 생성 client를 사용한다. feature wrapper는 생성 함수와 서버 DTO를 재사용하고 React Query 키·캐시·화면용 뷰 모델만 관리한다. OAuth 로그인처럼 브라우저가 직접 이동하는 URL에는 생성 client를 사용하지 않는다.
 - Playwright 실행 전 백엔드는 `http://localhost:8080`에서 실행 중이어야 한다.
 - 기본 E2E는 주요 기능과 오류 복구를 확인하는 `@smoke` 테스트만 실행하며, MFA 전용 개발 서버는 시작하지 않는다. 전체 검사는 `e2e:full`, 특정 기능 검사는 도메인별 스크립트를 사용한다.
-- `main` 대상 PR은 Gradle/npm/GitHub Actions 변경의 Dependency Review, npm audit, ESLint·React Hooks 검사와 app/frontend 컨테이너의 Trivy HIGH/CRITICAL 검사를 통과해야 한다. Renovate가 Gradle·npm·GitHub Actions·다단계 Dockerfile·Kubernetes 이미지와 Python 의존성을 매주 확인해 PR을 보낸다. 확인된 HIGH/CRITICAL Java/npm 보안 패치는 대기 기간 없이 생성하며, 같은 마이너의 정식 패치이고 모든 CI가 통과한 경우에만 자동 병합한다. 연결 절차와 수동 검토 범위는 [업데이트 운영 절차](deploy/k3s/dependency-updates.md)를 따른다.
+- `main` 대상 코드 변경 PR은 Gradle/npm/GitHub Actions 변경의 Dependency Review, npm audit, ESLint·React Hooks 검사와 app/frontend 컨테이너의 Trivy HIGH/CRITICAL 검사를 통과해야 한다. Renovate가 Gradle·npm·GitHub Actions·다단계 Dockerfile·Kubernetes 이미지와 Python 의존성을 매주 확인해 PR을 보낸다. 확인된 HIGH/CRITICAL Java/npm 보안 패치는 대기 기간 없이 생성하며, 같은 마이너의 정식 패치이고 모든 CI가 통과한 경우에만 자동 병합한다. 연결 절차와 수동 검토 범위는 [업데이트 운영 절차](deploy/k3s/dependency-updates.md)를 따른다.
 
 SEO 필수 검사는 별도 `SEO Contract Checks`, 운영 품질 측정은 주간 `SEO Quality Report`로 분리한다. [실행과 실패 대응](deploy/k3s/seo-checks.md)을 따른다.
 

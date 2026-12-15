@@ -412,3 +412,34 @@ groups:
           severity: critical
         annotations:
           summary: "happyGallery Worker 수집에 실패했습니다. Pod와 배치 진행 상태를 확인하세요"
+  - name: happygallery-argocd
+    rules:
+      - alert: ArgoCDSyncFailed
+        expr: max(argocd_app_info{job="argocd",name="happygallery",phase=~"Failed|Error"}) == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "happygallery의 최근 동기화가 실패했습니다. Argo CD 작업 기록을 확인하세요."
+      - alert: ArgoCDDegraded
+        expr: max(argocd_app_info{job="argocd",name="happygallery",health_status=~"Degraded|Missing|Unknown"}) == 1
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "happygallery 상태가 3분간 비정상입니다."
+      - alert: ArgoCDSyncDelayed
+        expr: |
+          max(argocd_app_info{job="argocd",name="happygallery",sync_status!="Synced"}
+            or argocd_app_info{job="argocd",name="happygallery",health_status="Progressing"}) == 1
+        for: 20m
+        labels:
+          severity: warning
+        annotations:
+          summary: "happygallery 동기화 또는 롤아웃이 20분 이상 지연됐습니다."
+      - alert: ArgoCDMetricsMissing
+        expr: absent(argocd_app_info{job="argocd",name="happygallery"})
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Argo CD에서 happygallery 상태를 5분간 수집하지 못했습니다."

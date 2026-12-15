@@ -231,6 +231,36 @@ class TrivyIssuesTest(unittest.TestCase):
             self.assertIn('--paginate', command.call_args.args[0])
             self.assertIn('--slurp', command.call_args.args[0])
 
+    def test_보고서에_비밀값과_소스줄을_보관하지_않는다(self):
+        path = self.folder / 'trivy-backend.json'
+        report = self.reports['backend']
+        report['Results'][0]['Secrets'] = [{'RuleID': 'demo', 'Severity': 'HIGH',
+                                            'Match': 'PRIVATE', 'Code': {'Lines': ['PRIVATE']}}]
+        path.write_text(json.dumps(report))
+        trivy.record(self.folder, self.env)
+        self.assertNotIn('PRIVATE', path.read_text())
+        self.assertIn('demo', path.read_text())
+
+    def test_GitOps_취약점은_후보가_깨끗해도_유지하고_이전_승격_보고서는_거절한다(self):
+        self.env['CHECK_DESIRED'] = 'true'
+        desired = self.folder / 'desired'
+        desired.mkdir()
+        ref = 'ghcr.io/ljkhyeong/happygallery-app@sha256:' + 'd' * 64
+        report = copy.deepcopy(self.reports['backend'])
+        report['ArtifactName'] = ref
+        report['Results'][0]['Vulnerabilities'] = [self.finding()]
+        (desired / 'trivy-gitops-app.json').write_text(json.dumps(report))
+        status = {'schema': 1, 'run_id': '100', 'source_sha': self.env['GITHUB_SHA'],
+                  'revision': 'b' * 40, 'outcomes': {'gitops-app': 'failure'}}
+        (desired / 'trivy-scan-status.json').write_text(json.dumps(status))
+        with patch('scan_desired.targets', return_value=('b' * 40, {'gitops-app': ref})):
+            self.scan()
+        self.assertIn('CVE-EXAMPLE-1', self.api.saved[0]['body'])
+        with patch('scan_desired.targets', return_value=('c' * 40, {'gitops-app': ref})):
+            self.scan()
+        self.assertEqual('open', self.api.saved[0]['state'])
+        self.assertEqual(trivy.TITLES['errors'], self.api.saved[1]['title'])
+
 
 if __name__ == '__main__':
     unittest.main()

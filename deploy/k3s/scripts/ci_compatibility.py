@@ -7,38 +7,43 @@ from ops_common import git, run
 import rolling_release
 
 
-def api(path):
-    return json.loads(run('gh', 'api', '--paginate', '--slurp', path).stdout)
+def published_sha():
+    ref = 'refs/remotes/origin/gitops-production'
+    result = run('git', 'show-ref', '--verify', '--quiet', ref, check=False)
+    if result.returncode == 1:
+        # 최초 설치에서만 운영자가 확인한 기존 운영 소스를 사용한다.
+        return os.environ.get('INITIAL_RELEASE_SHA')
+    return json.loads(git('.', 'show', ref + ':production/release.json'))['source_sha']
 
 
-def baseline(event, production, repository, api=api, published_source=None):
-    if 'pull_request' in event:
-        return event['pull_request']['base']['sha']
-    if production and published_source:
-        if not re.fullmatch('[a-f0-9]{40}', published_source):
-            raise ValueError('GitOps 배포 소스 SHA가 올바르지 않습니다.')
-        return published_source
-    before = event.get('before', '')
-    if not production and re.fullmatch('[a-f0-9]{40}', before) and before != '0' * 40:
-        return before
-    runs = [run for page in api(f'repos/{repository}/actions/workflows/production.yml/runs?branch=main&status=success&per_page=100') for run in page['workflow_runs']]
-    for entry in sorted(runs, key=lambda item: item['updated_at'], reverse=True):
-        jobs = [job for page in api(f'repos/{repository}/actions/runs/{entry["id"]}/jobs?per_page=100') for job in page['jobs']]
-        if any(job['name'] == 'Roll out production' and job['conclusion'] == 'success' for job in jobs):
-            return entry['head_sha']
-    raise ValueError('성공한 운영 배포 이력이 없습니다. 최초 배포 기준을 별도로 확인하세요.')
+def baseline(event, published_source):
+    source = event['pull_request']['base']['sha'] if 'pull_request' in event else published_source
+    if not source or not re.fullmatch('[a-f0-9]{40}', source):
+        raise ValueError('비교할 소스 SHA가 없습니다. gitops-production의 release.json을 확인하세요.')
+    return source
+
+
+def docs_only(paths):
+    # OpenAPI 스냅샷 등 docs 아래의 기계 판독 파일은 전체 검증한다.
+    return bool(paths) and all(path in {'README.md', 'HANDOFF.md', 'AGENTS.md', 'CLAUDE.md',
+                                       'plan.md', 'simple-idea.md'}
+                               or (path.startswith('docs/') and path.endswith('.md')) for path in paths)
 
 
 if __name__ == '__main__':
     try:
         with open(os.environ['GITHUB_EVENT_PATH']) as stream:
             event = json.load(stream)
-        production = os.environ.get('PRODUCTION_RELEASE') == 'true'
-        published = None
-        if production and 'pull_request' not in event and run('git', 'show-ref', '--verify', '--quiet', 'refs/remotes/origin/gitops-production', check=False).returncode == 0:
-            published = json.loads(git('.', 'show', 'refs/remotes/origin/gitops-production:production/release.json'))['source_sha']
-        base = baseline(event, production, os.environ['GITHUB_REPOSITORY'], published_source=published)
+        published = None if 'pull_request' in event else published_sha()
+        base = baseline(event, published)
         head = os.environ['GITHUB_SHA']
+        changed = run('git', 'diff', '--no-renames', '--name-only', '-z', base, head, '--').stdout
+        light = os.environ['GITHUB_EVENT_NAME'] in ('push', 'pull_request') and docs_only(changed.rstrip('\0').split('\0'))
+        if os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                print(f'docs_only={str(light).lower()}', file=output)
+        if light:
+            print('문서만 변경되어 빌드와 운영 게시를 생략합니다.')
         reset = rolling_release.check_source('.', base, head)
         print(f'배포 소스 호환성 통과: {base} → {head}')
         if reset:
