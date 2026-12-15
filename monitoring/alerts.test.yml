@@ -177,21 +177,21 @@
           "exp_samples": []
         },
         {
-          "expr": "ALERTS{alertname=\"ArgoCDSyncDelayed\",alertstate=\"firing\"}",
+          "expr": "count by (severity) (ALERTS{alertname=\"ArgoCDSyncDelayed\",alertstate=\"firing\"})",
           "eval_time": "20m",
           "exp_samples": [
             {
-              "labels": "ALERTS{alertname=\"ArgoCDSyncDelayed\",alertstate=\"firing\",severity=\"warning\"}",
+              "labels": "{severity=\"warning\"}",
               "value": 1
             }
           ]
         },
         {
-          "expr": "ALERTS{alertname=\"ArgoCDSyncFailed\",alertstate=\"firing\"}",
+          "expr": "count by (severity) (ALERTS{alertname=\"ArgoCDSyncFailed\",alertstate=\"firing\"})",
           "eval_time": "2m",
           "exp_samples": [
             {
-              "labels": "ALERTS{alertname=\"ArgoCDSyncFailed\",alertstate=\"firing\",severity=\"critical\"}",
+              "labels": "{severity=\"critical\"}",
               "value": 1
             }
           ]
@@ -203,10 +203,15 @@
         },
         {
           "expr": "ALERTS{alertname=\"ArgoCDMetricsMissing\",alertstate=\"firing\"}",
+          "eval_time": "25m",
+          "exp_samples": []
+        },
+        {
+          "expr": "count by (severity) (ALERTS{alertname=\"ArgoCDMetricsMissing\",alertstate=\"firing\"})",
           "eval_time": "26m",
           "exp_samples": [
             {
-              "labels": "ALERTS{alertname=\"ArgoCDMetricsMissing\",alertstate=\"firing\",severity=\"warning\"}",
+              "labels": "{severity=\"warning\"}",
               "value": 1
             }
           ]
@@ -224,11 +229,11 @@
       ],
       "promql_expr_test": [
         {
-          "expr": "ALERTS{alertname=\"ArgoCDDegraded\",alertstate=\"firing\"}",
+          "expr": "count by (severity) (ALERTS{alertname=\"ArgoCDDegraded\",alertstate=\"firing\"})",
           "eval_time": "3m",
           "exp_samples": [
             {
-              "labels": "ALERTS{alertname=\"ArgoCDDegraded\",alertstate=\"firing\",severity=\"critical\"}",
+              "labels": "{severity=\"critical\"}",
               "value": 1
             }
           ]
