@@ -1,4 +1,5 @@
 """정기 이미지 보안 이슈의 재실행·중복 알림·불완전 검사·해소 경계를 검증한다."""
+import base64
 import copy
 import json
 from pathlib import Path
@@ -31,9 +32,12 @@ class FakeGitHub:
             self.saved.append(issue)
             return copy.deepcopy(issue)
         parts = path.split('/')
+        if parts[1] == 'comments':
+            return {'body': self.saved[0]['comments'][int(parts[2]) - 1], 'issue_url': 'issues/1'}
         issue = self.saved[int(parts[1]) - 1]
         if parts[-1] == 'comments' and method == 'POST':
             issue['comments'].append(data['body'])
+            return {'id': len(issue['comments'])}
         elif method == 'PATCH':
             issue.update(data)
         else:
@@ -213,14 +217,49 @@ class TrivyIssuesTest(unittest.TestCase):
         self.assertIn('1.2.2, 1.2.3', self.api.saved[0]['body'])
         self.assertEqual(2, next(iter(trivy.previous(self.api.saved[0])['items'].values()))['count'])
 
-    def test_과도한발견사항은_검사확인대상으로_남기고_기존이슈를_닫지_않는다(self):
+    def test_대량발견은_심각도순으로_요약하고_생략된_항목도_추적한다(self):
+        entries = [self.finding(f'CVE-{i:04}') for i in range(350)]
+        entries.append(self.finding('CVE-Z', 'CRITICAL'))
+        self.reports['backend']['Results'][0]['Vulnerabilities'] = entries
+        self.scan()
+        issue = self.api.saved[0]
+        self.assertIn('| backend | 1 | 350 |', issue['body'])
+        self.assertLess(issue['body'].index('CVE-Z'), issue['body'].index('CVE-0000'))
+        self.assertEqual(100, issue['body'].count('CVE-'))
+        self.assertNotIn('CVE-0349', issue['body'])
+        self.assertEqual(351, len(trivy.previous(issue)['items']))
+        self.assertLess(len(issue['body'].encode()), 65000)
+        entries[349]['Severity'] = 'CRITICAL'
+        self.scan(11)
+        self.scan(12)
+        self.assertEqual(1, len(self.api.saved))
+        self.assertEqual(1, len(issue['comments']))
+        self.assertIn('CVE-0349', issue['body'])
+
+    def test_압축전_이슈를_중복알림_없이_이어받는다(self):
         self.vulnerable()
         self.scan()
-        original = copy.deepcopy(self.api.saved[0])
-        self.reports['backend']['Results'][0]['Vulnerabilities'] = [self.finding(str(i)) for i in range(201)]
+        issue = self.api.saved[0]
+        legacy = base64.b64encode(json.dumps(trivy.previous(issue)).encode()).decode()
+        issue['body'] = f'{trivy.PREFIX}findings:v1 -->\n{trivy.PREFIX}state:{legacy} -->'
         self.scan(11)
-        self.assertEqual(original, self.api.saved[0])
-        self.assertIn('200개', self.api.saved[1]['body'])
+        self.assertEqual([], issue['comments'])
+        self.assertEqual(11, trivy.previous(issue)['run_number'])
+
+    def test_대용량_상태는_댓글을_재사용하고_손상되면_종료하지_않는다(self):
+        self.reports['backend']['Results'][0]['Vulnerabilities'] = [self.finding(str(i)) for i in range(1200)]
+        self.scan()
+        issue = self.api.saved[0]
+        self.assertGreater(len(issue['comments']), 1)
+        original = issue['comments'].copy()
+        self.scan(11)
+        self.assertEqual(original, issue['comments'])
+        self.assertEqual(1200, len(trivy.previous(issue, self.api)['items']))
+        issue['comments'][0] = '수정됨'
+        self.reports['backend']['Results'][0]['Vulnerabilities'] = []
+        with self.assertRaises(ValueError):
+            self.scan(12)
+        self.assertEqual('open', issue['state'])
 
     def test_페이지전체를_읽되_다른작성자의이슈와_PR은_건드리지_않는다(self):
         records = [[{'number': 1, 'user': {'login': 'github-actions[bot]'}},
@@ -248,14 +287,14 @@ class TrivyIssuesTest(unittest.TestCase):
         ref = 'ghcr.io/ljkhyeong/happygallery-app@sha256:' + 'd' * 64
         report = copy.deepcopy(self.reports['backend'])
         report['ArtifactName'] = ref
-        report['Results'][0]['Vulnerabilities'] = [self.finding()]
+        report['Results'][0]['Vulnerabilities'] = [self.finding()] + [self.finding(str(i)) for i in range(201)]
         (desired / 'trivy-gitops-app.json').write_text(json.dumps(report))
         status = {'schema': 1, 'run_id': '100', 'source_sha': self.env['GITHUB_SHA'],
                   'revision': 'b' * 40, 'outcomes': {'gitops-app': 'failure'}}
         (desired / 'trivy-scan-status.json').write_text(json.dumps(status))
         with patch('scan_desired.targets', return_value=('b' * 40, {'gitops-app': ref})):
             self.scan()
-        self.assertIn('CVE-EXAMPLE-1', self.api.saved[0]['body'])
+        self.assertIn('| gitops-app | 0 | 202 |', self.api.saved[0]['body'])
         with patch('scan_desired.targets', return_value=('c' * 40, {'gitops-app': ref})):
             self.scan()
         self.assertEqual('open', self.api.saved[0]['state'])
