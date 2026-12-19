@@ -329,6 +329,32 @@ export interface UpdateShippingAddressRequest {
   version: number;
 }
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
+
 export const getGetOrderPricePolicyUrl = () => {
 
 
@@ -337,7 +363,7 @@ export const getGetOrderPricePolicyUrl = () => {
   return `/api/v1/orders/policy`
 }
 
-export const getOrderPricePolicy = async ( options?: RequestInit): Promise<OrderPricePolicyResponse> => {
+export const getOrderPricePolicy = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderPricePolicyResponse> => {
 
   return generatedApiClient<OrderPricePolicyResponse>(getGetOrderPricePolicyUrl(),
   {
@@ -358,7 +384,7 @@ export const getCancelGuestOrderUrl = (id: number,) => {
   return `/api/v1/orders/${id}`
 }
 
-export const cancelGuestOrder = async (id: number, options?: RequestInit): Promise<OrderCustomerActionResponse> => {
+export const cancelGuestOrder = async (id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderCustomerActionResponse> => {
 
   return generatedApiClient<OrderCustomerActionResponse>(getCancelGuestOrderUrl(id),
   {
@@ -379,7 +405,7 @@ export const getGetGuestOrderUrl = (id: number,) => {
   return `/api/v1/orders/${id}`
 }
 
-export const getGuestOrder = async (id: number, options?: RequestInit): Promise<OrderDetailResponse> => {
+export const getGuestOrder = async (id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderDetailResponse> => {
 
   return generatedApiClient<OrderDetailResponse>(getGetGuestOrderUrl(id),
   {
@@ -401,14 +427,12 @@ export const getRespondToGuestOrderDelayUrl = (id: number,) => {
 }
 
 export const respondToGuestOrderDelay = async (id: number,
-    orderDelayResponseRequest: OrderDelayResponseRequest, options?: RequestInit): Promise<OrderCustomerActionResponse> => {
+    orderDelayResponseRequest: OrderDelayResponseRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderCustomerActionResponse> => {
 
   return generatedApiClient<OrderCustomerActionResponse>(getRespondToGuestOrderDelayUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(orderDelayResponseRequest)
+    ...jsonRequestOptions('POST', orderDelayResponseRequest, options?.headers)
   }
 );}
 
@@ -423,13 +447,11 @@ export const getUpdateGuestOrderShippingAddressUrl = (id: number,) => {
 }
 
 export const updateGuestOrderShippingAddress = async (id: number,
-    updateShippingAddressRequest: UpdateShippingAddressRequest, options?: RequestInit): Promise<void> => {
+    updateShippingAddressRequest: UpdateShippingAddressRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getUpdateGuestOrderShippingAddressUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateShippingAddressRequest)
+    ...jsonRequestOptions('PUT', updateShippingAddressRequest, options?.headers)
   }
 );}
