@@ -1,4 +1,4 @@
-"""정기 이미지 검사의 미해결 발견사항과 검사 장애를 GitHub 이슈로 추적한다."""
+"""정기 이미지·npm 검사의 미해결 발견사항과 검사 장애를 GitHub 이슈로 추적한다."""
 import argparse
 import base64
 import hashlib
@@ -15,10 +15,12 @@ from collections import Counter
 
 REPOSITORY = 'ljkhyeong/happyGallery'
 COMPONENTS = {'backend': 'app', 'frontend': 'frontend'}
-RANK = {'HIGH': 1, 'CRITICAL': 2}
+IMAGE_LEVELS = ('HIGH', 'CRITICAL')
+RANK = {level: rank for rank, level in enumerate(('INFO', 'LOW', 'MODERATE', *IMAGE_LEVELS))}
 STATE_CHUNK = 40000
 PREFIX = '<!-- happygallery-trivy-'
-TITLES = {'findings': '[보안 검사] GitOps·후보 이미지의 미해결 취약점',
+TITLES = {'audit': '[보안 검사] 프론트엔드 npm 의존성 취약점',
+          'findings': '[보안 검사] GitOps·후보 이미지의 미해결 취약점',
           'errors': '[보안 검사] 정기 이미지 검사 미완료'}
 
 
@@ -79,7 +81,7 @@ def inspect_reports(folder, env, expected=None, revision=None):
             for result in report['Results']:
                 for finding in result.get('Vulnerabilities') or []:
                     severity = finding['Severity']
-                    if severity not in RANK:
+                    if severity not in IMAGE_LEVELS:
                         continue
                     package, cve = finding['PkgName'], finding['VulnerabilityID']
                     identity = key(name, 'vulnerability', result.get('Type', ''), package, cve)
@@ -96,7 +98,7 @@ def inspect_reports(folder, env, expected=None, revision=None):
                     entries[identity] = item
                 for finding in result.get('Secrets') or []:
                     severity = finding['Severity']
-                    if severity not in RANK:
+                    if severity not in IMAGE_LEVELS:
                         continue
                     rule = finding['RuleID']
                     identity = key(name, 'secret', rule)
@@ -188,8 +190,10 @@ def update_issue(api, issue, kind, items, observation, details):
                  item['count'] > old[identity]['count'] for identity, item in new.items())
     state = {'schema': 1, 'run_number': observation['run_number'], 'items': new}
     encoded = encode_state(state)
+    scope = ('frontend/package-lock.json 기준입니다.' if kind == 'audit' else
+             'GitOps 선언과 후보 이미지 기준입니다. 실행 중인 Pod는 별도로 확인하세요.')
     body = (f'{PREFIX}{kind}:v1 -->\n'
-            '이 이슈는 정기 Security Scan이 관리합니다. GitOps 선언과 후보 이미지 기준입니다. 실행 중인 Pod는 별도로 확인하세요.\n\n'
+            f'이 이슈는 정기 Security Scan이 관리합니다. {scope}\n\n'
             + (details if items else '최신 검사에서 이 항목이 해소됐습니다.')
             + '\n\n' + observation['text'])
     created = False
@@ -217,7 +221,7 @@ def update_issue(api, issue, kind, items, observation, details):
         if issue:
             if issue['state'] == 'open':
                 api.api(f'issues/{issue["number"]}/comments', 'POST',
-                        {'body': '전체 이미지 검사가 정상 완료되어 이 항목을 종료합니다. 운영 배포 완료를 의미하지 않습니다.\n\n' + observation['text']})
+                        {'body': '해당 검사가 정상 완료되어 이 항목을 종료합니다. 운영 배포 완료를 의미하지 않습니다.\n\n' + observation['text']})
             # 종료 시에도 최신 실행 번호를 보존해 이전 검사 재시도의 재개방을 막는다.
             api.api(f'issues/{issue["number"]}', 'PATCH', {'body': body, 'state': 'closed', 'state_reason': 'completed'})
         return
@@ -252,7 +256,51 @@ def summarize(findings):
     return '\n'.join(lines)
 
 
-def synchronize(api, folder, env):
+def audit_findings(folder, result):
+    report = json.loads((folder / 'npm-audit.json').read_text())
+    if not isinstance(report, dict):
+        raise ValueError('npm 감사 보고서가 유효하지 않습니다.')
+    packages = report.get('vulnerabilities')
+    if report.get('auditReportVersion') != 2 or 'error' in report or not isinstance(packages, dict):
+        raise ValueError('npm 감사 보고서가 유효하지 않습니다.')
+    counts = Counter()
+    items = {}
+    for name, package in packages.items():
+        severity = package['severity'].upper()
+        if (severity not in RANK or package['name'] != name
+                or not isinstance(package['via'], list) or not package['via']):
+            raise ValueError('npm 패키지 정보가 유효하지 않습니다.')
+        counts[severity] += 1
+        # 간접 영향은 패키지 합계에 포함하고, 알림은 실제 권고별로 비교한다.
+        for advisory in package['via']:
+            if isinstance(advisory, str):
+                continue
+            level = advisory['severity'].upper()
+            if level not in RANK:
+                raise ValueError('npm 보안 권고의 심각도가 유효하지 않습니다.')
+            identity = key('npm', name, advisory['source'])
+            items[identity] = {'severity': level, 'count': 1,
+                               'detail': f"| {level} | {cell(name)} | {cell(advisory['range'])} | {cell(advisory['url'])} |"}
+    summary = report['metadata']['vulnerabilities']
+    expected = 'failure' if counts['HIGH'] or counts['CRITICAL'] else 'success'
+    if (result != expected or summary['total'] != len(packages) or (packages and not items)
+            or any(summary[level.lower()] != counts[level] for level in RANK)):
+        raise ValueError('npm 감사 결과와 집계가 일치하지 않아 기존 이슈를 보존합니다.')
+    totals = ' · '.join(f'{level} {counts[level]}' for level in reversed(RANK))
+    lines = [f'간접 영향 포함 {len(packages)}개 패키지 ({totals})', '',
+             '| 심각도 | 패키지 | 영향 버전 | 보안 권고 |', '| --- | --- | --- | --- |']
+    ordered = sorted(items.values(), key=lambda item: (-RANK[item['severity']], item['detail']))
+    size = 0
+    for item in ordered:
+        size += len(item['detail'].encode()) + 1
+        if size > 18000:
+            lines.append('\n전체 권고는 실행 보고서에서 확인하세요.')
+            break
+        lines.append(item['detail'])
+    return items, '\n'.join(lines)
+
+
+def synchronize(api, folder, env, audit=False):
     if (env.get('GITHUB_REPOSITORY') != REPOSITORY or env.get('GITHUB_REF') != 'refs/heads/main' or
             env.get('GITHUB_EVENT_NAME') not in ('schedule', 'workflow_dispatch')):
         raise ValueError('정식 저장소 main의 정기·수동 Security Scan에서만 이슈를 갱신합니다.')
@@ -265,7 +313,7 @@ def synchronize(api, folder, env):
         return
     managed = {}
     issues = api.issues()
-    for kind in TITLES:
+    for kind in (('audit',) if audit else ('findings', 'errors')):
         matches = [issue for issue in issues if f'{PREFIX}{kind}:v1 -->' in (issue.get('body') or '')]
         if len(matches) > 1:
             raise ValueError('같은 종류의 자동 이슈가 중복되어 수동 확인이 필요합니다.')
@@ -276,6 +324,12 @@ def synchronize(api, folder, env):
         if state['run_number'] > run_number:
             print('더 최신 정기 검사 결과가 있어 이슈를 갱신하지 않습니다.')
             return
+    observation = {'run_number': run_number, 'prior': prior,
+                   'text': f'검사 소스: `{sha}`\n\n[검사 실행·원본 보고서](https://github.com/{REPOSITORY}/actions/runs/{run_id})'}
+    if audit:
+        items, details = audit_findings(folder, env['AUDIT_RESULT'])
+        update_issue(api, managed['audit'], 'audit', items, observation, details)
+        return
     findings, errors = inspect_reports(folder, env)
     revision = None
     if env.get('CHECK_DESIRED') == 'true':
@@ -284,8 +338,6 @@ def synchronize(api, folder, env):
         deployed, missing = inspect_reports(folder / 'desired', env, expected, revision)
         findings.update(deployed)
         errors.update({'desired-' + name: message for name, message in missing.items()})
-    observation = {'run_number': run_number, 'prior': prior,
-                   'text': f'검사 소스: `{sha}`\n\n[검사 실행·원본 보고서](https://github.com/{REPOSITORY}/actions/runs/{run_id})'}
     if revision:
         observation['text'] += f'\n\nGitOps 기준: `{revision}`'
     if errors:
@@ -301,13 +353,13 @@ def synchronize(api, folder, env):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('record', 'sync'))
+    parser.add_argument('operation', choices=('record', 'sync', 'sync-audit'))
     parser.add_argument('folder', type=Path)
     arguments = parser.parse_args()
     try:
         if arguments.operation == 'record':
             record(arguments.folder, os.environ)
         else:
-            synchronize(GitHub(), arguments.folder, os.environ)
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
+            synchronize(GitHub(), arguments.folder, os.environ, audit=arguments.operation == 'sync-audit')
+    except (ValueError, OSError, subprocess.SubprocessError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f'보안 검사 이슈 처리 실패: {error}')
