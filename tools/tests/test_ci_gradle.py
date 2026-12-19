@@ -25,6 +25,10 @@ class GradleRetryTest(unittest.TestCase):
         for code in (0, 1):
             self.assertEqual(self.execute(LIMIT, [1, code]), (code, 2, 1))
 
+    def test_의존성_준비_중_요청_제한도_재시도한다(self):
+        log = '> Task :application:resolveCiDependencies FAILED\n' + LIMIT
+        self.assertEqual(self.execute(log, [1, 0]), (0, 2, 1))
+
     def test_테스트_컴파일_중_의존성_요청_제한도_재시도한다(self):
         log = '> Task :domain:jar\n> Task :application:compileTestJava FAILED\n' + LIMIT
         self.assertEqual(self.execute(log, [1, 0]), (0, 2, 1))

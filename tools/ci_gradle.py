@@ -14,7 +14,7 @@ RATE_LIMIT = re.compile(
 
 # 테스트나 알 수 없는 작업이 한 번이라도 실행되면 전체 명령을 반복하지 않는다.
 PREPARATION = {
-    'compileJava', 'processResources', 'classes', 'jar', 'compileTestFixturesJava',
+    'resolveCiDependencies', 'compileJava', 'processResources', 'classes', 'jar', 'compileTestFixturesJava',
     'processTestFixturesResources', 'testFixturesClasses', 'testFixturesJar', 'compileTestJava',
 }
 
