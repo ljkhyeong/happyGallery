@@ -9,20 +9,20 @@ export class GuestCartLockUnavailableError extends Error {
   }
 }
 
-export function editGuestCartExclusive<T>(
+export async function editGuestCartExclusive<T>(
   operation: GuestCartOperation<T>,
 ): Promise<T> {
   if (!navigator.locks) {
     return Promise.resolve().then(operation);
   }
-  return navigator.locks.request(GUEST_CART_LOCK_NAME, operation);
+  return await navigator.locks.request(GUEST_CART_LOCK_NAME, operation);
 }
 
-export function mergeGuestCartExclusive<T>(
+export async function mergeGuestCartExclusive<T>(
   operation: GuestCartOperation<T>,
 ): Promise<T> {
   if (!navigator.locks) {
     return Promise.reject(new GuestCartLockUnavailableError());
   }
-  return navigator.locks.request(GUEST_CART_LOCK_NAME, operation);
+  return await navigator.locks.request(GUEST_CART_LOCK_NAME, operation);
 }
