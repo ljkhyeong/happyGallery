@@ -367,15 +367,22 @@ jobs:
           DB_USERNAME: happygallery
           DB_PASSWORD: password
           REDIS_HOST: 127.0.0.1
-          MANAGEMENT_PORT: "8080"
+          MANAGEMENT_PORT: "8081"
+          MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
           RATE_LIMIT_ENABLED: "false"
         run: |
           APP_JAR=bootstrap/build/libs/happygallery-app.jar
           test -f "$APP_JAR"
           nohup java -jar "$APP_JAR" >/tmp/happygallery-e2e-app.log 2>&1 &
           curl --fail --silent --show-error --retry 90 --retry-delay 2 --retry-all-errors \
-            -o /dev/null http://127.0.0.1:8080/actuator/health \
+            -o /dev/null "http://127.0.0.1:$MANAGEMENT_PORT/actuator/health" \
             || { cat /tmp/happygallery-e2e-app.log; exit 1; }
+
+          for probe in readiness liveness; do
+            curl --fail --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors \
+              -o /dev/null "http://127.0.0.1:$MANAGEMENT_PORT/actuator/health/$probe" \
+              || { cat /tmp/happygallery-e2e-app.log; exit 1; }
+          done
 
       - name: 브라우저 시나리오 실행
         working-directory: frontend
