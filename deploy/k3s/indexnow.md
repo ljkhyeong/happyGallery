@@ -14,11 +14,11 @@ IndexNow로 상품·수업·이벤트·공지의 추가·수정·삭제와 공�
 
 ## 배포자가 설정할 항목
 
-코드·모의 응답 검사·설정 예시만 준비했다. 실제 키 설정, 이미지 빌드·배포와 timer 설치는 홈서버 운영자가 진행한다. Ruby와 systemd, 정상 공개된 `https://happy-gallery.com`이 필요하다.
+코드·모의 응답 검사·설정 예시만 준비했다. 실제 키 설정, 이미지 빌드·배포와 timer 설치는 홈서버 운영자가 진행한다. Python 3.10 이상·PyYAML과 systemd, 정상 공개된 `https://happy-gallery.com`이 필요하다.
 
 1. `openssl rand -hex 16`으로 키 하나를 만든다. [app.env](examples/app.env.example)의 `INDEXNOW_KEY`에 넣고 [기존 Secret 준비 절차](README.md#2-secret-준비)를 따라 배포한다. 프런트엔드는 앱 Secret 전체가 아닌 이 키 하나만 읽는다. 키를 갱신하면 프런트엔드도 재시작해야 한다.
 2. `https://happy-gallery.com/<만든-키>.txt`가 HTTP 200과 키 문자열만 반환하는지 확인한다. 빈 키이면 경로가 만들어지지 않는다. 키 파일은 검색엔진의 사이트 소유 확인용이며 URL을 아는 쪽에서 읽을 수 있다. 운영 비밀번호를 키로 재사용하지 않는다.
-3. 아래 예시를 홈서버에 복사한다. `indexnow.env`에 같은 키와 `INDEXNOW_ENABLED=true`를 넣는다. 저장소 경로가 `/opt/happygallery`와 다르면 service의 두 경로도 바꾼다.
+3. 아래 예시를 홈서버에 복사한다. `indexnow.env`에 같은 키와 `INDEXNOW_ENABLED=true`를 넣는다. 저장소 경로가 `/opt/happygallery`와 다르면 WorkingDirectory를 바꾼다. [운영 도구 자동 갱신](host-tools.md)을 적용하면 배포 성공 버전을 사용한다.
 
 ```bash
 sudo install -d -m 700 /etc/happygallery

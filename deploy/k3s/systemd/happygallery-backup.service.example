@@ -14,8 +14,8 @@ TimeoutStartSec=30m
 TimeoutStopSec=10m
 EnvironmentFile=/etc/happygallery/backup.env
 WorkingDirectory=/opt/happygallery
-ExecStart=/opt/happygallery/deploy/k3s/scripts/backup-mysql.sh
-ExecStartPost=/opt/happygallery/deploy/k3s/scripts/prune-backups.sh
+# 백업과 보존 정리는 한 프로세스의 작업 디렉터리에서 같은 버전으로 실행한다.
+ExecStart=/usr/bin/flock --shared . /bin/bash -c 'bash deploy/k3s/scripts/backup-mysql.sh && bash deploy/k3s/scripts/prune-backups.sh'
 ExecStartPost=/usr/bin/touch /var/lib/happygallery/backup.last-success
 Nice=10
 IOSchedulingClass=best-effort
