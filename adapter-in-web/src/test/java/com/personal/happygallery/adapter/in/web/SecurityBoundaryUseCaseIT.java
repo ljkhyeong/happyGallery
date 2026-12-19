@@ -409,4 +409,14 @@ class SecurityBoundaryUseCaseIT {
                 .andExpect(status().isOk())
                 .andExpect(cookie().doesNotExist("HG_SESSION"));
     }
+
+    @Test
+    @DisplayName("비인증 회원·관리자 요청이 거부돼도 공유 캐시가 응답을 저장하지 않는다")
+    void unauthenticatedResponsesAreNotCacheable() throws Exception {
+        for (String path : new String[]{"/api/v1/me/group-inquiries", "/api/v1/admin/products"}) {
+            mockMvc.perform(get(path))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
+        }
+    }
 }

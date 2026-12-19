@@ -141,7 +141,7 @@ export function SlotSelectionStep({
   useEffect(() => {
     if (selectedSlot === null || upcomingSlots === undefined) return;
     const refreshedSlot = upcomingSlots.find((slot) => slot.id === selectedSlot.id);
-    if (!refreshedSlot) {
+    if (!refreshedSlot || refreshedSlot.remainingCapacity <= 0) {
       onDeselect?.();
     } else if (refreshedSlot !== selectedSlot) {
       onSelect(refreshedSlot);
