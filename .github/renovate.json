@@ -160,7 +160,7 @@
       "automerge": false
     },
     {
-      "description": "Spring Boot 플러그인과 BOM, 영속성 프레임워크는 분기별로 검토한다.",
+      "description": "Spring Boot 플러그인과 BOM, 영속성 프레임워크는 주간 패치도 수동 병합한다.",
       "matchManagers": ["gradle"],
       "matchPackageNames": [
         "org.springframework.boot",
@@ -173,8 +173,13 @@
       ],
       "groupName": "Spring Boot 및 영속성",
       "groupSlug": "spring-persistence",
-      "schedule": ["* * 1 1,4,7,10 *"],
       "automerge": false
+    },
+    {
+      "description": "Spring Boot와 영속성 프레임워크의 마이너는 분기 첫날에 제안한다.",
+      "matchUpdateTypes": ["minor"],
+      "matchJsonata": ["groupSlug = 'spring-persistence'"],
+      "schedule": ["* * 1 1,4,7,10 *"]
     },
     {
       "description": "Springdoc과 Swagger는 함께 검토하고 Orval은 별도 PR에서 생성 결과를 확인한다.",

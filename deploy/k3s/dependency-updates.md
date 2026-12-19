@@ -30,7 +30,7 @@
 | 일반 Gradle·npm 정식 패치 | 매주 월요일 00~06시 | 1.0 이상이면 자동, 0.x는 별도 수동 검토 |
 | Docker 태그를 유지하는 digest 최초 고정·갱신 | 매주 월요일 00~06시 | 자동 |
 | 일반 마이너 | 매월 1일 | 수동 |
-| Spring Boot 플러그인·BOM, Hibernate·Spring Data JPA·MyBatis | 1·4·7·10월 1일 | 패치도 수동 |
+| Spring Boot 플러그인·BOM, Hibernate·Spring Data JPA·MyBatis | 패치는 매주 월요일 00~06시, 마이너는 1·4·7·10월 1일 | 수동 |
 | Springdoc·Swagger, Orval | 매월 1일 | Java 생성 도구와 npm 생성 도구를 별도 PR로 수동 검토 |
 | 모든 메이저 | 1·4·7·10월 1일 검토 | Dependency Dashboard에서 승인한 뒤 PR을 만들고 수동 병합 |
 
