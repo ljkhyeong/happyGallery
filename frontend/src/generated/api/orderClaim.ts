@@ -152,9 +152,9 @@ export interface OrderClaimRequest {
 }
 
 export type ListAdminOrderClaimsParams = {
-status?: ListAdminOrderClaimsStatus;
-cursor?: string;
-size?: number;
+  status?: ListAdminOrderClaimsStatus;
+  cursor?: string;
+  size?: number;
 };
 
 export type ListAdminOrderClaimsStatus = typeof ListAdminOrderClaimsStatus[keyof typeof ListAdminOrderClaimsStatus];
@@ -167,6 +167,32 @@ export const ListAdminOrderClaimsStatus = {
   REJECTED: 'REJECTED',
   COMPLETED: 'COMPLETED',
 } as const;
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export const getListAdminOrderClaimsUrl = (params?: ListAdminOrderClaimsParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -183,7 +209,7 @@ export const getListAdminOrderClaimsUrl = (params?: ListAdminOrderClaimsParams,)
   return stringifiedParams.length > 0 ? `/api/v1/admin/order-claims?${stringifiedParams}` : `/api/v1/admin/order-claims`
 }
 
-export const listAdminOrderClaims = async (params?: ListAdminOrderClaimsParams, options?: RequestInit): Promise<AdminOrderClaimPageResponse> => {
+export const listAdminOrderClaims = async (params?: ListAdminOrderClaimsParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<AdminOrderClaimPageResponse> => {
 
   return generatedApiClient<AdminOrderClaimPageResponse>(getListAdminOrderClaimsUrl(params),
   {
@@ -205,14 +231,12 @@ export const getCompleteOrderClaimExchangeUrl = (claimId: number,) => {
 }
 
 export const completeOrderClaimExchange = async (claimId: number,
-    completeOrderExchangeRequest: CompleteOrderExchangeRequest, options?: RequestInit): Promise<OrderClaimResponse> => {
+    completeOrderExchangeRequest: CompleteOrderExchangeRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderClaimResponse> => {
 
   return generatedApiClient<OrderClaimResponse>(getCompleteOrderClaimExchangeUrl(claimId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(completeOrderExchangeRequest)
+    ...jsonRequestOptions('POST', completeOrderExchangeRequest, options?.headers)
   }
 );}
 
@@ -227,14 +251,12 @@ export const getResolveOrderClaimUrl = (claimId: number,) => {
 }
 
 export const resolveOrderClaim = async (claimId: number,
-    resolveOrderClaimRequest: ResolveOrderClaimRequest, options?: RequestInit): Promise<OrderClaimResponse> => {
+    resolveOrderClaimRequest: ResolveOrderClaimRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderClaimResponse> => {
 
   return generatedApiClient<OrderClaimResponse>(getResolveOrderClaimUrl(claimId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(resolveOrderClaimRequest)
+    ...jsonRequestOptions('POST', resolveOrderClaimRequest, options?.headers)
   }
 );}
 
@@ -248,7 +270,7 @@ export const getListMyOrderClaimsUrl = (orderId: number,) => {
   return `/api/v1/me/orders/${orderId}/claims`
 }
 
-export const listMyOrderClaims = async (orderId: number, options?: RequestInit): Promise<OrderClaimResponse[]> => {
+export const listMyOrderClaims = async (orderId: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderClaimResponse[]> => {
 
   return generatedApiClient<OrderClaimResponse[]>(getListMyOrderClaimsUrl(orderId),
   {
@@ -270,14 +292,12 @@ export const getRequestMyOrderClaimUrl = (orderId: number,) => {
 }
 
 export const requestMyOrderClaim = async (orderId: number,
-    orderClaimRequest: OrderClaimRequest, options?: RequestInit): Promise<OrderClaimResponse> => {
+    orderClaimRequest: OrderClaimRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderClaimResponse> => {
 
   return generatedApiClient<OrderClaimResponse>(getRequestMyOrderClaimUrl(orderId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(orderClaimRequest)
+    ...jsonRequestOptions('POST', orderClaimRequest, options?.headers)
   }
 );}
 
@@ -291,7 +311,7 @@ export const getListGuestOrderClaimsUrl = (orderId: number,) => {
   return `/api/v1/orders/${orderId}/claims`
 }
 
-export const listGuestOrderClaims = async (orderId: number, options?: RequestInit): Promise<OrderClaimResponse[]> => {
+export const listGuestOrderClaims = async (orderId: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderClaimResponse[]> => {
 
   return generatedApiClient<OrderClaimResponse[]>(getListGuestOrderClaimsUrl(orderId),
   {
@@ -313,13 +333,11 @@ export const getRequestGuestOrderClaimUrl = (orderId: number,) => {
 }
 
 export const requestGuestOrderClaim = async (orderId: number,
-    orderClaimRequest: OrderClaimRequest, options?: RequestInit): Promise<OrderClaimResponse> => {
+    orderClaimRequest: OrderClaimRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderClaimResponse> => {
 
   return generatedApiClient<OrderClaimResponse>(getRequestGuestOrderClaimUrl(orderId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(orderClaimRequest)
+    ...jsonRequestOptions('POST', orderClaimRequest, options?.headers)
   }
 );}

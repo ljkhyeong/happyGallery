@@ -131,22 +131,48 @@ export interface GuestRecoveredOrderPageResponse {
 }
 
 export type ListRecoveredGuestBookingsParams = {
-cursor?: string;
-/**
- * @minimum 1
- * @maximum 100
- */
-size?: number;
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
 };
 
 export type ListRecoveredGuestOrdersParams = {
-cursor?: string;
-/**
- * @minimum 1
- * @maximum 100
- */
-size?: number;
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
 };
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export const getRecoverGuestPaymentStatusesUrl = () => {
 
@@ -156,14 +182,12 @@ export const getRecoverGuestPaymentStatusesUrl = () => {
   return `/api/v1/guest-records/payment-status-recovery`
 }
 
-export const recoverGuestPaymentStatuses = async (recoverPaymentStatusesRequest: RecoverPaymentStatusesRequest, options?: RequestInit): Promise<PaymentStatusRecoveryResponse> => {
+export const recoverGuestPaymentStatuses = async (recoverPaymentStatusesRequest: RecoverPaymentStatusesRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<PaymentStatusRecoveryResponse> => {
 
   return generatedApiClient<PaymentStatusRecoveryResponse>(getRecoverGuestPaymentStatusesUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(recoverPaymentStatusesRequest)
+    ...jsonRequestOptions('POST', recoverPaymentStatusesRequest, options?.headers)
   }
 );}
 
@@ -177,14 +201,12 @@ export const getRecoverGuestRecordsUrl = () => {
   return `/api/v1/guest-records/recovery`
 }
 
-export const recoverGuestRecords = async (recoverGuestRecordsRequest: RecoverGuestRecordsRequest, options?: RequestInit): Promise<GuestRecordRecoveryResponse> => {
+export const recoverGuestRecords = async (recoverGuestRecordsRequest: RecoverGuestRecordsRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<GuestRecordRecoveryResponse> => {
 
   return generatedApiClient<GuestRecordRecoveryResponse>(getRecoverGuestRecordsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(recoverGuestRecordsRequest)
+    ...jsonRequestOptions('POST', recoverGuestRecordsRequest, options?.headers)
   }
 );}
 
@@ -205,7 +227,7 @@ export const getListRecoveredGuestBookingsUrl = (params?: ListRecoveredGuestBook
   return stringifiedParams.length > 0 ? `/api/v1/guest-records/recovery/bookings?${stringifiedParams}` : `/api/v1/guest-records/recovery/bookings`
 }
 
-export const listRecoveredGuestBookings = async (params?: ListRecoveredGuestBookingsParams, options?: RequestInit): Promise<GuestRecoveredBookingPageResponse> => {
+export const listRecoveredGuestBookings = async (params?: ListRecoveredGuestBookingsParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<GuestRecoveredBookingPageResponse> => {
 
   return generatedApiClient<GuestRecoveredBookingPageResponse>(getListRecoveredGuestBookingsUrl(params),
   {
@@ -233,7 +255,7 @@ export const getListRecoveredGuestOrdersUrl = (params?: ListRecoveredGuestOrders
   return stringifiedParams.length > 0 ? `/api/v1/guest-records/recovery/orders?${stringifiedParams}` : `/api/v1/guest-records/recovery/orders`
 }
 
-export const listRecoveredGuestOrders = async (params?: ListRecoveredGuestOrdersParams, options?: RequestInit): Promise<GuestRecoveredOrderPageResponse> => {
+export const listRecoveredGuestOrders = async (params?: ListRecoveredGuestOrdersParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<GuestRecoveredOrderPageResponse> => {
 
   return generatedApiClient<GuestRecoveredOrderPageResponse>(getListRecoveredGuestOrdersUrl(params),
   {
