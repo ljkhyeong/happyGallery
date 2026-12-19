@@ -170,69 +170,95 @@ export interface ProductQnaPageResponse {
 }
 
 export type ListAdminProductQnaPageParams = {
-productId: number;
-cursor?: string;
-/**
- * @minimum 1
- * @maximum 100
- */
-size?: number;
+  productId: number;
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
 };
 
 export type ListUnansweredAdminProductQnaParams = {
-cursor?: string;
-size?: number;
+  cursor?: string;
+  size?: number;
 };
 
 export type ListSmartStoreCustomerInquiriesPageParams = {
-from: string;
-to: string;
-unansweredOnly?: boolean;
-/**
- * @minimum 0
- * @maximum 999999
- */
-page?: number;
-/**
- * @minimum 10
- * @maximum 100
- */
-size?: number;
+  from: string;
+  to: string;
+  unansweredOnly?: boolean;
+  /**
+   * @minimum 0
+   * @maximum 999999
+   */
+  page?: number;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  size?: number;
 };
 
 export type ListSmartStoreInquiriesPageParams = {
-from: string;
-to: string;
-unansweredOnly?: boolean;
-/**
- * @minimum 0
- * @maximum 999999
- */
-page?: number;
-/**
- * @minimum 10
- * @maximum 100
- */
-size?: number;
+  from: string;
+  to: string;
+  unansweredOnly?: boolean;
+  /**
+   * @minimum 0
+   * @maximum 999999
+   */
+  page?: number;
+  /**
+   * @minimum 10
+   * @maximum 100
+   */
+  size?: number;
 };
 
 export type ListMyProductQnaPageParams = {
-cursor?: string;
-/**
- * @minimum 1
- * @maximum 100
- */
-size?: number;
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
 };
 
 export type ListProductQnaPageParams = {
-cursor?: string;
-/**
- * @minimum 1
- * @maximum 100
- */
-size?: number;
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
 };
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export const getListAdminProductQnaPageUrl = (params: ListAdminProductQnaPageParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -249,7 +275,7 @@ export const getListAdminProductQnaPageUrl = (params: ListAdminProductQnaPagePar
   return stringifiedParams.length > 0 ? `/api/v1/admin/qna/page?${stringifiedParams}` : `/api/v1/admin/qna/page`
 }
 
-export const listAdminProductQnaPage = async (params: ListAdminProductQnaPageParams, options?: RequestInit): Promise<AdminQnaPageResponse> => {
+export const listAdminProductQnaPage = async (params: ListAdminProductQnaPageParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<AdminQnaPageResponse> => {
 
   return generatedApiClient<AdminQnaPageResponse>(getListAdminProductQnaPageUrl(params),
   {
@@ -277,7 +303,7 @@ export const getListUnansweredAdminProductQnaUrl = (params?: ListUnansweredAdmin
   return stringifiedParams.length > 0 ? `/api/v1/admin/qna/unanswered?${stringifiedParams}` : `/api/v1/admin/qna/unanswered`
 }
 
-export const listUnansweredAdminProductQna = async (params?: ListUnansweredAdminProductQnaParams, options?: RequestInit): Promise<AdminQnaPageResponse> => {
+export const listUnansweredAdminProductQna = async (params?: ListUnansweredAdminProductQnaParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<AdminQnaPageResponse> => {
 
   return generatedApiClient<AdminQnaPageResponse>(getListUnansweredAdminProductQnaUrl(params),
   {
@@ -299,14 +325,12 @@ export const getReplyProductQnaUrl = (id: number,) => {
 }
 
 export const replyProductQna = async (id: number,
-    qnaReplyRequest: QnaReplyRequest, options?: RequestInit): Promise<AdminQnaResponse> => {
+    qnaReplyRequest: QnaReplyRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<AdminQnaResponse> => {
 
   return generatedApiClient<AdminQnaResponse>(getReplyProductQnaUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(qnaReplyRequest)
+    ...jsonRequestOptions('POST', qnaReplyRequest, options?.headers)
   }
 );}
 
@@ -327,7 +351,7 @@ export const getListSmartStoreCustomerInquiriesPageUrl = (params: ListSmartStore
   return stringifiedParams.length > 0 ? `/api/v1/admin/smartstore-inquiries/customers/page?${stringifiedParams}` : `/api/v1/admin/smartstore-inquiries/customers/page`
 }
 
-export const listSmartStoreCustomerInquiriesPage = async (params: ListSmartStoreCustomerInquiriesPageParams, options?: RequestInit): Promise<SmartStoreCustomerInquiryPageResponse> => {
+export const listSmartStoreCustomerInquiriesPage = async (params: ListSmartStoreCustomerInquiriesPageParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<SmartStoreCustomerInquiryPageResponse> => {
 
   return generatedApiClient<SmartStoreCustomerInquiryPageResponse>(getListSmartStoreCustomerInquiriesPageUrl(params),
   {
@@ -349,14 +373,12 @@ export const getAnswerSmartStoreCustomerInquiryUrl = (inquiryNo: number,) => {
 }
 
 export const answerSmartStoreCustomerInquiry = async (inquiryNo: number,
-    smartStoreInquiryAnswerRequest: SmartStoreInquiryAnswerRequest, options?: RequestInit): Promise<void> => {
+    smartStoreInquiryAnswerRequest: SmartStoreInquiryAnswerRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getAnswerSmartStoreCustomerInquiryUrl(inquiryNo),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(smartStoreInquiryAnswerRequest)
+    ...jsonRequestOptions('PUT', smartStoreInquiryAnswerRequest, options?.headers)
   }
 );}
 
@@ -373,14 +395,12 @@ export const getUpdateSmartStoreCustomerInquiryAnswerUrl = (inquiryNo: number,
 
 export const updateSmartStoreCustomerInquiryAnswer = async (inquiryNo: number,
     answerContentId: number,
-    smartStoreInquiryAnswerRequest: SmartStoreInquiryAnswerRequest, options?: RequestInit): Promise<void> => {
+    smartStoreInquiryAnswerRequest: SmartStoreInquiryAnswerRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getUpdateSmartStoreCustomerInquiryAnswerUrl(inquiryNo,answerContentId),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(smartStoreInquiryAnswerRequest)
+    ...jsonRequestOptions('PUT', smartStoreInquiryAnswerRequest, options?.headers)
   }
 );}
 
@@ -401,7 +421,7 @@ export const getListSmartStoreInquiriesPageUrl = (params: ListSmartStoreInquirie
   return stringifiedParams.length > 0 ? `/api/v1/admin/smartstore-inquiries/page?${stringifiedParams}` : `/api/v1/admin/smartstore-inquiries/page`
 }
 
-export const listSmartStoreInquiriesPage = async (params: ListSmartStoreInquiriesPageParams, options?: RequestInit): Promise<SmartStoreInquiryPageResponse> => {
+export const listSmartStoreInquiriesPage = async (params: ListSmartStoreInquiriesPageParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<SmartStoreInquiryPageResponse> => {
 
   return generatedApiClient<SmartStoreInquiryPageResponse>(getListSmartStoreInquiriesPageUrl(params),
   {
@@ -422,7 +442,7 @@ export const getGetSmartStoreInquiryAnswerTemplateUrl = () => {
   return `/api/v1/admin/smartstore-inquiries/template`
 }
 
-export const getSmartStoreInquiryAnswerTemplate = async ( options?: RequestInit): Promise<SmartStoreInquiryAnswerTemplateResponse> => {
+export const getSmartStoreInquiryAnswerTemplate = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<SmartStoreInquiryAnswerTemplateResponse> => {
 
   return generatedApiClient<SmartStoreInquiryAnswerTemplateResponse>(getGetSmartStoreInquiryAnswerTemplateUrl(),
   {
@@ -444,14 +464,12 @@ export const getAnswerSmartStoreInquiryUrl = (questionId: number,) => {
 }
 
 export const answerSmartStoreInquiry = async (questionId: number,
-    smartStoreInquiryAnswerRequest: SmartStoreInquiryAnswerRequest, options?: RequestInit): Promise<void> => {
+    smartStoreInquiryAnswerRequest: SmartStoreInquiryAnswerRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getAnswerSmartStoreInquiryUrl(questionId),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(smartStoreInquiryAnswerRequest)
+    ...jsonRequestOptions('PUT', smartStoreInquiryAnswerRequest, options?.headers)
   }
 );}
 
@@ -466,14 +484,12 @@ export const getCreateProductQnaUrl = (productId: number,) => {
 }
 
 export const createProductQna = async (productId: number,
-    createQnaRequest: CreateQnaRequest, options?: RequestInit): Promise<QnaCreatedResponse> => {
+    createQnaRequest: CreateQnaRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<QnaCreatedResponse> => {
 
   return generatedApiClient<QnaCreatedResponse>(getCreateProductQnaUrl(productId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(createQnaRequest)
+    ...jsonRequestOptions('POST', createQnaRequest, options?.headers)
   }
 );}
 
@@ -496,7 +512,7 @@ export const getListMyProductQnaPageUrl = (productId: number,
 }
 
 export const listMyProductQnaPage = async (productId: number,
-    params?: ListMyProductQnaPageParams, options?: RequestInit): Promise<MyProductQnaPageResponse> => {
+    params?: ListMyProductQnaPageParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<MyProductQnaPageResponse> => {
 
   return generatedApiClient<MyProductQnaPageResponse>(getListMyProductQnaPageUrl(productId,params),
   {
@@ -519,7 +535,7 @@ export const getGetMyProductQnaUrl = (productId: number,
 }
 
 export const getMyProductQna = async (productId: number,
-    id: number, options?: RequestInit): Promise<ProductQnaDetail> => {
+    id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<ProductQnaDetail> => {
 
   return generatedApiClient<ProductQnaDetail>(getGetMyProductQnaUrl(productId,id),
   {
@@ -549,7 +565,7 @@ export const getListProductQnaPageUrl = (productId: number,
 }
 
 export const listProductQnaPage = async (productId: number,
-    params?: ListProductQnaPageParams, options?: RequestInit): Promise<ProductQnaPageResponse> => {
+    params?: ListProductQnaPageParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<ProductQnaPageResponse> => {
 
   return generatedApiClient<ProductQnaPageResponse>(getListProductQnaPageUrl(productId,params),
   {
@@ -572,7 +588,7 @@ export const getGetPublicProductQnaUrl = (productId: number,
 }
 
 export const getPublicProductQna = async (productId: number,
-    id: number, options?: RequestInit): Promise<ProductQnaDetail> => {
+    id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<ProductQnaDetail> => {
 
   return generatedApiClient<ProductQnaDetail>(getGetPublicProductQnaUrl(productId,id),
   {

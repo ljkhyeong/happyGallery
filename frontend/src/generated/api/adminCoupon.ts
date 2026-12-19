@@ -84,11 +84,35 @@ export interface UpdateCouponRequest {
 }
 
 export type DeleteAdminCouponParams = {
-/**
- * @minimum 0
- */
-expectedVersion: number;
+  /** @minimum 0 */
+  expectedVersion: number;
 };
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export const getListAdminCouponsUrl = () => {
 
@@ -98,7 +122,7 @@ export const getListAdminCouponsUrl = () => {
   return `/api/v1/admin/coupons`
 }
 
-export const listAdminCoupons = async ( options?: RequestInit): Promise<AdminCouponResponse[]> => {
+export const listAdminCoupons = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<AdminCouponResponse[]> => {
 
   return generatedApiClient<AdminCouponResponse[]>(getListAdminCouponsUrl(),
   {
@@ -119,14 +143,12 @@ export const getCreateAdminCouponUrl = () => {
   return `/api/v1/admin/coupons`
 }
 
-export const createAdminCoupon = async (createCouponRequest: CreateCouponRequest, options?: RequestInit): Promise<AdminCouponResponse> => {
+export const createAdminCoupon = async (createCouponRequest: CreateCouponRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<AdminCouponResponse> => {
 
   return generatedApiClient<AdminCouponResponse>(getCreateAdminCouponUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(createCouponRequest)
+    ...jsonRequestOptions('POST', createCouponRequest, options?.headers)
   }
 );}
 
@@ -149,7 +171,7 @@ export const getDeleteAdminCouponUrl = (id: number,
 }
 
 export const deleteAdminCoupon = async (id: number,
-    params: DeleteAdminCouponParams, options?: RequestInit): Promise<void> => {
+    params: DeleteAdminCouponParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getDeleteAdminCouponUrl(id,params),
   {
@@ -170,7 +192,7 @@ export const getGetAdminCouponUrl = (id: number,) => {
   return `/api/v1/admin/coupons/${id}`
 }
 
-export const getAdminCoupon = async (id: number, options?: RequestInit): Promise<AdminCouponResponse> => {
+export const getAdminCoupon = async (id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<AdminCouponResponse> => {
 
   return generatedApiClient<AdminCouponResponse>(getGetAdminCouponUrl(id),
   {
@@ -192,13 +214,11 @@ export const getUpdateAdminCouponUrl = (id: number,) => {
 }
 
 export const updateAdminCoupon = async (id: number,
-    updateCouponRequest: UpdateCouponRequest, options?: RequestInit): Promise<AdminCouponResponse> => {
+    updateCouponRequest: UpdateCouponRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<AdminCouponResponse> => {
 
   return generatedApiClient<AdminCouponResponse>(getUpdateAdminCouponUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateCouponRequest)
+    ...jsonRequestOptions('PUT', updateCouponRequest, options?.headers)
   }
 );}

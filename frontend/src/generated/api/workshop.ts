@@ -154,6 +154,26 @@ export interface UpdateWorkshopProfileRequest {
   smartStoreUrl?: string | null;
 }
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 export const getGetAdminWorkshopProfileUrl = () => {
 
 
@@ -162,7 +182,7 @@ export const getGetAdminWorkshopProfileUrl = () => {
   return `/api/v1/admin/workshop`
 }
 
-export const getAdminWorkshopProfile = async ( options?: RequestInit): Promise<WorkshopProfileResponse> => {
+export const getAdminWorkshopProfile = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<WorkshopProfileResponse> => {
 
   return generatedApiClient<WorkshopProfileResponse>(getGetAdminWorkshopProfileUrl(),
   {
@@ -183,13 +203,13 @@ export const getUpdateAdminWorkshopProfileUrl = () => {
   return `/api/v1/admin/workshop`
 }
 
-export const updateAdminWorkshopProfile = async (updateWorkshopProfileRequest: UpdateWorkshopProfileRequest, options?: RequestInit): Promise<WorkshopProfileResponse> => {
+export const updateAdminWorkshopProfile = async (updateWorkshopProfileRequest: UpdateWorkshopProfileRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<WorkshopProfileResponse> => {
 
   return generatedApiClient<WorkshopProfileResponse>(getUpdateAdminWorkshopProfileUrl(),
   {
     ...options,
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updateWorkshopProfileRequest)
   }
 );}
@@ -204,7 +224,7 @@ export const getGetWorkshopProfileUrl = () => {
   return `/api/v1/workshop`
 }
 
-export const getWorkshopProfile = async ( options?: RequestInit): Promise<WorkshopProfileResponse> => {
+export const getWorkshopProfile = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<WorkshopProfileResponse> => {
 
   return generatedApiClient<WorkshopProfileResponse>(getGetWorkshopProfileUrl(),
   {

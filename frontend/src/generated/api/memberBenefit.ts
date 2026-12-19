@@ -93,6 +93,26 @@ export interface RewardWalletResponse {
   reservedBalance: number;
 }
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 export const getListMyCouponsUrl = () => {
 
 
@@ -104,7 +124,7 @@ export const getListMyCouponsUrl = () => {
 /**
  * 최근 발급 100개와 사용 가능·결제 처리 중인 모든 쿠폰을 중복 없이 최신 발급순으로 조회한다.
  */
-export const listMyCoupons = async ( options?: RequestInit): Promise<MyCouponResponse[]> => {
+export const listMyCoupons = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<MyCouponResponse[]> => {
 
   return generatedApiClient<MyCouponResponse[]>(getListMyCouponsUrl(),
   {
@@ -125,13 +145,13 @@ export const getClaimMyCouponUrl = () => {
   return `/api/v1/me/coupons`
 }
 
-export const claimMyCoupon = async (claimCouponRequest: ClaimCouponRequest, options?: RequestInit): Promise<MyCouponResponse> => {
+export const claimMyCoupon = async (claimCouponRequest: ClaimCouponRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<MyCouponResponse> => {
 
   return generatedApiClient<MyCouponResponse>(getClaimMyCouponUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(claimCouponRequest)
   }
 );}
@@ -146,7 +166,7 @@ export const getListClaimableCouponsUrl = () => {
   return `/api/v1/me/coupons/claimable`
 }
 
-export const listClaimableCoupons = async ( options?: RequestInit): Promise<ClaimableCouponResponse[]> => {
+export const listClaimableCoupons = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<ClaimableCouponResponse[]> => {
 
   return generatedApiClient<ClaimableCouponResponse[]>(getListClaimableCouponsUrl(),
   {
@@ -167,7 +187,7 @@ export const getGetMyRewardWalletUrl = () => {
   return `/api/v1/me/rewards`
 }
 
-export const getMyRewardWallet = async ( options?: RequestInit): Promise<RewardWalletResponse> => {
+export const getMyRewardWallet = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<RewardWalletResponse> => {
 
   return generatedApiClient<RewardWalletResponse>(getGetMyRewardWalletUrl(),
   {

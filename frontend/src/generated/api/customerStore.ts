@@ -841,16 +841,14 @@ export interface RestockAlertRequest {
 }
 
 export type DeleteMyDefaultShippingAddressParams = {
-/**
- * @minimum 0
- */
-version: number;
+  /** @minimum 0 */
+  version: number;
 };
 
 export type ListMyFavoritesParams = {
-type?: ListMyFavoritesType;
-cursor?: string;
-size?: number;
+  type?: ListMyFavoritesType;
+  cursor?: string;
+  size?: number;
 };
 
 export type ListMyFavoritesType = typeof ListMyFavoritesType[keyof typeof ListMyFavoritesType];
@@ -862,29 +860,29 @@ export const ListMyFavoritesType = {
 } as const;
 
 export type ListMyGroupInquiriesParams = {
-cursor?: string;
-size?: number;
+  cursor?: string;
+  size?: number;
 };
 
 export type ListMyInquiriesPageParams = {
-cursor?: string;
-/**
- * @minimum 1
- * @maximum 100
- */
-size?: number;
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
 };
 
 export type ListMyOrdersPageParams = {
-cursor?: string;
-/**
- * @minimum 1
- * @maximum 100
- */
-size?: number;
-keyword?: string;
-status?: ListMyOrdersPageStatus;
-sort?: ListMyOrdersPageSort;
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
+  keyword?: string;
+  status?: ListMyOrdersPageStatus;
+  sort?: ListMyOrdersPageSort;
 };
 
 export type ListMyOrdersPageStatus = typeof ListMyOrdersPageStatus[keyof typeof ListMyOrdersPageStatus];
@@ -921,15 +919,15 @@ export const ListMyOrdersPageSort = {
 } as const;
 
 export type ListMyPassesPageParams = {
-cursor?: string;
-/**
- * @minimum 1
- * @maximum 100
- */
-size?: number;
-keyword?: string;
-status?: ListMyPassesPageStatus;
-sort?: ListMyPassesPageSort;
+  cursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
+  keyword?: string;
+  status?: ListMyPassesPageStatus;
+  sort?: ListMyPassesPageSort;
 };
 
 export type ListMyPassesPageStatus = typeof ListMyPassesPageStatus[keyof typeof ListMyPassesPageStatus];
@@ -950,6 +948,32 @@ export const ListMyPassesPageSort = {
   CREDITS_DESC: 'CREDITS_DESC',
 } as const;
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
+
 export const getCreateGuestGroupInquiryUrl = () => {
 
 
@@ -958,14 +982,12 @@ export const getCreateGuestGroupInquiryUrl = () => {
   return `/api/v1/group-inquiries`
 }
 
-export const createGuestGroupInquiry = async (groupInquiryRequest: GroupInquiryRequest, options?: RequestInit): Promise<GroupInquiryReceiptResponse> => {
+export const createGuestGroupInquiry = async (groupInquiryRequest: GroupInquiryRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<GroupInquiryReceiptResponse> => {
 
   return generatedApiClient<GroupInquiryReceiptResponse>(getCreateGuestGroupInquiryUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(groupInquiryRequest)
+    ...jsonRequestOptions('POST', groupInquiryRequest, options?.headers)
   }
 );}
 
@@ -979,7 +1001,7 @@ export const getGetMyCartUrl = () => {
   return `/api/v1/me/cart`
 }
 
-export const getMyCart = async ( options?: RequestInit): Promise<CartResponse> => {
+export const getMyCart = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<CartResponse> => {
 
   return generatedApiClient<CartResponse>(getGetMyCartUrl(),
   {
@@ -1000,7 +1022,7 @@ export const getRemoveMyCartItemUrl = (cartItemId: number,) => {
   return `/api/v1/me/cart/items/${cartItemId}`
 }
 
-export const removeMyCartItem = async (cartItemId: number, options?: RequestInit): Promise<void> => {
+export const removeMyCartItem = async (cartItemId: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getRemoveMyCartItemUrl(cartItemId),
   {
@@ -1022,14 +1044,12 @@ export const getUpdateMyCartItemQuantityUrl = (cartItemId: number,) => {
 }
 
 export const updateMyCartItemQuantity = async (cartItemId: number,
-    updateCartItemRequest: UpdateCartItemRequest, options?: RequestInit): Promise<void> => {
+    updateCartItemRequest: UpdateCartItemRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getUpdateMyCartItemQuantityUrl(cartItemId),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateCartItemRequest)
+    ...jsonRequestOptions('PUT', updateCartItemRequest, options?.headers)
   }
 );}
 
@@ -1043,14 +1063,12 @@ export const getMergeMyCartItemsUrl = () => {
   return `/api/v1/me/cart/merge`
 }
 
-export const mergeMyCartItems = async (mergeCartRequest: MergeCartRequest, options?: RequestInit): Promise<void> => {
+export const mergeMyCartItems = async (mergeCartRequest: MergeCartRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getMergeMyCartItemsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(mergeCartRequest)
+    ...jsonRequestOptions('POST', mergeCartRequest, options?.headers)
   }
 );}
 
@@ -1071,7 +1089,7 @@ export const getDeleteMyDefaultShippingAddressUrl = (params: DeleteMyDefaultShip
   return stringifiedParams.length > 0 ? `/api/v1/me/default-shipping-address?${stringifiedParams}` : `/api/v1/me/default-shipping-address`
 }
 
-export const deleteMyDefaultShippingAddress = async (params: DeleteMyDefaultShippingAddressParams, options?: RequestInit): Promise<void> => {
+export const deleteMyDefaultShippingAddress = async (params: DeleteMyDefaultShippingAddressParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getDeleteMyDefaultShippingAddressUrl(params),
   {
@@ -1092,7 +1110,7 @@ export const getGetMyDefaultShippingAddressUrl = () => {
   return `/api/v1/me/default-shipping-address`
 }
 
-export const getMyDefaultShippingAddress = async ( options?: RequestInit): Promise<DefaultShippingAddressResponse> => {
+export const getMyDefaultShippingAddress = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<DefaultShippingAddressResponse> => {
 
   return generatedApiClient<DefaultShippingAddressResponse>(getGetMyDefaultShippingAddressUrl(),
   {
@@ -1113,14 +1131,12 @@ export const getSaveMyDefaultShippingAddressUrl = () => {
   return `/api/v1/me/default-shipping-address`
 }
 
-export const saveMyDefaultShippingAddress = async (updateShippingAddressRequest: UpdateShippingAddressRequest, options?: RequestInit): Promise<void> => {
+export const saveMyDefaultShippingAddress = async (updateShippingAddressRequest: UpdateShippingAddressRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getSaveMyDefaultShippingAddressUrl(),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateShippingAddressRequest)
+    ...jsonRequestOptions('PUT', updateShippingAddressRequest, options?.headers)
   }
 );}
 
@@ -1141,7 +1157,7 @@ export const getListMyFavoritesUrl = (params?: ListMyFavoritesParams,) => {
   return stringifiedParams.length > 0 ? `/api/v1/me/favorites?${stringifiedParams}` : `/api/v1/me/favorites`
 }
 
-export const listMyFavorites = async (params?: ListMyFavoritesParams, options?: RequestInit): Promise<FavoritePageResponse> => {
+export const listMyFavorites = async (params?: ListMyFavoritesParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<FavoritePageResponse> => {
 
   return generatedApiClient<FavoritePageResponse>(getListMyFavoritesUrl(params),
   {
@@ -1164,7 +1180,7 @@ export const getRemoveMyFavoriteUrl = (type: 'PRODUCT' | 'CLASS',
 }
 
 export const removeMyFavorite = async (type: 'PRODUCT' | 'CLASS',
-    targetId: number, options?: RequestInit): Promise<void> => {
+    targetId: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getRemoveMyFavoriteUrl(type,targetId),
   {
@@ -1187,7 +1203,7 @@ export const getGetMyFavoriteStatusUrl = (type: 'PRODUCT' | 'CLASS',
 }
 
 export const getMyFavoriteStatus = async (type: 'PRODUCT' | 'CLASS',
-    targetId: number, options?: RequestInit): Promise<FavoriteStatusResponse> => {
+    targetId: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<FavoriteStatusResponse> => {
 
   return generatedApiClient<FavoriteStatusResponse>(getGetMyFavoriteStatusUrl(type,targetId),
   {
@@ -1210,7 +1226,7 @@ export const getSaveMyFavoriteUrl = (type: 'PRODUCT' | 'CLASS',
 }
 
 export const saveMyFavorite = async (type: 'PRODUCT' | 'CLASS',
-    targetId: number, options?: RequestInit): Promise<void> => {
+    targetId: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getSaveMyFavoriteUrl(type,targetId),
   {
@@ -1238,7 +1254,7 @@ export const getListMyGroupInquiriesUrl = (params?: ListMyGroupInquiriesParams,)
   return stringifiedParams.length > 0 ? `/api/v1/me/group-inquiries?${stringifiedParams}` : `/api/v1/me/group-inquiries`
 }
 
-export const listMyGroupInquiries = async (params?: ListMyGroupInquiriesParams, options?: RequestInit): Promise<GroupInquiryPageResponse> => {
+export const listMyGroupInquiries = async (params?: ListMyGroupInquiriesParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<GroupInquiryPageResponse> => {
 
   return generatedApiClient<GroupInquiryPageResponse>(getListMyGroupInquiriesUrl(params),
   {
@@ -1259,14 +1275,12 @@ export const getCreateMyGroupInquiryUrl = () => {
   return `/api/v1/me/group-inquiries`
 }
 
-export const createMyGroupInquiry = async (groupInquiryRequest: GroupInquiryRequest, options?: RequestInit): Promise<GroupInquiryReceiptResponse> => {
+export const createMyGroupInquiry = async (groupInquiryRequest: GroupInquiryRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<GroupInquiryReceiptResponse> => {
 
   return generatedApiClient<GroupInquiryReceiptResponse>(getCreateMyGroupInquiryUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(groupInquiryRequest)
+    ...jsonRequestOptions('POST', groupInquiryRequest, options?.headers)
   }
 );}
 
@@ -1280,7 +1294,7 @@ export const getGetMyGroupInquiryUrl = (id: number,) => {
   return `/api/v1/me/group-inquiries/${id}`
 }
 
-export const getMyGroupInquiry = async (id: number, options?: RequestInit): Promise<MyGroupInquiryResponse> => {
+export const getMyGroupInquiry = async (id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<MyGroupInquiryResponse> => {
 
   return generatedApiClient<MyGroupInquiryResponse>(getGetMyGroupInquiryUrl(id),
   {
@@ -1302,14 +1316,12 @@ export const getUpdateMyGroupInquiryUrl = (id: number,) => {
 }
 
 export const updateMyGroupInquiry = async (id: number,
-    updateMyGroupInquiryRequest: UpdateMyGroupInquiryRequest, options?: RequestInit): Promise<MyGroupInquiryResponse> => {
+    updateMyGroupInquiryRequest: UpdateMyGroupInquiryRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<MyGroupInquiryResponse> => {
 
   return generatedApiClient<MyGroupInquiryResponse>(getUpdateMyGroupInquiryUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateMyGroupInquiryRequest)
+    ...jsonRequestOptions('PUT', updateMyGroupInquiryRequest, options?.headers)
   }
 );}
 
@@ -1324,14 +1336,12 @@ export const getCancelMyGroupInquiryUrl = (id: number,) => {
 }
 
 export const cancelMyGroupInquiry = async (id: number,
-    cancelMyGroupInquiryRequest: CancelMyGroupInquiryRequest, options?: RequestInit): Promise<MyGroupInquiryResponse> => {
+    cancelMyGroupInquiryRequest: CancelMyGroupInquiryRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<MyGroupInquiryResponse> => {
 
   return generatedApiClient<MyGroupInquiryResponse>(getCancelMyGroupInquiryUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(cancelMyGroupInquiryRequest)
+    ...jsonRequestOptions('POST', cancelMyGroupInquiryRequest, options?.headers)
   }
 );}
 
@@ -1345,14 +1355,12 @@ export const getClaimGuestRecordsUrl = () => {
   return `/api/v1/me/guest-claims`
 }
 
-export const claimGuestRecords = async (claimGuestRecordsRequest: ClaimGuestRecordsRequest, options?: RequestInit): Promise<GuestClaimResultResponse> => {
+export const claimGuestRecords = async (claimGuestRecordsRequest: ClaimGuestRecordsRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<GuestClaimResultResponse> => {
 
   return generatedApiClient<GuestClaimResultResponse>(getClaimGuestRecordsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(claimGuestRecordsRequest)
+    ...jsonRequestOptions('POST', claimGuestRecordsRequest, options?.headers)
   }
 );}
 
@@ -1366,7 +1374,7 @@ export const getPreviewGuestClaimsUrl = () => {
   return `/api/v1/me/guest-claims/preview`
 }
 
-export const previewGuestClaims = async ( options?: RequestInit): Promise<GuestClaimPreviewResponse> => {
+export const previewGuestClaims = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<GuestClaimPreviewResponse> => {
 
   return generatedApiClient<GuestClaimPreviewResponse>(getPreviewGuestClaimsUrl(),
   {
@@ -1387,14 +1395,12 @@ export const getVerifyPhoneAndPreviewGuestClaimsUrl = () => {
   return `/api/v1/me/guest-claims/verify`
 }
 
-export const verifyPhoneAndPreviewGuestClaims = async (verifyGuestClaimPhoneRequest: VerifyGuestClaimPhoneRequest, options?: RequestInit): Promise<GuestClaimPreviewResponse> => {
+export const verifyPhoneAndPreviewGuestClaims = async (verifyGuestClaimPhoneRequest: VerifyGuestClaimPhoneRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<GuestClaimPreviewResponse> => {
 
   return generatedApiClient<GuestClaimPreviewResponse>(getVerifyPhoneAndPreviewGuestClaimsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(verifyGuestClaimPhoneRequest)
+    ...jsonRequestOptions('POST', verifyGuestClaimPhoneRequest, options?.headers)
   }
 );}
 
@@ -1408,14 +1414,12 @@ export const getCreateMyInquiryUrl = () => {
   return `/api/v1/me/inquiries`
 }
 
-export const createMyInquiry = async (createInquiryRequest: CreateInquiryRequest, options?: RequestInit): Promise<InquiryResponse> => {
+export const createMyInquiry = async (createInquiryRequest: CreateInquiryRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<InquiryResponse> => {
 
   return generatedApiClient<InquiryResponse>(getCreateMyInquiryUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(createInquiryRequest)
+    ...jsonRequestOptions('POST', createInquiryRequest, options?.headers)
   }
 );}
 
@@ -1436,7 +1440,7 @@ export const getListMyInquiriesPageUrl = (params?: ListMyInquiriesPageParams,) =
   return stringifiedParams.length > 0 ? `/api/v1/me/inquiries/page?${stringifiedParams}` : `/api/v1/me/inquiries/page`
 }
 
-export const listMyInquiriesPage = async (params?: ListMyInquiriesPageParams, options?: RequestInit): Promise<MyInquiryPageResponse> => {
+export const listMyInquiriesPage = async (params?: ListMyInquiriesPageParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<MyInquiryPageResponse> => {
 
   return generatedApiClient<MyInquiryPageResponse>(getListMyInquiriesPageUrl(params),
   {
@@ -1457,7 +1461,7 @@ export const getListMyOrdersUrl = () => {
   return `/api/v1/me/orders`
 }
 
-export const listMyOrders = async ( options?: RequestInit): Promise<MyOrderSummary[]> => {
+export const listMyOrders = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<MyOrderSummary[]> => {
 
   return generatedApiClient<MyOrderSummary[]>(getListMyOrdersUrl(),
   {
@@ -1485,7 +1489,7 @@ export const getListMyOrdersPageUrl = (params?: ListMyOrdersPageParams,) => {
   return stringifiedParams.length > 0 ? `/api/v1/me/orders/page?${stringifiedParams}` : `/api/v1/me/orders/page`
 }
 
-export const listMyOrdersPage = async (params?: ListMyOrdersPageParams, options?: RequestInit): Promise<MyOrderPageResponse> => {
+export const listMyOrdersPage = async (params?: ListMyOrdersPageParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<MyOrderPageResponse> => {
 
   return generatedApiClient<MyOrderPageResponse>(getListMyOrdersPageUrl(params),
   {
@@ -1506,7 +1510,7 @@ export const getCancelMyOrderUrl = (id: number,) => {
   return `/api/v1/me/orders/${id}`
 }
 
-export const cancelMyOrder = async (id: number, options?: RequestInit): Promise<OrderCustomerActionResponse> => {
+export const cancelMyOrder = async (id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderCustomerActionResponse> => {
 
   return generatedApiClient<OrderCustomerActionResponse>(getCancelMyOrderUrl(id),
   {
@@ -1527,7 +1531,7 @@ export const getGetMyOrderUrl = (id: number,) => {
   return `/api/v1/me/orders/${id}`
 }
 
-export const getMyOrder = async (id: number, options?: RequestInit): Promise<OrderDetailResponse> => {
+export const getMyOrder = async (id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderDetailResponse> => {
 
   return generatedApiClient<OrderDetailResponse>(getGetMyOrderUrl(id),
   {
@@ -1549,14 +1553,12 @@ export const getRespondToMyOrderDelayUrl = (id: number,) => {
 }
 
 export const respondToMyOrderDelay = async (id: number,
-    orderDelayResponseRequest: OrderDelayResponseRequest, options?: RequestInit): Promise<OrderCustomerActionResponse> => {
+    orderDelayResponseRequest: OrderDelayResponseRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<OrderCustomerActionResponse> => {
 
   return generatedApiClient<OrderCustomerActionResponse>(getRespondToMyOrderDelayUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(orderDelayResponseRequest)
+    ...jsonRequestOptions('POST', orderDelayResponseRequest, options?.headers)
   }
 );}
 
@@ -1571,14 +1573,12 @@ export const getUpdateMyOrderShippingAddressUrl = (id: number,) => {
 }
 
 export const updateMyOrderShippingAddress = async (id: number,
-    updateShippingAddressRequest: UpdateShippingAddressRequest, options?: RequestInit): Promise<void> => {
+    updateShippingAddressRequest: UpdateShippingAddressRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getUpdateMyOrderShippingAddressUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateShippingAddressRequest)
+    ...jsonRequestOptions('PUT', updateShippingAddressRequest, options?.headers)
   }
 );}
 
@@ -1592,7 +1592,7 @@ export const getListMyPassesUrl = () => {
   return `/api/v1/me/passes`
 }
 
-export const listMyPasses = async ( options?: RequestInit): Promise<MyPassSummary[]> => {
+export const listMyPasses = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<MyPassSummary[]> => {
 
   return generatedApiClient<MyPassSummary[]>(getListMyPassesUrl(),
   {
@@ -1620,7 +1620,7 @@ export const getListMyPassesPageUrl = (params?: ListMyPassesPageParams,) => {
   return stringifiedParams.length > 0 ? `/api/v1/me/passes/page?${stringifiedParams}` : `/api/v1/me/passes/page`
 }
 
-export const listMyPassesPage = async (params?: ListMyPassesPageParams, options?: RequestInit): Promise<MyPassPageResponse> => {
+export const listMyPassesPage = async (params?: ListMyPassesPageParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<MyPassPageResponse> => {
 
   return generatedApiClient<MyPassPageResponse>(getListMyPassesPageUrl(params),
   {
@@ -1641,7 +1641,7 @@ export const getRefundMyPassUrl = (id: number,) => {
   return `/api/v1/me/passes/${id}/refund`
 }
 
-export const refundMyPass = async (id: number, options?: RequestInit): Promise<MemberPassRefundResponse> => {
+export const refundMyPass = async (id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<MemberPassRefundResponse> => {
 
   return generatedApiClient<MemberPassRefundResponse>(getRefundMyPassUrl(id),
   {
@@ -1662,7 +1662,7 @@ export const getListMyRestockAlertsUrl = () => {
   return `/api/v1/me/restock-alerts`
 }
 
-export const listMyRestockAlerts = async ( options?: RequestInit): Promise<RestockAlertResponse[]> => {
+export const listMyRestockAlerts = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<RestockAlertResponse[]> => {
 
   return generatedApiClient<RestockAlertResponse[]>(getListMyRestockAlertsUrl(),
   {
@@ -1683,14 +1683,12 @@ export const getRegisterMyRestockAlertUrl = () => {
   return `/api/v1/me/restock-alerts`
 }
 
-export const registerMyRestockAlert = async (restockAlertRequest: RestockAlertRequest, options?: RequestInit): Promise<void> => {
+export const registerMyRestockAlert = async (restockAlertRequest: RestockAlertRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getRegisterMyRestockAlertUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(restockAlertRequest)
+    ...jsonRequestOptions('POST', restockAlertRequest, options?.headers)
   }
 );}
 
@@ -1704,7 +1702,7 @@ export const getCancelMyRestockAlertUrl = (id: number,) => {
   return `/api/v1/me/restock-alerts/${id}`
 }
 
-export const cancelMyRestockAlert = async (id: number, options?: RequestInit): Promise<void> => {
+export const cancelMyRestockAlert = async (id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getCancelMyRestockAlertUrl(id),
   {
