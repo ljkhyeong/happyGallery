@@ -21,16 +21,30 @@
 
 `overrides`로 지정한 간접 의존성은 `rangeStrategy: bump`로 버전 범위와 잠금 파일을 함께 갱신한다. 잠금 파일만 갱신할 때 Renovate가 해당 패키지를 직접 설치하면 npm이 `EOVERRIDE`로 거부할 수 있다. 이 경우 설정 반영 후 Dashboard에서 해당 PR의 재생성을 요청하고 `npm ci` 결과를 확인한다.
 
-## 자동병합 조건
+## 검토 주기와 자동병합
 
-아래 조건을 **모두** 만족해야 한다.
+[Renovate 설정](../../.github/renovate.json)의 일반 업데이트는 한국 시간 기준으로 아래 일정에 PR을 만든다. 기본 출시 대기 기간은 7일이다. 일정은 앱이 실행될 때 브랜치를 만들 수 있는 시간대다. 자동병합은 PR 생성 시간대와 무관하게 필수 CI를 통과한 뒤에만 진행된다.
 
-- Renovate가 받은 취약점 정보에 HIGH 또는 CRITICAL 심각도가 있고 수정 버전을 확인했다.
-- Gradle/npm의 정식 버전이며 현재 버전이 1.0 이상이다. 같은 major.minor의 patch 증가만 허용한다.
-- 공식 `renovate[bot]`이 같은 저장소에서 만든 보안 PR이고, 버전·잠금 파일 외 실행 코드 변경이 없다.
-- 변경 범위 검사·의존성 검사·백엔드·프론트·브라우저 smoke·컨테이너 보안 검사 등 CI Gate가 통과했다.
+| 대상 | PR 생성·검토 시점 | 병합 방식 |
+| --- | --- | --- |
+| 일반 Gradle·npm 정식 패치 | 매주 월요일 00~06시 | 1.0 이상이면 자동, 0.x는 별도 수동 검토 |
+| Docker 태그를 유지하는 digest 최초 고정·갱신 | 매주 월요일 00~06시 | 자동 |
+| 일반 마이너 | 매월 1일 | 수동 |
+| Spring Boot 플러그인·BOM, Hibernate·Spring Data JPA·MyBatis | 1·4·7·10월 1일 | 패치도 수동 |
+| Springdoc·Swagger, Orval | 매월 1일 | Java 생성 도구와 npm 생성 도구를 별도 PR로 수동 검토 |
+| 모든 메이저 | 1·4·7·10월 1일 검토 | Dependency Dashboard에서 승인한 뒤 PR을 만들고 수동 병합 |
 
-보안 PR은 일반 업데이트의 월요일 일정·7일 대기를 적용하지 않는다. 심각도 누락, LOW/MODERATE, minor/major, 0.x, 간접 의존성 구조 변경, 설치 스크립트 변경, BOM 등으로 인해 허용 경로 밖 파일을 바꾸는 업데이트는 검토 후 수동 병합한다. 보안 PR의 변경 범위 검사가 막으면 허용 범위를 억지로 넓히지 말고 별도 일반 PR로 수정·검증한다. Renovate의 취약점 정보가 모든 Trivy 결과를 포함하지는 않는다. 정기 이미지 검사 결과는 아래 자동 이슈로 추적하고, npm 감사는 별도 자동 이슈로 추적한다.
+패치와 마이너는 별도 PR로 나눈다. API 생성 도구는 같은 생태계의 패치와 마이너를 함께 검토한다. Springdoc과 Swagger를 갱신할 때는 `./gradlew --no-daemon :adapter-in-web:verifyOpenApi`로 명세 차이를 확인한다. Orval 갱신 시에는 `frontend`에서 `npm run api:generate`로 클라이언트를 재생성하고 변경 내용과 빌드를 확인한다. 호환성 검사가 실패하면 기존 API 동작과 변경된 제약을 대조한다.
+
+### 보안 갱신
+
+보안 알림은 정기 일정·7일 대기·Dashboard 승인을 생략하고 수정 가능한 최소 버전을 제안한다. 일반 패치 자동병합 규칙을 그대로 적용하지 않는다. 아래 조건을 모두 만족할 때만 자동병합한다.
+
+- HIGH 또는 CRITICAL 알림을 받은 Gradle·npm의 1.0 이상 정식 패치이며 위 표에서 수동 검토 대상으로 분류한 프레임워크나 API 생성 도구가 아니다.
+- 공식 `renovate[bot]`이 같은 저장소에서 만든 보안 PR이며 버전·잠금 파일 외 실행 코드 변경이 없다.
+- 보안 PR 변경 범위 검사와 전체 CI Gate를 통과했다.
+
+심각도 누락, LOW/MODERATE, minor/major, 0.x는 수동 검토한다. 변경 범위 검사가 막으면 허용 범위를 넓히지 말고 별도 일반 PR로 수정·검증한다. Renovate가 받지 못한 Trivy·npm 감사 결과는 아래 자동 이슈로 추적한다.
 
 ## 소스 분석
 
@@ -69,10 +83,10 @@ GitHub 기본 CodeQL 분석이 활성화돼 있으면 그대로 유지한다. �
 
 | 대상 | 자동화 범위 | 병합·적용 |
 | --- | --- | --- |
-| Spring Boot·Security·JDBC·Gradle 의존성, npm | 버전 갱신·지원되는 보안 수정 PR | 위 조건의 보안 patch만 자동병합 |
+| Spring Boot·Security·JDBC·Gradle 의존성, npm | 버전 갱신·지원되는 보안 수정 PR | 위 검토 주기와 보안 갱신 기준 적용 |
 | Gradle Wrapper·GitHub Actions·Python 도구 | 버전·SHA 갱신 PR | 수동 검토 |
-| Dockerfile의 JDK·Node·OS 기반 이미지 | 다단계 이미지 태그·digest PR | 수동 검토 후 기존 이미지 빌드·스캔·배포 |
-| 저장소의 DB·모니터링·Kubernetes 이미지 | manifest 태그·digest PR | 수동 검토, DB 업그레이드·백업 확인 |
+| Dockerfile의 JDK·Node·OS 기반 이미지 | 다단계 이미지 태그·digest PR | 태그 변경 수동 검토, digest만 자동병합 |
+| 저장소의 DB·모니터링·Kubernetes 이미지 | manifest 태그·digest PR | 태그 변경 수동 검토, digest만 자동병합. DB 업그레이드·백업 확인 |
 | 실행 중인 k3s·Ingress·호스트 커널·SSH·OS 패키지 | 현재 저장소에 설치 버전 선언이 없어 Renovate가 직접 갱신하지 않음 | OS 보안 업데이트·노드 점검과 재부팅은 별도 운영 |
 | DB 내부 pgvector 확장 | JDBC/컨테이너 버전 갱신과 별개 | 확장 호환성·SQL upgrade 절차 별도 검토 |
 
