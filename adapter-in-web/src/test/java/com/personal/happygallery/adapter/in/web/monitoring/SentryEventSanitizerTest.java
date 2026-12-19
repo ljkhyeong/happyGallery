@@ -108,11 +108,12 @@ class SentryEventSanitizerTest {
         });
     }
 
-    @DisplayName("검색용 로그를 꺼도 기존 오류 이슈 수집은 유지한다")
+    @DisplayName("운영 Logback에서 검색용 로그를 끄면 오류 이벤트만 수집한다")
     @Test
     void capturedLogsDisabled_keepsErrorEvents() {
-        contextRunner.withPropertyValues("sentry.logs.enabled=false").run(context -> {
-            Sentry.logger().warn("수집하지 않는 검색용 로그");
+        var logsDisabled = contextRunner.withPropertyValues("sentry.logs.enabled=false");
+        withProductionLogback(() -> logsDisabled.run(context -> {
+            LoggerFactory.getLogger("com.personal.happygallery.payment").warn("수집하지 않는 검색용 로그");
             Sentry.captureException(new IllegalStateException("테스트 오류"));
             Sentry.flush(3000);
             assertSoftly(softly -> {
@@ -121,12 +122,36 @@ class SentryEventSanitizerTest {
                 softly.assertThat(envelopes.stream().anyMatch(envelope -> hasItem(envelope, SentryItemType.Event)))
                         .isTrue();
             });
-        });
+        }));
     }
 
     @DisplayName("운영 Logback은 지정 수준 이상의 애플리케이션 로그만 보내고 오류 이슈를 중복 생성하지 않는다")
     @Test
     void productionLogback_respectsThresholdAndKeepsTrace() {
+        withProductionLogback(() -> contextRunner.run(context -> {
+            var transaction = Sentry.startTransaction("POST /api/orders", "http.server");
+            Sentry.configureScope(scope -> scope.setTransaction(transaction));
+            String traceId = transaction.getSpanContext().getTraceId().toString();
+            try (var ignored = MDC.putCloseable("requestId", "req-logback-1")) {
+                var logger = LoggerFactory.getLogger("com.personal.happygallery.payment");
+                logger.info("excluded-info");
+                logger.warn("연락처 {}", SEARCH_KEYWORD);
+                logger.error("처리 실패 X-Bot-Token={}", BOT_TOKEN);
+                LoggerFactory.getLogger("org.hibernate.SQL").warn("excluded-framework");
+            }
+            transaction.finish();
+            Sentry.flush(3000);
+            String logs = serializedEnvelope(SentryItemType.Log);
+            assertSoftly(softly -> {
+                softly.assertThat(logs).contains("010-****-****", "X-Bot-Token=***", "req-logback-1", traceId);
+                softly.assertThat(logs).doesNotContain(SEARCH_KEYWORD, BOT_TOKEN, "excluded-info", "excluded-framework");
+                softly.assertThat(envelopes.stream().anyMatch(envelope -> hasItem(envelope, SentryItemType.Event)))
+                        .isFalse();
+            });
+        }));
+    }
+
+    private void withProductionLogback(Runnable test) {
         LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
         StandardEnvironment environment = new StandardEnvironment();
         environment.setActiveProfiles("prod");
@@ -135,29 +160,9 @@ class SentryEventSanitizerTest {
         // 앞선 테스트의 초기화 표식 때문에 WARN 설정을 건너뛰지 않도록 정리한다.
         logging.cleanUp();
         logging.beforeInitialize();
-        logging.initialize(new LoggingInitializationContext(environment), "classpath:logback-spring.xml", null);
         try {
-            contextRunner.run(context -> {
-                var transaction = Sentry.startTransaction("POST /api/orders", "http.server");
-                Sentry.configureScope(scope -> scope.setTransaction(transaction));
-                String traceId = transaction.getSpanContext().getTraceId().toString();
-                try (var ignored = MDC.putCloseable("requestId", "req-logback-1")) {
-                    var logger = LoggerFactory.getLogger("com.personal.happygallery.payment");
-                    logger.info("excluded-info");
-                    logger.warn("연락처 {}", SEARCH_KEYWORD);
-                    logger.error("처리 실패 X-Bot-Token={}", BOT_TOKEN);
-                    LoggerFactory.getLogger("org.hibernate.SQL").warn("excluded-framework");
-                }
-                transaction.finish();
-                Sentry.flush(3000);
-                String logs = serializedEnvelope(SentryItemType.Log);
-                assertSoftly(softly -> {
-                    softly.assertThat(logs).contains("010-****-****", "X-Bot-Token=***", "req-logback-1", traceId);
-                    softly.assertThat(logs).doesNotContain(SEARCH_KEYWORD, BOT_TOKEN, "excluded-info", "excluded-framework");
-                    softly.assertThat(envelopes.stream().anyMatch(envelope -> hasItem(envelope, SentryItemType.Event)))
-                            .isFalse();
-                });
-            });
+            logging.initialize(new LoggingInitializationContext(environment), "classpath:logback-spring.xml", null);
+            test.run();
         } finally {
             logging.cleanUp();
         }
