@@ -41,7 +41,7 @@ data:
   REDIS_HOST: redis
   REDIS_PORT: '6379'
   SENTRY_ENVIRONMENT: production
-  SENTRY_RELEASE: happygallery@709b55c9d00546b77db74bd1d801d058e59b22d3
+  SENTRY_RELEASE: happygallery@f6b7a8ba6603b9803f936897e4d3b4838719704e
   SPRING_PROFILES_ACTIVE: prod
 kind: ConfigMap
 metadata:
@@ -969,6 +969,7 @@ metadata:
   name: app
   namespace: happygallery
   annotations:
+    happygallery.io/host-tools-sha256: a4fd20746266b587515c19608cd157ea7871de846faba45ec61838b809805823
     argocd.argoproj.io/sync-wave: '0'
 spec:
   minReadySeconds: 10
@@ -1021,7 +1022,7 @@ spec:
             name: app-config
         - secretRef:
             name: happygallery-app
-        image: ghcr.io/ljkhyeong/happygallery-app:709b55c9d00546b77db74bd1d801d058e59b22d3@sha256:dcf12605c02ea8b37a6713cb9c5f538d85f0438e1a137c1ab1063103f3ab7833
+        image: ghcr.io/ljkhyeong/happygallery-app:f6b7a8ba6603b9803f936897e4d3b4838719704e@sha256:ea27f1d6d73aaede8296388c60b9c9556275447d4473d4596b48e9c8a0450001
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1130,7 +1131,7 @@ spec:
               key: INDEXNOW_KEY
               name: happygallery-app
               optional: true
-        image: ghcr.io/ljkhyeong/happygallery-frontend:709b55c9d00546b77db74bd1d801d058e59b22d3@sha256:031be0a9c9a2ea2b47e3d016f58bc9bf77f5be8a3e1948fc02a4ed88a9839bc5
+        image: ghcr.io/ljkhyeong/happygallery-frontend:f6b7a8ba6603b9803f936897e4d3b4838719704e@sha256:7b9f109e04c847dec275eb76fa4092ff84d92caee520c1a2cecec4983b717d3b
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1223,7 +1224,7 @@ spec:
       - command:
         - node
         - /app/assets-server.mjs
-        image: ghcr.io/ljkhyeong/happygallery-frontend:709b55c9d00546b77db74bd1d801d058e59b22d3@sha256:031be0a9c9a2ea2b47e3d016f58bc9bf77f5be8a3e1948fc02a4ed88a9839bc5
+        image: ghcr.io/ljkhyeong/happygallery-frontend:f6b7a8ba6603b9803f936897e4d3b4838719704e@sha256:7b9f109e04c847dec275eb76fa4092ff84d92caee520c1a2cecec4983b717d3b
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1269,7 +1270,7 @@ spec:
         - /app/publish-assets.mjs
         - /app/build/client/assets
         - /assets
-        image: ghcr.io/ljkhyeong/happygallery-frontend:709b55c9d00546b77db74bd1d801d058e59b22d3@sha256:031be0a9c9a2ea2b47e3d016f58bc9bf77f5be8a3e1948fc02a4ed88a9839bc5
+        image: ghcr.io/ljkhyeong/happygallery-frontend:f6b7a8ba6603b9803f936897e4d3b4838719704e@sha256:7b9f109e04c847dec275eb76fa4092ff84d92caee520c1a2cecec4983b717d3b
         imagePullPolicy: IfNotPresent
         name: publish-assets
         resources:
@@ -1346,7 +1347,7 @@ spec:
           value: 'true'
         - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
           value: /var/lib/grafana/dashboards/system.json
-        image: grafana/grafana:13.1.0
+        image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
@@ -1688,7 +1689,7 @@ spec:
             name: app-config
         - secretRef:
             name: happygallery-app
-        image: ghcr.io/ljkhyeong/happygallery-app:709b55c9d00546b77db74bd1d801d058e59b22d3@sha256:dcf12605c02ea8b37a6713cb9c5f538d85f0438e1a137c1ab1063103f3ab7833
+        image: ghcr.io/ljkhyeong/happygallery-app:f6b7a8ba6603b9803f936897e4d3b4838719704e@sha256:ea27f1d6d73aaede8296388c60b9c9556275447d4473d4596b48e9c8a0450001
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
