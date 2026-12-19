@@ -23,6 +23,7 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 
 - PR은 base와 병합 후보를 비교한다. main push는 마지막 GitOps 승격부터의 누적 변경으로 판단한다. 직전 검증이 취소돼 미게시 코드가 남아 있으면 후속 문서 커밋에서도 배포한다.
 - 루트의 README·HANDOFF·AGENTS·CLAUDE·plan·simple-idea Markdown과 `docs/**/*.md`만 바뀌면 호환성·개발 도구·의존성 정책·PR Dependency Review·CI Gate를 유지하고 빌드·E2E·이미지 검사·배포를 생략한다. 이름 변경은 삭제와 추가 양쪽을 본다. OpenAPI JSON, 빈 차이, 수동 실행은 전체 검사한다. 정기 회귀 검사도 전체 실행한다.
+- Gradle 빌드 파일·속성·잠금 파일 또는 `gradle/` 변경 시 application 전체와 웹 검사를 한 실행기에서 수행한다(최대 45분). 그 외에는 application 두 그룹과 웹 검사를 분리한다(각 20분). 패키징은 별도로 실행한다. Gradle 설정이나 테스트 실행 전 컴파일 준비 중 Maven Central이 HTTP 429를 반환하면 60~75초 후 한 번만 재시도한다. 테스트 실패는 재시도하지 않는다.
 - Gradle, npm, pip와 BuildKit 캐시는 기존 방식으로 유지한다. Chromium은 Ubuntu 24.04·CPU 아키텍처·npm lockfile 해시로 Actions Cache를 분리한다. 캐시가 있어도 Playwright 설치 명령으로 필요한 브라우저와 OS 의존성을 확인한다. JAR·운영 이미지는 해당 실행의 artifact로 전달한다.
 - Deployment Configuration은 렌더링된 GitOps manifest와 배포 훅·DDNS의 Trivy 설정 검사 결과를 `k8s-trivy`로 7일 보관한다. HIGH·CRITICAL 발견은 초기 보고 대상이다. 도구 자체의 실행 오류는 CI를 차단한다. 예외 검토 후 차단할 때는 config 검사 exit-code를 1로 변경한다. 실패 시에도 생성된 보고서를 업로드한다.
 - 운영 빌드에서는 검사한 두 이미지의 CycloneDX 목록을 `sbom-<소스 SHA>`로 최대 90일 보관한다. GHCR digest는 동일 실행의 게시 요약에서 확인한다.
