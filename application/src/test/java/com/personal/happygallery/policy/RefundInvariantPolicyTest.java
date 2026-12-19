@@ -86,4 +86,20 @@ class RefundInvariantPolicyTest {
                 .isInstanceOfSatisfying(HappyGalleryException.class, exception ->
                         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
     }
+
+    @Test
+    @DisplayName("재선점과 관리자 재시도는 최초 PG 요청의 14일 안전 기간을 연장하지 않는다")
+    void retryWindowSurvivesReclaim() {
+        LocalDateTime start = LocalDateTime.of(2026, 12, 1, 12, 0);
+        Refund refund = Refund.forOrder(1L, 10_000L, "payment-key");
+        String original = refund.startProcessing(start, start.minusMinutes(1));
+        LocalDateTime later = start.plusDays(13);
+        String owner = refund.startProcessing(later, later.minusMinutes(1));
+        assertThat(refund.markSucceeded(original, "delayed", later)).isFalse();
+        assertThat(refund.markFailed(owner, "실패")).isTrue();
+        refund.requestRetry(later);
+        refund.startProcessing(later, later.minusMinutes(1));
+        assertThat(refund.pgRetryWindowExpired(start.plusDays(14).minusSeconds(1))).isFalse();
+        assertThat(refund.pgRetryWindowExpired(start.plusDays(14))).isTrue();
+    }
 }

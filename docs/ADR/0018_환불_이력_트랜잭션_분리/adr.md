@@ -42,7 +42,7 @@
   `PaymentPort.lookupRefund(paymentKey, amount, idempotencyKey)`로 Toss 결제 상태와 취소 내역을 먼저 조회한다.
   - 취소 요청의 `cancelReason`에 환불 멱등키를 포함한다. 같은 결제에서 같은 금액의 부분 취소가 여러 건 존재해도 해당 멱등키의 취소만 현재 환불 결과로 인정한다.
   - 취소 사유 멱등키와 요청 금액이 일치하고 취소가 `DONE`이며 `transactionKey`가 있고 결제 상태가 `CANCELED` 또는 `PARTIAL_CANCELED`이면 `SUCCEEDED`로 확정한다.
-  - 해당 멱등키의 취소가 없고 결제 상태가 미취소로 명확하면 `NOT_REFUNDED`로 판단해 `RETRYABLE`로 돌린다. 다음 실행부터 최초 멱등키로 취소 API를 호출한다.
+  - 해당 멱등키의 취소가 없고 결제 상태가 미취소로 명확하면 `NOT_REFUNDED`로 판단해 안전 기간 안에서만 `RETRYABLE`로 돌린다. 다음 실행부터 최초 멱등키로 취소 API를 호출한다.
   - 식별자·금액·상태가 모순되거나 취소 거래 식별자가 없으면 `REVIEW_REQUIRED`, 조회 통신 실패는 `UNAVAILABLE`로 보고 `RECONCILIATION_REQUIRED`를 유지한다.
   - 조회 응답의 `paymentKey`, 취소 사유 멱등키, 취소 금액, `transactionKey`를 다시 검증한 뒤에만 성공 결과를 저장한다.
 - 취소·거절·이용권 환불과 관리자 미수령 예외 환불 시작 API는 부모 트랜잭션에 저장된 `REQUESTED` 상태를 반환한다. 이 응답을 PG 환불 완료로 표현하지 않는다.
@@ -56,6 +56,8 @@
 - `Refund`는 예약, 직접 주문, 주문 클레임, 이용권, 결제 시도 보상 중 하나를 id-only 참조로 저장한다. 주문 클레임은 원주문과 클레임 ID를 함께 보존한다. 환불 이력은 재시도·운영 추적용 레코드이며,
   예약, 주문, 이용권 객체를 탐색하거나 상태를 변경하지 않는다.
 - 환불 생성 시 UUID 멱등키를 저장하고 최초 PG 호출과 모든 재시도에서 동일하게 사용한다.
+- [Toss 멱등키 유효기간](https://docs.tosspayments.com/reference/using-api/authorization) 15일에 하루의 여유를 둔다. PG 호출 전 첫 선점 트랜잭션에 서울 시각 `first_pg_attempt_at`을 기록한다. 이전 버전에서 이미 시도한 건은 보수적으로 생성 시각을 사용하며 재선점·수동 재처리로 기산점을 바꾸지 않는다.
+- 중단된 `PROCESSING`과 14일 이상 지난 요청은 취소 내역부터 조회한다. 기한 후 미환불이 확인되면 `FAILED`로 중지하고, 조회 불가·모순은 대사 대상으로 유지한다. 운영자는 PG 원장과 기존 거래를 대조하며 새 키로 자동 취소하지 않는다.
 - 환불 거래 식별자 `refund_transaction_key`와 요청 식별자 `idempotency_key`는 각각 DB UNIQUE로 보장한다.
 - `PaymentPort` 성공 결과와 `Refund.markSucceeded`는 공백이 아닌 `refund_transaction_key`를 각각 입구와 최종 상태 전이에서 검증한다. 외부 구현이 잘못된 성공 결과를 반환하면 성공 저장 대신 `RECONCILIATION_REQUIRED`로 격리한다.
 - 예약·직접 주문·주문 클레임·이용권·결제 시도 보상 source는 각각 한 환불 요청만 가진다. 직접 주문은 generated `direct_order_id`, 주문 클레임은 `order_claim_id`, 나머지는 각 source FK의 UNIQUE로 보장한다. 재시도는 새 행이 아니라 기존 환불 행과 멱등키를 사용한다.

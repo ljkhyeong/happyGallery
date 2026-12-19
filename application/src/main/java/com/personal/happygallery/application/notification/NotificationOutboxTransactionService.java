@@ -10,6 +10,7 @@ import com.personal.happygallery.domain.notification.NotificationOutbox;
 import com.personal.happygallery.domain.notification.NotificationOutboxStatus;
 import com.personal.happygallery.domain.notification.NotificationRecipientType;
 import com.personal.happygallery.application.product.port.out.RestockAlertDeliveryPort;
+import com.personal.happygallery.domain.time.RetryDelay;
 import java.util.Objects;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -22,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class NotificationOutboxTransactionService {
 
-    private static final int MAX_BACKOFF_EXPONENT = 5;
     private static final String REMINDER_NO_LONGER_ELIGIBLE = "REMINDER_NO_LONGER_ELIGIBLE";
     private static final String REVIEW_NO_LONGER_RELEVANT = "REVIEW_NO_LONGER_RELEVANT";
 
@@ -249,9 +249,7 @@ class NotificationOutboxTransactionService {
     }
 
     private LocalDateTime nextAttemptAt(NotificationOutbox outbox, LocalDateTime now) {
-        int backoffExponent = Math.clamp((long) outbox.getAttemptCount(), 0, MAX_BACKOFF_EXPONENT);
-        long delayMinutes = 1L << backoffExponent;
-        return now.plusMinutes(delayMinutes);
+        return now.plus(RetryDelay.afterFailure(outbox.getAttemptCount()));
     }
 }
 
