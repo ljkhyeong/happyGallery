@@ -11,6 +11,7 @@ from gitops_release import BRANCH, validate
 from schema_guard import barrier_check
 
 REPOSITORY = '/opt/happygallery'
+TOOLS = Path('/usr/local/lib/happygallery/sync_host_tools.py')
 
 
 def git(*args):
@@ -33,6 +34,29 @@ def execute(script, *args, environment, log):
             env[key] = str(value)
     if subprocess.run(['bash', str(script), *args], env=env, stdout=log, stderr=log).returncode:
         raise ValueError(f'배포 단계 실패. 서버 로그를 확인하세요: {log.name}')
+
+
+def update_tools(checkout, release, log):
+    # 설치하지 않은 호스트는 기존 systemd 경로를 유지한다.
+    if not TOOLS.is_file():
+        return
+    from sync_host_tools import collect, digest, ROOT
+    files = collect(checkout / 'deploy/k3s')
+    version = digest(files)
+    current = ROOT / 'current'
+    if current.resolve() == ROOT / 'releases' / version and current.is_dir():
+        if digest(collect(current / 'deploy/k3s')) != version:
+            raise ValueError('현재 운영 도구 파일이 변경됐습니다.')
+        print(f'운영 도구 변경 없음: {version}', file=log)
+        return
+    image = f"ghcr.io/ljkhyeong/happygallery-app:{release['source_sha']}@{release['app_digest']}"
+    result = run('sudo', '-n', '--', '/usr/bin/python3', '-I', str(TOOLS),
+                 input=json_text({'image': image, 'files': files}), check=False)
+    if result.stderr:
+        print(result.stderr.strip(), file=log)
+    if result.returncode:
+        raise ValueError(f'운영 도구 전환 실패. 서버 로그를 확인하세요: {log.name}')
+    print(f'운영 도구 전환 완료: {version}', file=log)
 
 
 def handle(phase, release):
@@ -96,6 +120,8 @@ def handle(phase, release):
                     if image != expected_image:
                         raise ValueError(f'{component} 실제 이미지가 완료한 release와 다릅니다.')
                 execute(scripts / 'verify.sh', 'happy-gallery.com', environment=environment, log=log)
+            if phase == 'complete':
+                update_tools(checkout, release, log)
 
 
 def main():

@@ -114,6 +114,8 @@ socket mode는 UID 101인 훅 Job이 접속하도록 `0666`, 부모 디렉터리
 
 GitOps manifest와 release 메타데이터는 `ghcr.io/ljkhyeong/happygallery-<구성요소>:<소스 SHA>@<digest>`를 사용한다. app·frontend·정적 파일·미디어 helper는 `IfNotPresent`로 kubelet이 registry 이미지와 CRI 캐시를 처리하게 한다. Docker의 image label·OS·CPU·원격 digest·JAR 검사와 containerd 사전 반입·복구 archive 보존은 함께 수행한다. localhost 별칭이 containerd에 있어도 OCI index의 CRI 조회에서 누락될 수 있어 GitOps workload는 GHCR 주소를 직접 참조한다.
 
+[운영 도구 자동 갱신](host-tools.md)을 활성화하면 PostSync 검증 후 systemd용 파일이 변경된 경우에만 운영 도구를 전환한다.
+
 ## 4. 배포 상태와 재시도
 
 - Actions의 `promoted=true`와 `GitOps 게시 완료` 확인 뒤 실제 배포는 Argo CD에서 추적한다. 최신 소스에 의한 게시 생략은 실패나 배포 완료가 아니다. 훅 실패는 Job 로그와 서버의 `~/.local/state/happygallery/cd/gitops.log`를 확인한다.
@@ -137,6 +139,8 @@ sudo -u ronaldo python3 -c 'import json; request = json.load(open("/home/ronaldo
 ### Argo CD 경보와 GitHub 상태 연결
 
 운영 Prometheus는 `argocd-metrics.argocd.svc:8082`에서 happygallery의 `argocd_app_info`를 수집한다. 동기화 Failed·Error, 비정상 health 3분, 상태 수집 누락 5분, 동기화·배포 지연 20분을 Alertmanager로 전달한다. 설정과 경보가 바뀌면 Pod 템플릿 해시가 바뀐다. 단일 Prometheus가 Recreate되는 동안 일시적인 수집 공백이 있다. 배포 후 Prometheus에서 `up{job="argocd"}`와 `argocd_app_info{name="happygallery"}`를 확인한다.
+
+아래 패치 파일은 수동 설정용이다. 정상 배포 후 배포 계정의 `~/.local/state/happygallery/cd/gitops-source`에서 배포된 SHA와 파일을 확인하고 실행한다. 기존 `/opt/happygallery` 작업 트리는 자동으로 갱신되지 않는다.
 
 GitHub 연동은 선택 사항이다. Production 성공은 GitOps 게시 단계까지만 의미한다. 다음 설정은 `gitops-production`의 해당 커밋에 `Argo CD / production` 상태를 기록한다. GitHub Deployments 이력과 main PR 필수 검사에는 등록하지 않는다.
 

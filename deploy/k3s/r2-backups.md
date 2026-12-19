@@ -15,7 +15,7 @@ DB·미디어에는 고객 데이터가 있어 age로 암호화한다. release �
 
 ## 1. 서버 설정 준비
 
-Ubuntu의 `/opt/happygallery`에서 실행한다. 수동 설치한 rclone을 절대 경로로 사용해 Ubuntu 패키지의 오래된 실행 파일이 선택되지 않게 한다. 운영 확인 버전은 `v1.75.1`이다.
+Ubuntu의 `/opt/happygallery`에서 실행한다. [운영 도구 자동 갱신](host-tools.md)을 적용했다면 아래의 `rclone-backup.sh` 실행 경로만 `/opt/happygallery-ops/current/deploy/k3s/scripts/rclone-backup.sh`로 바꾼다. 수동 설치한 rclone을 절대 경로로 사용해 Ubuntu 패키지의 오래된 실행 파일이 선택되지 않게 한다. 운영 확인 버전은 `v1.75.1`이다.
 
 ```bash
 cd /opt/happygallery

@@ -366,7 +366,7 @@ sudo install -m 644 deploy/k3s/systemd/happygallery-backup-failure@.service.exam
 sudo systemctl daemon-reload
 ```
 
-예시 unit은 저장소가 `/opt/happygallery`에 있다고 가정한다. 실제 checkout 경로와 `kubectl` 경로가 다르면 unit과 `/etc/happygallery/backup.env`를 함께 수정한다.
+[운영 도구 자동 갱신](host-tools.md)을 적용하면 백업과 실패 알림이 배포 성공 버전을 따라간다. 기본 unit은 저장소가 `/opt/happygallery`에 있다고 가정한다. 실제 checkout 경로와 `kubectl` 경로가 다르면 unit과 `/etc/happygallery/backup.env`를 함께 수정한다.
 
 기존 설치에서 정기 실행을 제거하려면 한 번만 실행한다. 이미 없는 unit은 무시해도 된다.
 
