@@ -78,6 +78,40 @@ class TrivyIssuesTest(unittest.TestCase):
         self.reports['backend']['Results'][0]['Vulnerabilities'] = [self.finding()]
         self.env['BACKEND_OUTCOME'] = 'failure'
 
+    def test_npm_권고는_간접영향을_구분하고_이미지_이슈와_독립적으로_종료한다(self):
+        self.vulnerable()
+        self.scan()
+        image = copy.deepcopy(self.api.saved[0])
+        path = self.folder / 'npm-audit.json'
+        advisory = {'source': 123, 'severity': 'critical', 'range': '<1.2.3',
+                    'url': 'https://github.com/advisories/example'}
+        report = {'auditReportVersion': 2, 'vulnerabilities': {
+            'example': {'name': 'example', 'severity': 'critical', 'via': [advisory]},
+            'parent': {'name': 'parent', 'severity': 'moderate', 'via': ['example']}},
+            'metadata': {'vulnerabilities': {'info': 0, 'low': 0, 'moderate': 1,
+                                             'high': 0, 'critical': 1, 'total': 2}}}
+        path.write_text(json.dumps(report))
+        self.env['AUDIT_RESULT'] = 'failure'
+        trivy.synchronize(self.api, self.folder, self.env, audit=True)
+        trivy.synchronize(self.api, self.folder, self.env, audit=True)
+        issue = self.api.saved[1]
+        self.assertIn('간접 영향 포함 2개', issue['body'])
+        self.assertEqual(1, len(trivy.previous(issue)['items']))
+        self.assertEqual([], issue['comments'])
+        report['vulnerabilities'].clear()
+        path.write_text(json.dumps(report))
+        with self.assertRaises(ValueError):
+            trivy.synchronize(self.api, self.folder, self.env, audit=True)
+        report['metadata']['vulnerabilities'] = dict.fromkeys(report['metadata']['vulnerabilities'], 0)
+        path.write_text(json.dumps(report))
+        with self.assertRaises(ValueError):
+            trivy.synchronize(self.api, self.folder, self.env, audit=True)
+        self.assertEqual('open', issue['state'])
+        self.env['AUDIT_RESULT'] = 'success'
+        trivy.synchronize(self.api, self.folder, self.env, audit=True)
+        self.assertEqual('closed', issue['state'])
+        self.assertEqual(image, self.api.saved[0])
+
     def test_최초발견은_한이슈를_생성하고_동일결과는_댓글을_반복하지_않는다(self):
         self.vulnerable()
         self.scan()

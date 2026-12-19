@@ -11,6 +11,10 @@
 5. Renovate PR 생성이 확인되면 GitHub Settings → Code security의 **Dependabot security updates**를 끈다. **Dependabot alerts는 켜 둔다.** 기존 `dependabot.yml` 삭제는 정기 버전 PR만 중지한다. 기존 Dependabot PR은 중복 여부를 확인해 정리한다.
 6. 첫 보안 PR에서 Dependency Update Policy·전체 CI 성공, 봇 병합, Production과 Argo CD의 실제 동기화 결과를 확인한다. 자동병합 중지 시 `.github/renovate.json`의 모든 `automerge: true`를 false로 바꾼다.
 
+## npm override 갱신
+
+`overrides`로 지정한 간접 의존성은 `rangeStrategy: bump`로 버전 범위와 잠금 파일을 함께 갱신한다. 잠금 파일만 갱신할 때 Renovate가 해당 패키지를 직접 설치하면 npm이 `EOVERRIDE`로 거부할 수 있다. 이 경우 설정 반영 후 Dashboard에서 해당 PR의 재생성을 요청하고 `npm ci` 결과를 확인한다.
+
 ## 자동병합 조건
 
 아래 조건을 **모두** 만족해야 한다.
@@ -20,11 +24,17 @@
 - 공식 `renovate[bot]`이 같은 저장소에서 만든 보안 PR이고, 버전·잠금 파일 외 실행 코드 변경이 없다.
 - 변경 범위 검사·의존성 검사·백엔드·프론트·브라우저 smoke·컨테이너 보안 검사 등 CI Gate가 통과했다.
 
-보안 PR은 일반 업데이트의 월요일 일정·7일 대기를 적용하지 않는다. 심각도 누락, LOW/MODERATE, minor/major, 0.x, 간접 의존성 구조 변경, 설치 스크립트 변경, BOM 등으로 인해 허용 경로 밖 파일을 바꾸는 업데이트는 검토 후 수동 병합한다. 보안 PR의 변경 범위 검사가 막으면 허용 범위를 억지로 넓히지 말고 별도 일반 PR로 수정·검증한다. Renovate의 취약점 정보가 모든 Trivy 결과를 포함하지는 않는다. 정기 이미지 검사 결과는 아래 자동 이슈로 추적하고, npm audit 등 다른 CI 실패는 Actions에서 확인한다.
+보안 PR은 일반 업데이트의 월요일 일정·7일 대기를 적용하지 않는다. 심각도 누락, LOW/MODERATE, minor/major, 0.x, 간접 의존성 구조 변경, 설치 스크립트 변경, BOM 등으로 인해 허용 경로 밖 파일을 바꾸는 업데이트는 검토 후 수동 병합한다. 보안 PR의 변경 범위 검사가 막으면 허용 범위를 억지로 넓히지 말고 별도 일반 PR로 수정·검증한다. Renovate의 취약점 정보가 모든 Trivy 결과를 포함하지는 않는다. 정기 이미지 검사 결과는 아래 자동 이슈로 추적하고, npm 감사는 별도 자동 이슈로 추적한다.
 
 ## 소스 분석
 
 GitHub 기본 CodeQL 분석이 활성화돼 있으면 그대로 유지한다. 고급 설정을 사용할 저장소에서는 기본 분석과 중복되지 않는지 확인한 뒤 저장소 변수 `CODEQL_ADVANCED=true`를 설정한다. Java·JavaScript/TypeScript·Actions 분석은 main 대상 PR, 일요일 01:30 KST, 수동 실행에 적용한다. 결과는 Code scanning에서 확인하며 현재 CI Gate와 분리한다. 매일 실행하는 Trivy 소스 검사는 체크아웃한 현재 파일만 대상으로 한다. 전체 Git 이력과 push protection은 GitHub Secret scanning 설정에서 별도 확인한다.
+
+## 정기 npm 감사 이슈
+
+정기·수동 Security Scan의 `audit` 잡은 프론트 잠금 파일을 검사해 HIGH 이상이면 실패한다. `report` 잡은 같은 실행의 `npm-audit-report`를 읽어 모든 심각도의 권고를 별도 이슈에서 추적한다. 패키지 합계에는 간접 영향도 포함하며 중복 알림은 패키지와 권고 번호로 구분한다.
+
+보고서가 없거나 집계와 실행 결과가 다르면 기존 npm 이슈를 보존하고 보고 잡을 실패 처리한다. 정상 검사에서 권고가 모두 해소되면 npm 이슈만 종료한다. 이미지 이슈의 판정에는 영향을 주지 않는다.
 
 ## 정기 Trivy 검사 이슈
 
