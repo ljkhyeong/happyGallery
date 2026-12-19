@@ -23,6 +23,18 @@ def baseline(event, published_source):
     return source
 
 
+def backend_checks(paths):
+    # 의존성이 바뀔 수 있으면 테스트 그룹을 나누지 않고 한 실행기에서 검사한다.
+    if any(path.endswith(('.gradle', '.gradle.kts', 'gradle.properties', 'gradle.lockfile'))
+           or path.startswith('gradle/') for path in paths):
+        return [{'module': 'combined', 'task': ':application:check :adapter-in-web:check'}]
+    return [
+        {'module': 'application-core', 'task': ':application:check -PciTestGroup=core'},
+        {'module': 'application-commerce', 'task': ':application:check -PciTestGroup=commerce'},
+        {'module': 'adapter-in-web', 'task': ':adapter-in-web:check'},
+    ]
+
+
 def docs_only(paths):
     # OpenAPI 스냅샷 등 docs 아래의 기계 판독 파일은 전체 검증한다.
     return bool(paths) and all(path in {'README.md', 'HANDOFF.md', 'AGENTS.md', 'CLAUDE.md',
@@ -38,10 +50,12 @@ if __name__ == '__main__':
         base = baseline(event, published)
         head = os.environ['GITHUB_SHA']
         changed = run('git', 'diff', '--no-renames', '--name-only', '-z', base, head, '--').stdout
-        light = os.environ['GITHUB_EVENT_NAME'] in ('push', 'pull_request') and docs_only(changed.rstrip('\0').split('\0'))
+        paths = changed.rstrip('\0').split('\0')
+        light = os.environ['GITHUB_EVENT_NAME'] in ('push', 'pull_request') and docs_only(paths)
         if os.environ.get('GITHUB_OUTPUT'):
             with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
                 print(f'docs_only={str(light).lower()}', file=output)
+                print(f'backend_checks={json.dumps(backend_checks(paths))}', file=output)
         if light:
             print('문서만 변경되어 빌드와 운영 게시를 생략합니다.')
         reset = rolling_release.check_source('.', base, head)
