@@ -6,6 +6,7 @@ import {
   sanitizeTelemetryEvent,
   sanitizeTelemetryPath,
   sanitizeTelemetrySpan,
+  sanitizeStreamedSpan,
   sanitizeTelemetryUrl,
   telemetrySampleRate,
   telemetryTraceTargets,
@@ -133,4 +134,18 @@ test("Referer는 경로만 남기고 인증 헤더는 제거한다", () => {
       Accept: "application/json",
     },
   );
+});
+
+test("Sentry 11 span 이름과 속성에서 결제 키와 요청 헤더를 제거한다", () => {
+  const span = sanitizeStreamedSpan({
+    name: "GET /orders?paymentKey=private",
+    attributes: {
+      "url.full": "/orders?paymentKey=private#done",
+      "http.request.header.authorization": "secret",
+      "url.query": "paymentKey=private",
+      "http.response.status_code": 200,
+    },
+  });
+  assert.equal(span.name, "GET /orders");
+  assert.deepEqual(span.attributes, { "url.full": "/orders", "http.response.status_code": 200 });
 });

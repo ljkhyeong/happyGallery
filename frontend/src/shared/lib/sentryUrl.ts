@@ -55,9 +55,15 @@ export function sanitizeTelemetrySpan(span: SerializedSpan): SerializedSpan {
   return span;
 }
 
-function sanitizeTelemetrySpanData(data: SerializedSpan["data"]): SerializedSpan["data"] {
+export function sanitizeStreamedSpan<T extends { name: string; attributes: Record<string, unknown> }>(span: T): T {
+  span.name = withoutTelemetryQuery(span.name);
+  span.attributes = sanitizeTelemetrySpanData(span.attributes);
+  return span;
+}
+
+function sanitizeTelemetrySpanData<T>(data: Record<string, T>) {
   return Object.fromEntries(
-    Object.entries(data).flatMap(([key, value]) => {
+    Object.entries(data).flatMap<[string, T | string]>(([key, value]) => {
       if (/^(?:http|url)\.(?:query|fragment)$/.test(key)
         || key.startsWith("http.request.header.")
         || key.startsWith("http.request.body")
