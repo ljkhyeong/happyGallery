@@ -390,12 +390,27 @@ groups:
           summary: "최근 5분 동안 운영 backlog DB 스냅샷 갱신이 실패했습니다"
 
       - alert: OperationalBacklogRefreshStalled
-        expr: max by (source) (happygallery_operational_backlog_refresh_age_seconds{application="happygallery"}) > 60
+        expr: max by (job, source) (happygallery_operational_backlog_refresh_age_seconds{application="happygallery"}) > 60
         for: 1m
         labels:
           severity: critical
         annotations:
-          summary: "{{ $labels.source }} backlog 스냅샷이 1분 넘게 갱신되지 않았습니다"
+          summary: "{{ $labels.job }} {{ $labels.source }} backlog 스냅샷이 1분 넘게 갱신되지 않았습니다"
+
+      - alert: OperationalBacklogMetricsMissing
+        expr: |
+          max by (job) (up{job=~"happygallery|happygallery-worker"} == 1)
+          unless on (job)
+          (count by (job) (
+            count by (job, source) (
+              happygallery_operational_backlog_refresh_age_seconds{application="happygallery",source=~"payment|order_approval|booking_cancellation_task|smartstore_order_action|refund|notification"}
+            )
+          ) == 6)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} backlog 필수 지표 6종 중 일부가 5분 이상 누락됐습니다"
 
       - alert: AppDown
         expr: up{job="happygallery"} == 0
