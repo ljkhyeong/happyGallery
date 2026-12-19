@@ -239,6 +239,14 @@ class GitopsTest(unittest.TestCase):
             with patch.object(ci, 'git', return_value='{}'), self.assertRaises(KeyError):
                 ci.published_sha()
 
+    def test_Gradle_변경은_그룹_제한_없이_두_모듈을_검사한다(self):
+        for path in ('build.gradle', 'bootstrap/build.gradle', 'gradle/libs.versions.toml'):
+            check, = ci.backend_checks(['README.md', path])
+            self.assertCountEqual(check['task'].split(), [':application:check', ':adapter-in-web:check'])
+        self.assertCountEqual([job['task'] for job in ci.backend_checks(['Example.java'])], [
+            ':application:check -PciTestGroup=core', ':application:check -PciTestGroup=commerce',
+            ':adapter-in-web:check'])
+
     def test_문서_생략은_명시적_목록에만_적용한다(self):
         self.assertTrue(ci.docs_only(['HANDOFF.md', 'docs/ADR/test.md']))
         for paths in ([], ['docs/PRD/openapi3.json'], ['README.md', 'app.java'], ['frontend/a.md']):
