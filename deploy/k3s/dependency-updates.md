@@ -11,6 +11,10 @@
 5. Renovate PR 생성이 확인되면 GitHub Settings → Code security의 **Dependabot security updates**를 끈다. **Dependabot alerts는 켜 둔다.** 기존 `dependabot.yml` 삭제는 정기 버전 PR만 중지한다. 기존 Dependabot PR은 중복 여부를 확인해 정리한다.
 6. 첫 보안 PR에서 Dependency Update Policy·전체 CI 성공, 봇 병합, Production과 Argo CD의 실제 동기화 결과를 확인한다. 자동병합 중지 시 `.github/renovate.json`의 모든 `automerge: true`를 false로 바꾼다.
 
+## npm override 갱신
+
+`overrides`로 지정한 간접 의존성은 `rangeStrategy: bump`로 버전 범위와 잠금 파일을 함께 갱신한다. 잠금 파일만 갱신할 때 Renovate가 해당 패키지를 직접 설치하면 npm이 `EOVERRIDE`로 거부할 수 있다. 이 경우 설정 반영 후 Dashboard에서 해당 PR의 재생성을 요청하고 `npm ci` 결과를 확인한다.
+
 ## 자동병합 조건
 
 아래 조건을 **모두** 만족해야 한다.

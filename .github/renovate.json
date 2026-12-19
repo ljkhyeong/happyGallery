@@ -60,6 +60,12 @@
   },
   "packageRules": [
     {
+      "description": "npm override를 직접 설치하지 않도록 버전 범위와 잠금 파일을 함께 갱신한다.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["overrides"],
+      "rangeStrategy": "bump"
+    },
+    {
       "matchManagers": [
         "gradle"
       ],
