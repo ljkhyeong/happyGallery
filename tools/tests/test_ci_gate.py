@@ -57,7 +57,7 @@ class CiGateTest(unittest.TestCase):
 
     def test_문서_PR도_정책과_구조검사_실패를_차단한다(self):
         results = self.results('pull_request')
-        for job in ('backend-package', 'backend-tests', 'frontend', 'deployment-config',
+        for job in ('backend-dependencies', 'backend-package', 'backend-tests', 'frontend', 'deployment-config',
                     'container-security', 'e2e-smoke'):
             results[job] = 'skipped'
         self.assertEqual(0, self.run_gate('pull_request', results, True).returncode)
