@@ -11,6 +11,12 @@
 5. Renovate PR 생성이 확인되면 GitHub Settings → Code security의 **Dependabot security updates**를 끈다. **Dependabot alerts는 켜 둔다.** 기존 `dependabot.yml` 삭제는 정기 버전 PR만 중지한다. 기존 Dependabot PR은 중복 여부를 확인해 정리한다.
 6. 첫 보안 PR에서 Dependency Update Policy·전체 CI 성공, 봇 병합, Production과 Argo CD의 실제 동기화 결과를 확인한다. 자동병합 중지 시 `.github/renovate.json`의 모든 `automerge: true`를 false로 바꾼다.
 
+## PR 리베이스 기준
+
+[`rebaseWhen: auto`](https://docs.renovatebot.com/configuration-options/#rebasewhen)를 사용한다. 현재처럼 최신 main 반영이 필수가 아니면 수동 병합 PR은 충돌이 생길 때 리베이스한다. main에 다른 PR이 병합될 때마다 모든 수동 검토 브랜치에서 CI와 CodeQL이 다시 실행되는 일을 줄이기 위해서다.
+
+자동병합 대상은 main보다 뒤처지면 리베이스한다. 브랜치 보호 규칙에서 병합 전 최신 main 반영을 요구하면 수동 병합 PR에도 같은 기준이 적용된다. 수동 검토 중 최신 main과의 통합 검증이 필요하면 해당 PR만 업데이트한다.
+
 ## npm override 갱신
 
 `overrides`로 지정한 간접 의존성은 `rangeStrategy: bump`로 버전 범위와 잠금 파일을 함께 갱신한다. 잠금 파일만 갱신할 때 Renovate가 해당 패키지를 직접 설치하면 npm이 `EOVERRIDE`로 거부할 수 있다. 이 경우 설정 반영 후 Dashboard에서 해당 PR의 재생성을 요청하고 `npm ci` 결과를 확인한다.

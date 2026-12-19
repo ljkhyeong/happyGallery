@@ -17,7 +17,7 @@
   },
   "prConcurrentLimit": 3,
   "prHourlyLimit": 2,
-  "rebaseWhen": "behind-base-branch",
+  "rebaseWhen": "auto",
   "automerge": false,
   "automergeType": "pr",
   "platformAutomerge": false,
