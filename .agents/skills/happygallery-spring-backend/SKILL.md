@@ -1,6 +1,6 @@
 ---
 name: happygallery-spring-backend
-description: happyGallery의 공통 설정·Gradle·모듈 구조·여러 도메인에 걸친 백엔드 리팩토링에 사용한다. 도메인이 명확하면 해당 전용 스킬을 먼저 사용한다.
+description: happyGallery에서 Spring 설정·Gradle·모듈 의존성·여러 도메인의 공통 구조를 바꿀 때 사용한다. 단일 업무 정책은 전용 스킬을 우선한다.
 ---
 
 # happyGallery 공통 백엔드

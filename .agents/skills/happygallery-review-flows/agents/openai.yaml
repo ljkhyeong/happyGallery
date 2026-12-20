@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Review Flows
-  short_description: happyGallery 후기·이미지 미디어 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-review-flows 스킬을 사용해 happyGallery 후기·이미지 미디어 작업을 진행해줘.
+  display_name: "HG · 고객 후기와 이미지"
+  short_description: "고객 후기 작성과 신고 처리 및 공용 이미지 접근·삭제 검증"
+  default_prompt: "$happygallery-review-flows 스킬로 후기 상태와 이미지 참조를 추적하고 사용자별 접근 범위와 삭제 조건을 검증해줘."

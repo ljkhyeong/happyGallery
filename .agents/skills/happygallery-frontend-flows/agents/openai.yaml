@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Frontend Flows
-  short_description: happyGallery 화면 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-frontend-flows 스킬을 사용해 happyGallery 화면 작업을 진행해줘.
+  display_name: "HG · 프론트엔드 구현"
+  short_description: "React 화면과 폼, API 호출 및 캐시 동작 구현과 검증"
+  default_prompt: "$happygallery-frontend-flows 스킬로 대상 화면의 데이터 흐름을 확인하고 요청한 변경을 적용한 뒤 영향받는 상태를 검증해줘."

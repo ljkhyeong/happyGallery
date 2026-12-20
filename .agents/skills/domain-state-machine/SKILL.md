@@ -1,6 +1,6 @@
 ---
 name: domain-state-machine
-description: happyGallery의 상태 enum·전이 메서드·금지 상태 검사나 중복 도메인 검증을 변경할 때 사용한다. 단순 조회 분류 조건에는 적용하지 않는다.
+description: happyGallery에서 상태 enum·허용 전이·도메인 검증을 바꿀 때 사용한다. 조회 필터만 수정하면 제외한다.
 ---
 
 # happyGallery 상태 전이

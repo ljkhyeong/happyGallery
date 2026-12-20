@@ -1,6 +1,6 @@
 ---
 name: happygallery-order-flows
-description: happyGallery의 주문 승인·제작·배송·픽업·장바구니 구매·반품·교환·주문 환불 정책을 변경할 때 사용한다. PG 호출·재시도가 주목적이면 결제 스킬을 사용한다.
+description: happyGallery에서 장바구니 구매·주문 승인·제작·배송·픽업·반품·교환·환불 정책을 변경할 때 사용한다. PG 실행이나 외부 채널 주문만 바꾸면 제외한다.
 ---
 
 # happyGallery 주문·클레임

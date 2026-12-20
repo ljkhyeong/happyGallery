@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Admin Flows
-  short_description: happyGallery 관리자 API·인증 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-admin-flows 스킬을 사용해 happyGallery 관리자 API·인증 작업을 진행해줘.
+  display_name: "HG · 관리자 인증과 API"
+  short_description: "관리자 로그인과 MFA, 세션 및 운영자 API 권한 검증"
+  default_prompt: "$happygallery-admin-flows 스킬로 관리자 요청의 인증 경로를 추적하고 허용·거부 조건과 세션 처리를 확인해줘."

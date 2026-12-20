@@ -1,5 +1,4 @@
 interface:
-  display_name: HG Identity Flows
-  short_description: happyGallery 회원 인증·휴대폰 확인 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-identity-flows 스킬을 사용해 happyGallery 회원 인증·휴대폰 확인 작업을
-    진행해줘.
+  display_name: "HG · 회원 인증"
+  short_description: "회원 가입과 로그인, OAuth 및 휴대폰 소유 확인 처리"
+  default_prompt: "$happygallery-identity-flows 스킬로 인증 단계별 성공과 실패 조건을 추적하고 세션과 인증 코드의 재사용 가능 여부를 검증해줘."

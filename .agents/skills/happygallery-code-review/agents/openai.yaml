@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Code Review
-  short_description: happyGallery 변경을 결함 중심으로 리뷰하는 기준과 결과 형식
-  default_prompt: $happygallery-code-review 스킬을 사용해 happyGallery 변경을 리뷰해줘.
+  display_name: "HG · 코드 리뷰"
+  short_description: "커밋이나 PR에서 재현 가능한 결함과 회귀 위험 검토"
+  default_prompt: "$happygallery-code-review 스킬로 지정한 diff에서 재현 가능한 결함을 찾아 심각도와 근거 위치, 테스트 공백을 알려줘."

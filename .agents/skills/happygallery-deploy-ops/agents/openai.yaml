@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Self-host Ops
-  short_description: happyGallery 배포·운영 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-deploy-ops 스킬을 사용해 happyGallery 배포·운영 작업을 진행해줘.
+  display_name: "HG · 배포와 복구"
+  short_description: "k3s와 Argo CD 배포 상태 진단 및 데이터 복구 절차 확인"
+  default_prompt: "$happygallery-deploy-ops 스킬로 대상 환경의 기대 상태와 실제 상태를 비교하고 장애 지점과 복구 후 확인 항목을 알려줘."

@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Batch Flows
-  short_description: happyGallery 배치 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-batch-flows 스킬을 사용해 happyGallery 배치 작업을 진행해줘.
+  display_name: "HG · 배치 실행"
+  short_description: "스케줄러 주기와 실행 주체, 항목별 실패 및 결과 집계 확인"
+  default_prompt: "$happygallery-batch-flows 스킬로 실행 주체와 주기를 확인하고 중복 실행과 일부 항목 실패 시 집계 결과를 검증해줘."

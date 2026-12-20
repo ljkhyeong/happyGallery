@@ -1,6 +1,6 @@
 ---
 name: happygallery-test-refactor
-description: happyGallery 테스트의 중복·fixture·helper·가독성을 동작 변경 없이 정리할 때 사용한다. 운영 코드 수정이 주목적이면 해당 도메인 스킬을 사용한다.
+description: happyGallery에서 동작을 유지하며 테스트 중복·fixture·헬퍼·가독성을 개선할 때 사용한다. 운영 정책 변경이나 신규 기능 구현은 제외한다.
 ---
 
 # happyGallery 테스트 정리

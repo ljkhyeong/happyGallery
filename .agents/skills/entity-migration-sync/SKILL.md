@@ -1,6 +1,6 @@
 ---
 name: entity-migration-sync
-description: happyGallery의 JPA 필드·테이블·컬럼·인덱스·제약·암호화 migration을 변경하거나 Flyway/schema 오류를 고칠 때 사용한다.
+description: happyGallery에서 JPA 매핑·DDL·인덱스·제약·암호화 이관 또는 Flyway 오류를 다룰 때 사용한다. 조회 조건만 바꾸면 제외한다.
 ---
 
 # happyGallery DB 변경

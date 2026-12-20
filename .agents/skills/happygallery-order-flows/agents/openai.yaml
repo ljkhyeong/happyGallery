@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Order Flows
-  short_description: happyGallery 주문·클레임 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-order-flows 스킬을 사용해 happyGallery 주문·클레임 작업을 진행해줘.
+  display_name: "HG · 주문과 클레임"
+  short_description: "주문과 배송 상태 전이, 반품 및 교환과 환불 정책 검증"
+  default_prompt: "$happygallery-order-flows 스킬로 주문과 품목의 전후 상태를 비교하고 취소·클레임에 따른 재고와 환불 영향을 확인해줘."

@@ -1,6 +1,6 @@
 ---
 name: api-contract
-description: happyGallery의 엔드포인트·웹 DTO·HTTP 오류·REST Docs·OpenAPI·생성 TypeScript 계약을 변경할 때 사용한다. 동작도 바뀌면 해당 도메인 스킬을 함께 사용한다.
+description: happyGallery에서 엔드포인트·웹 DTO·오류 응답과 REST Docs·OpenAPI·Orval을 함께 바꿀 때 사용한다. 기존 API 호출 화면만 바꾸면 제외한다.
 ---
 
 # happyGallery API 계약

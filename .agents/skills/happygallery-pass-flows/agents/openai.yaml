@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Pass Flows
-  short_description: happyGallery 이용권 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-pass-flows 스킬을 사용해 happyGallery 이용권 작업을 진행해줘.
+  display_name: "HG · 이용권"
+  short_description: "이용권 구매와 만료, 사용 횟수 차감 및 취소 시 복원 검증"
+  default_prompt: "$happygallery-pass-flows 스킬로 사용과 취소 전후의 잔여 횟수를 추적하고 만료 경계와 중복 복원을 검증해줘."

@@ -1,6 +1,6 @@
 ---
 name: happygallery-frontend-flows
-description: happyGallery의 React Router 화면·SSR·스타일·폼·React Query·생성 API 사용을 변경할 때 사용한다. 서버 계약·인증·도메인도 바뀌면 해당 백엔드 스킬을 함께 사용한다.
+description: happyGallery에서 React Router 화면·스타일·폼·React Query·API 호출을 변경할 때 사용한다. 브라우저 확인만 하거나 검색 메타데이터만 바꾸면 제외한다.
 ---
 
 # happyGallery 화면

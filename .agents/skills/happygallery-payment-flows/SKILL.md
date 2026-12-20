@@ -1,6 +1,6 @@
 ---
 name: happygallery-payment-flows
-description: happyGallery의 Toss prepare/confirm·PaymentAttempt·환불 실행·PG 장애·멱등성·보상·timeout을 변경할 때 사용한다. 주문·예약·이용권 환불 정책은 해당 도메인 스킬을 함께 사용한다.
+description: happyGallery에서 Toss prepare·confirm·PaymentAttempt·PG 환불 실행·멱등성·보상·시간 초과를 다룰 때 사용한다. 환불 금액 정책만 바꾸면 제외한다.
 ---
 
 # happyGallery 결제·환불 실행

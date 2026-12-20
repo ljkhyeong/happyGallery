@@ -1,4 +1,4 @@
 interface:
-  display_name: HG State Machine
-  short_description: happyGallery 상태 전이 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $domain-state-machine 스킬을 사용해 happyGallery 상태 전이 작업을 진행해줘.
+  display_name: "HG · 상태 전이"
+  short_description: "도메인 상태별 허용 전이와 금지 조건 및 중복 처리 검증"
+  default_prompt: "$domain-state-machine 스킬로 변경 전후 허용 전이를 정리하고 금지된 전이와 중복 요청의 결과를 검증해줘."

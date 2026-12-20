@@ -1,6 +1,6 @@
 ---
 name: happygallery-code-review
-description: happyGallery의 미커밋 변경·브랜치 diff·commit·PR을 결함 중심으로 리뷰할 때 사용한다. 보안 전용 점검은 happygallery-security-review, 받은 리뷰 코멘트 대응은 happygallery-github-flows를 사용한다.
+description: happyGallery에서 미커밋 변경·커밋·브랜치·PR의 결함을 검토할 때 사용한다. 보안 전용 점검과 받은 리뷰 대응은 제외한다.
 ---
 
 # happyGallery 코드 리뷰

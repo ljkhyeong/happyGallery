@@ -1,6 +1,6 @@
 ---
 name: happygallery-booking-flows
-description: happyGallery의 예약 생성·변경·취소, 슬롯 정원·잠금·버퍼, 비회원 예약 조회를 변경할 때 사용한다. 결제 실행·휴대폰 인증 자체는 해당 전용 스킬을 사용한다.
+description: happyGallery에서 예약 생성·변경·취소·비회원 조회와 슬롯 정원·잠금을 바꿀 때 사용한다. 이용권 잔여 횟수만 바꾸면 제외한다.
 ---
 
 # happyGallery 예약·슬롯

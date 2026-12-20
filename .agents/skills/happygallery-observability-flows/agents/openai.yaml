@@ -1,5 +1,4 @@
 interface:
-  display_name: happyGallery Observability
-  short_description: happyGallery 로그·모니터링 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-observability-flows 스킬을 사용해 happyGallery 로그·모니터링 작업을
-    진행해줘.
+  display_name: "HG · 로그와 모니터링"
+  short_description: "요청 추적과 민감값 마스킹, 서비스 지표 및 경보 점검"
+  default_prompt: "$happygallery-observability-flows 스킬로 대상 신호의 수집 경로와 누락 조건을 추적하고 민감값 노출과 경보 동작을 점검해줘."

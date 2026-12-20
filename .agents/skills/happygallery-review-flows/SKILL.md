@@ -1,9 +1,11 @@
 ---
 name: happygallery-review-flows
-description: happyGallery의 상품·클래스 후기 작성·삭제·숨김·감사·신고·도움돼요·공식 답글·보존 정리와, 후기·상품·클래스·이벤트가 함께 쓰는 이미지 미디어의 업로드·정제·공개 판정·참조 보호·파일 삭제를 변경할 때 사용한다. 작성 근거가 되는 주문·예약 완료 처리는 order·booking 스킬, 상품 정보·Q&A는 product 스킬, 알림 전달은 notification 스킬, 화면은 frontend 스킬을 사용한다.
+description: happyGallery에서 상품·클래스 후기, 신고·숨김·답글, 공용 이미지 정제·접근·삭제를 변경할 때 사용한다. 코드 리뷰와 상품 Q&A는 제외한다.
 ---
 
 # happyGallery 후기·이미지 미디어
+
+이미지 업로드·공개 판정·참조 테이블·삭제가 바뀌면 [공용 이미지 처리와 접근 제어](references/image-media.md)를 먼저 확인한다. 후기 외 상품·클래스·이벤트 이미지에도 적용한다.
 
 ## 규칙
 
@@ -19,12 +21,6 @@ description: happyGallery의 상품·클래스 후기 작성·삭제·숨김·�
 - 공개 응답은 모든 방문자에게 같은 값만 담고 작성자명은 `MaskingUtil`로 가린다. 회원별 반응·`ownedByMe`·`canInteract`는 `/api/v1/me/reviews/reactions`에서만 준다.
 - 후기 요청(배송·픽업·수강 완료, 비회원 이력 가져오기)·숨김·재공개·최초 답글 알림은 `ReviewNotificationPublisher`로 트랜잭션 안에서 저장한다. 발송 직전 현재 상태는 `ReviewNotificationEligibility`가 다시 확인한다.
 - 미결 신고 증거는 만료가 없고 결정 시 3년 보존을 시작한다. 보존 배치는 심사 이력 → 종결 신고 → 증거 → 30일 tombstone 순서와 건수 제한을 지키며, 자식 기록이 남은 후기는 FK `RESTRICT`로 보호한다.
-- 회원 사진은 `UntrustedImageSanitizer`로 JPEG/PNG 실제 형식·픽셀 상한·EXIF 방향을 확인해 재인코딩한 바이트만 저장한다. 관리자 자산의 WebP 허용 경로를 회원 업로드에 쓰지 않고, 디코딩 포화는 대기 없이 429로 거절한다.
-- 사진 업로드는 트랜잭션 밖에서 정제·파일 저장 후 짧은 트랜잭션으로 후기를 잠가 연결한다. 연결 실패는 `deleteIfUnreferenced`로 보상 삭제하고, 남은 파일은 7일 고아 정리가 회수한다.
-- 참조 해제 트랜잭션은 행 삭제 후 `ImageMediaReferenceRemovedEvent`만 발행한다. 파일 삭제는 커밋 후 전역 미디어 잠금 아래 최신 참조와 백업 진행 여부를 재확인해 처리하고, 삭제 실패로 요청을 되돌리지 않는다.
-- 이미지를 참조하는 테이블을 추가하면 `JdbcImageMediaReferenceReaderAdapter`의 전체 참조 UNION(`utf8mb4_bin`)과 필요한 공개 판정 조건에 넣는다. 참조 저장 전에는 `ImageMediaReferenceGuard.validateAssignment`로 같은 잠금에서 파일 존재를 확인한다.
-- 공개 미디어 경로는 공개 참조가 아니면 404다. 숨김 후기 사진은 소유 회원·관리자 경로, 증거 사진은 관리자 evidence 경로로만 제공하고 모든 이미지 응답에 `no-store`를 붙인다.
-
 ## 검증
 
 - 도메인 불변식·작성 가능 상태: `./gradlew :application:policyTest --tests "*ReviewPolicyTest"`. 이미지 참조 형식은 `*ImageReferencePolicyTest`를 추가한다.
