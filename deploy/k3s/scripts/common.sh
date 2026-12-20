@@ -461,3 +461,36 @@ finish_worker_release() {
         kube -n "$NAMESPACE" rollout status deployment/worker --timeout=8m
     fi
 }
+
+verify_secret_fingerprint() {
+    secret_key=$1
+    metadata_key=$2
+    expected_fingerprint=$(require_env_value "$metadata_key" "$recovery_metadata")
+    encoded=$(kube -n "$NAMESPACE" get secret happygallery-app \
+        -o "jsonpath={.data.$secret_key}")
+    actual_fingerprint=$(printf '%s' "$encoded" | decode_base64 | sha256_stream)
+    [ "$actual_fingerprint" = "$expected_fingerprint" ] \
+        || die "runtime $secret_key 값이 백업 keyring과 다릅니다. 올바른 복구 키를 먼저 구성하세요."
+}
+verify_runtime_keyring() (
+    recovery_metadata=$1
+    expected_key_id=$2
+    expected_rotation_phase=$3
+    runtime_key_id_encoded=$(kube -n "$NAMESPACE" get secret happygallery-app \
+        -o 'jsonpath={.data.FIELD_ENCRYPTION_KEY_ID}')
+    runtime_key_id=$(printf '%s' "$runtime_key_id_encoded" | decode_base64)
+    [ "$runtime_key_id" = "$expected_key_id" ] \
+        || die "runtime FIELD_ENCRYPTION_KEY_ID가 백업과 다릅니다. 올바른 복구 키링을 먼저 구성하세요."
+    runtime_rotation_phase=$(kube -n "$NAMESPACE" get secret happygallery-app \
+        -o 'jsonpath={.metadata.annotations.happygallery\.io/key-rotation-phase}')
+    [ -n "$runtime_rotation_phase" ] || runtime_rotation_phase=none
+    [ "$runtime_rotation_phase" = "$expected_rotation_phase" ] \
+        || die "runtime 키 회전 단계가 백업과 다릅니다. 백업 시점 Secret annotation을 먼저 복구하세요."
+
+    verify_secret_fingerprint ENCRYPT_KEY ENCRYPT_KEY_SHA256
+    verify_secret_fingerprint HMAC_KEY HMAC_KEY_SHA256
+    verify_secret_fingerprint PREVIOUS_ENCRYPT_KEYS PREVIOUS_ENCRYPT_KEYS_SHA256
+    verify_secret_fingerprint PREVIOUS_HMAC_KEYS PREVIOUS_HMAC_KEYS_SHA256
+    verify_secret_fingerprint GUEST_TOKEN_HMAC_SECRET GUEST_TOKEN_HMAC_SECRET_SHA256
+    verify_secret_fingerprint GUEST_TOKEN_PREVIOUS_HMAC_SECRET GUEST_TOKEN_PREVIOUS_HMAC_SECRET_SHA256
+)

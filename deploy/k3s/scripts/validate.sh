@@ -206,9 +206,12 @@ if grep -Eq 'CONFIRM_RESTORED_(PAYMENT|NOTIFICATION|PRIVACY_REQUEST)_RECONCILIAT
     "$SCRIPT_DIR/activate-restored-release.sh"; then
     die "복원 대사 확인이 backup이 아닌 IMAGE_TAG에만 결합되어 있습니다."
 fi
-grep -q 'runtime_key_id.*expected_key_id' "$SCRIPT_DIR/restore-recovery-backup.sh" \
+for consumer in restore-recovery-backup.sh prepare-cd-backup.sh; do
+    grep -q 'verify_runtime_keyring ' "$SCRIPT_DIR/$consumer" || die "$consumer 키 검증이 없습니다."
+done
+grep -q 'runtime_key_id.*expected_key_id' "$SCRIPT_DIR/common.sh" \
     || die "복구 진입점이 runtime 암호화 키 ID를 확인하지 않습니다."
-grep -q 'runtime_rotation_phase.*expected_rotation_phase' "$SCRIPT_DIR/restore-recovery-backup.sh" \
+grep -q 'runtime_rotation_phase.*expected_rotation_phase' "$SCRIPT_DIR/common.sh" \
     || die "복구 진입점이 키 회전 단계를 확인하지 않습니다."
 grep -q 'verify_checksum.*images_archive' "$SCRIPT_DIR/restore-recovery-backup.sh" \
     || die "복구 진입점이 이미지 archive 무결성을 선검증하지 않습니다."

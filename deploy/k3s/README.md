@@ -237,7 +237,7 @@ CONFIRM_REDIS_CREDENTIAL_ROTATION=rotate-happygallery-redis \
 
 `deploy.sh`는 현재 Git SHA로 기존 빌드·테스트·취약점 검사·반입을 수행하고, containerd의 실제 app/frontend digest와 두 종류의 digest 별칭을 확인한다. `release.env`의 이미지 관련 다섯 값만 원자적으로 갱신하고 이전 내용은 `release.env.previous`에 보존한다. 도메인·OAuth·`VERIFIED_RECOVERY_BUNDLE`과 주석은 유지한다. 이어 기존 `rollout.sh`의 백업 검증·배포·공개 경로 검사를 실행한다. 기존 DB의 검증된 복구 묶음은 여전히 48시간 이내여야 하며, 자동으로 확인하지 않은 백업 경로를 선택하지 않는다.
 
-배포 직전 백업과 [매일 03시 정기 백업](r2-backups.md#정기-백업)을 함께 운영한다. `deploy.sh`가 배포마다 현재 실행 중인 release의 `happygallery-backup.service`를 실행하고, 성공한 뒤 R2에서 최신 복구 묶음을 내려받아 검증한 경우에만 rollout을 진행한다. `CD_BACKUP_ENV`는 CD용 R2 조회 설정이며, 기본 경로는 `/etc/happygallery/cd-backup.env`다. `deploy.sh`는 백업 service가 끝날 때까지 최대 30분 기다리지만 timer나 watchdog을 시작·중지하지 않는다. rollout 실패 시 `release.env`는 배포를 시도한 이미지, `release.env.previous`는 직전 설정이며, `releases/current`는 기존 rollout의 성공 기록이다. 자동 image rollback은 하지 않는다. 배포 중 수동 DDL·키 변경을 함께 실행하지 않는다.
+배포 전 복구본 검증과 [매일 03시 정기 백업](r2-backups.md#정기-백업)을 함께 운영한다. `deploy.sh`는 진행 중인 백업을 기다리고 30분 이내의 검증된 R2 복구본이 실행 버전·DB 스키마·키와 일치하면 재사용한다. 조건이 맞지 않으면 새 백업과 검증을 거친다. `CD_BACKUP_ENV`는 CD용 R2 조회 설정이며, 기본 경로는 `/etc/happygallery/cd-backup.env`다. `deploy.sh`는 백업 service가 끝날 때까지 최대 30분 기다리지만 timer나 watchdog을 시작·중지하지 않는다. rollout 실패 시 `release.env`는 배포를 시도한 이미지, `release.env.previous`는 직전 설정이며, `releases/current`는 기존 rollout의 성공 기록이다. GitOps 자동 복구 조건은 [배포 절차](cicd.md#실패한-이미지-배포-자동-복구)를 따른다. 배포 중 수동 DDL·키 변경을 함께 실행하지 않는다.
 
 이미 빌드와 반입을 마쳤다면 다음 명령으로 재빌드 없이 설정 갱신·배포한다. 마지막 인자를 생략하면 현재 HEAD를 사용하며, 빌드 후 코드가 바뀌었다면 빌드했던 Git SHA를 지정한다.
 
@@ -457,7 +457,7 @@ V102 이후 DB는 V102 이전 애플리케이션과 호환되지 않는다. 이�
 - 기본 형식: Kustomize 렌더링, YAML 파싱, shell 구문, Prometheus 경보·Grafana 대시보드 원본과 배포본의 일치, 릴리스 매니페스트에서 실행 이미지 추출.
 - 배포·통신: probe·종료 유예, Retain PVC, 내부 Prometheus 접근, OAuth 콜백, app/frontend digest 고정, SSR 내부 API와 app 8080 수신 허용, Ingress의 CSP 비중복. Redis·Prometheus·Alertmanager·Grafana는 단일 인스턴스 `Recreate`인지 확인한다.
 - 운영 설정: 필수 환경 변수 고정, Secret의 우회 키 거부, 직접 공개 Service와 `latest` 금지, 데이터와 연결된 암호화 키·DB·Redis Secret의 단독 교체 방지.
-- 백업: 배포마다 service 실행, app replica 유지, 이미지 삭제 보호·잠금 확인·완료 파일 목록 고정, 구버전 앱 거부, 실패 후 보호 해제를 검사한다. DB·미디어·릴리스 부속 파일을 모두 완성한 뒤 `recovery.env`를 게시한다.
+- 백업: 최근 묶음 재사용 또는 새 백업 실행, app replica 유지, 이미지 삭제 보호·잠금 확인·완료 파일 목록 고정, 구버전 앱 거부, 실패 후 보호 해제를 검사한다. DB·미디어·릴리스 부속 파일을 모두 완성한 뒤 `recovery.env`를 게시한다.
 - 복원·재기동: 복원 전 Pod 종료, 복원 후 자동 기동 금지, PG·알림·개인정보 요청 내역 대조, 호환 digest 선반영. 재기동 중 명령 실패·명시적 오류·HUP/INT/TERM 종료 시 app을 중단하고 marker를 복구하는지, 상태 저장 리소스의 롤백을 막는지 확인한다.
 - 키 교체: app 중단 → 새 백업 → 동일 digest의 Job → 실행용 Secret → Redis → app 순서를 확인한다. finalize는 소셜 데이터 변환 완료, 비회원 토큰 보존기한, 실패 시 app 중단을 검사한다.
 
