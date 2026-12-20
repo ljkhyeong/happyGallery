@@ -101,10 +101,10 @@ jobs:
   dependency-policy:
     name: Dependency Update Policy
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 15
     steps:
-      - name: Check out trusted base policy for Renovate security PRs
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && startsWith(github.event.pull_request.head.ref, 'codex/work-renovate-security-')
+      - name: Check out trusted base policy for Renovate PRs
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -113,6 +113,14 @@ jobs:
       - name: Verify security patch scope with base branch code
         if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && startsWith(github.event.pull_request.head.ref, 'codex/work-renovate-security-')
         run: python3 deploy/k3s/scripts/renovate_policy.py
+      - name: 인프라 패치 비교 도구 설치
+        if: &infra-patch github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && ((startsWith(github.head_ref, 'codex/work-renovate-infra-') && endsWith(github.head_ref, '-patch')) || startsWith(github.head_ref, 'codex/work-renovate-security-infra-'))
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - name: 운영 인프라 패치 전후 HIGH·CRITICAL 및 OS 지원 비교
+        if: *infra-patch
+        run: python3 deploy/k3s/scripts/infra_security.py review
 
   dependency-review:
     name: Dependency Review

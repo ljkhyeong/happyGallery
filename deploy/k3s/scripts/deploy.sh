@@ -135,7 +135,14 @@ for ((attempt = 0; ; attempt++)); do
     esac
 done
 
+unchanged_schema() {
+    local previous
+    previous=$(env_value IMAGE_TAG "$state_root/current/metadata.env") || return 1
+    python3 "$SCRIPT_DIR/ops_commands.py" unchanged-schema "$previous" "$image_tag"
+}
+
 if [ "$online_backup_bootstrap" = true ]; then
+    unchanged_schema || die "최초 온라인 백업 전환과 DB 변경은 분리하세요. 이전 배포 SHA도 확인하세요."
     recovery_bundle=${VERIFIED_RECOVERY_BUNDLE_OVERRIDE:-}
     [ -n "$recovery_bundle" ] || die "온라인 백업 최초 전환에는 검증된 R2 복구 묶음이 필요합니다."
     verify_recovery_bundle_files "$recovery_bundle"
@@ -149,6 +156,7 @@ else
     prepare_backup=(bash "$SCRIPT_DIR/prepare-cd-backup.sh" "$cd_backup_env" "$cd_backup_root" "$state_root/current")
     if live_app=$(live_container_image app) && live_frontend=$(live_container_image frontend) &&
         release_runs_images "$state_root/current" "$live_app" "$live_frontend" &&
+        unchanged_schema &&
         recovery_bundle=$("${prepare_backup[@]}" recent); then
         info "30분 내 생성한 현재 release의 검증된 R2 백업을 재사용합니다."
     else

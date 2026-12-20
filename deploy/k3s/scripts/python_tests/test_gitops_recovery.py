@@ -1,5 +1,6 @@
 """실패한 배포를 임시 Git 원격에서 복구하고 배치 잠금 경계를 확인한다."""
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -75,6 +76,26 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '보관한'):
             recovery.candidate(self.root, self.failed, self.previous)
 
+    def test_백업_재사용은_확인된_일반_배포에만_허용한다(self):
+        from schema_guard import require_unchanged_schema
+        before, after = self.old['source_sha'], self.new['source_sha']
+        require_unchanged_schema(self.repo, before, after)
+        for unknown in ('', 'f' * 40, 'HEAD'):
+            with self.assertRaises((ValueError, RuntimeError)):
+                require_unchanged_schema(self.repo, unknown, after)
+        for name in ('bootstrap/src/main/java/com/personal/happygallery/bootstrap/migration/V3.java',
+                     'deploy/k3s/schema-reset.json', 'deploy/k3s/migration-reviews/V3.json',
+                     'deploy/k3s/contract-retirement.json'):
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            git(self.repo, 'add', name)
+            git(self.repo, 'commit', '-m', 'transition')
+            target = git(self.repo, 'rev-parse', 'HEAD')
+            with self.assertRaisesRegex(ValueError, '신규 백업'):
+                require_unchanged_schema(self.repo, after, target)
+            after = target
+
     def test_실제_마이그레이션_변경은_자동복구하지_않는다(self):
         directory = self.repo / 'bootstrap/src/main/resources/db/migration'
         directory.mkdir(parents=True)
@@ -97,6 +118,68 @@ class RecoveryTest(unittest.TestCase):
             self.assertEqual(notify.call_args_list[0], notify.call_args_list[1])
             with self.assertRaisesRegex(ValueError, '새 배포'):
                 recovery.publish(self.root, self.failed, self.previous)
+
+    def test_실패_요청부터_이전_트리_재배포와_배치_재개_완료까지(self):
+        import gitops_control
+        home = self.root / 'home'
+        (home / '.local/state').mkdir(parents=True)
+        (home / '.local/state/happygallery').symlink_to(self.root)
+        checkout = self.cd / 'gitops-source'
+        git(self.repo, 'worktree', 'add', '--detach', str(checkout), self.new['source_sha'])
+        request = self.cd / 'recovery-request.json'
+        request.write_text(json.dumps(self.new))
+        notifications, unlocked = [], []
+        release_env = self.root / 'release.env'
+        release_env.touch(mode=0o600)
+        original_run = recovery.run
+
+        def local_run(*args, **kwargs):
+            if args[0] == 'sh':
+                self.assertTrue(args[1].endswith('/verify.sh'))
+                return
+            self.assertEqual('/etc/happygallery/release.env', args[2])
+            return original_run(sys.executable, Path(recovery.__file__).with_name('update_release_images.py'),
+                                release_env, *args[3:], **kwargs)
+
+        def cluster(*args):
+            if 'application' in args:
+                return json.dumps(self.app)
+            if 'rollout' in args:
+                return ''
+            if 'pods' in args:
+                name = args[args.index('-l') + 1].split('=')[1]
+                component = 'frontend' if name.startswith('frontend') else 'app'
+                image = (f"ghcr.io/ljkhyeong/happygallery-{component}:{self.old['source_sha']}"
+                         f"@{self.old[component + '_digest']}")
+                return json.dumps({'items': [{'metadata': {}, 'spec': {'containers': [{'image': image}]},
+                                  'status': {'conditions': [{'type': 'Ready', 'status': 'True'}]}}]})
+            if 'exec' in args:
+                unlocked.append(args[-1])
+                return ''
+            self.assertIn('--raw', args)
+            resumed = recovery.read(self.cd / 'recovery.json')['resumed']
+            rows = [{'metric': {'exported_job': job}, 'value': [0, str(resumed + 1)]} for job in recovery.JOBS]
+            return json.dumps({'data': {'result': rows}})
+
+        def sync(_):
+            commit = recovery.desired()
+            self.assertEqual(self.old, recovery.release_at(commit))
+            for phase in ('prepare', 'complete'):
+                gitops_control.handle(phase, self.old)
+            self.app['status'].update(sync=dict(status='Synced', revision=commit), health=dict(status='Healthy'),
+                                       operationState=dict(phase='Succeeded', finishedAt='now',
+                                                           syncResult=dict(revision=commit)))
+
+        with patch.dict(os.environ, HOME=str(home)), patch.object(recovery, 'ORIGIN', str(self.remote)), \
+             patch.object(recovery, 'run', side_effect=local_run), patch.object(recovery, 'kube', side_effect=cluster), \
+             patch('time.sleep', side_effect=sync) as sleep:
+            recovery.process_request(self.root, lambda _, title, message: notifications.append(title))
+            sleep.assert_called_once()
+        self.assertEqual(['배포 실패 · 자동 복구 시작', '자동 복구 완료'], notifications)
+        self.assertEqual(['test-42'], unlocked)
+        self.assertFalse(request.exists())
+        self.assertEqual(self.old['source_sha'], git(checkout, 'rev-parse', 'HEAD'))
+        self.assertIn('IMAGE_TAG=' + self.old['source_sha'], release_env.read_text())
 
     def test_혼합_Pod는_배치_잠금_해제_전에_거부한다(self):
         with patch.object(recovery, 'kube', side_effect=['', '{"items":[{},{}]}']):

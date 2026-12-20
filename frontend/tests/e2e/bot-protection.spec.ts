@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clearSsrUpstreamFixtures, replaceSsrUpstreamFixtures, ssrApiFixture } from "./ssr-upstream-fixture";
-import { fulfillJson, installCsrfCookie } from "./mock-support";
+import { openCustomerPage, fulfillJson, installCsrfCookie } from "./mock-support";
 
 const sdk = `
 (() => {
@@ -173,7 +173,7 @@ for (const member of [false, true]) {
       return tokens.length === 1 ? fulfillJson(route, { code: "INVALID_INPUT" }, 400)
         : fulfillJson(route, { id: 99, status: "RECEIVED" }, 201);
     });
-    await page.goto("/group-classes");
+    await openCustomerPage(page, "/group-classes");
     await page.getByRole("button", { name: "단체 수업 문의 접수", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     const form = page.locator("#group-inquiry-form");

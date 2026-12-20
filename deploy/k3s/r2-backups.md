@@ -2,6 +2,72 @@
 
 R2에 암호화 테스트 파일을 올리고 다시 내려받아 Mac의 age identity로 복호화한 뒤 적용한다. 테스트 통과는 전송 경로와 키의 확인이며, 실제 DB·미디어 복원 검증은 앱 배포 후 별도로 수행한다.
 
+## DB 변경과 시점 복구
+
+- 배포 중인 release의 IMAGE_TAG와 후보 SHA를 Git으로 비교한다. SQL·Java Flyway, schema-reset.json, migration-reviews, contract-retirement.json 변경, 이전 SHA 누락, 이력 단절, Git 오류가 있으면 30분 재사용을 건너뛴다. 새 백업과 R2 검증 실패 시 배포를 중단한다. 온라인 백업 최초 전환은 비교가 불가능하거나 DB 변경이 있으면 중단하고 별도 배포로 분리한다.
+- 서버에서 `systemctl show happygallery-backup.service -p ExecStart`로 실제 도구를 확인한다. 기존 /opt/happygallery 고정 경로에서는 배포로 백업 도구가 자동 갱신되지 않는다. 실제 backup-data-online.sh에 `--source-data=2`가 있는지 확인한다. [운영 도구 전환](host-tools.md) 후 다음 신규 백업부터 좌표를 확인한다. 기존 백업에 좌표가 소급 추가되지는 않는다.
+- MySQL 8.4의 바이너리 로그가 필요하다. 새 덤프는 로그 파일명과 시작 위치를 SQL 주석으로 남긴다. 복원만 해서는 이후 거래가 적용되지 않는다. 전체 백업과 별도로 아래 작업이 암호화한 로그를 R2에 전송한다. 이 서버의 로그 보존 설정이 30일이어도 실제 파일이 남았는지 별도로 확인한다.
+
+### 5분 단위 변경 로그 보관
+
+전체 백업 서비스와 별도로 서버의 배포 계정이 [binlog_archive.py](scripts/binlog_archive.py)를 실행한다. 5분은 정상 실행 주기다. 서버·디스크가 사라지면 마지막 R2 검증 이후의 거래가 빠질 수 있다. 로그 보관만으로 무손실을 보장하지 않는다.
+
+- 선행 조건은 MySQL 8.4의 `/var/lib/mysql/binlog`, `binlog_encryption=OFF`, GNU dd, 서버의 기존 k3s 접근 권한, `/etc/happygallery/cd-backup.env`와 `backup-recipient.txt`, 전용 경로에 대한 R2 목록·읽기·쓰기 권한이다. 원본이 암호화된 DB에서는 이 절차를 적용하기 위해 암호화를 끄지 않는다.
+- MySQL이 알려 준 확정 위치까지 읽고 16 MiB 이하로 나눠 압축·age 암호화한다. R2의 `binlogs/<서버 UUID>/binlog.번호/`에 구간별 암호문을 올리고 다시 읽어 SHA-256을 대조한다. 첫 실행은 보존 중인 로그 전체를 전송한다. 이후 미전송 구간만 추가한다. 수동 로그 회전·삭제는 필요 없다.
+- 검증 전까지 서버에 `pending.age`를 유지한다. 다운로드 실패 시 원격 파일을 그대로 두고 다음 주기에 재시도한다. 세 번 읽은 결과가 같은 해시로 불일치하고 서버 사본의 해시가 원래 값과 일치할 때만 복구한다. 손상본을 `binlogs/<서버 UUID>/quarantine/`에 복사해 확인하고, 대상이 바뀌지 않았는지 다시 읽은 뒤 원래 경로에 정상본을 올려 재검증한다. 격리본은 자동 삭제하지 않는다. 같은 경로에는 보관 작업 하나만 써야 한다.
+- 서버 사본이 없거나 결과가 달라지면 자동 복구를 중단한다. 이미 확인한 과거 조각 전체를 매번 재검사하지는 않는다. 복원 훈련에서 손상이 발견되면 원본 로그와 별도 사본을 먼저 확보한다.
+- `cursor.json`에는 마지막 파일과 종료 위치, 최근 확인 시각이 있다. 마지막 파일 누락, 원본 변경, 구간 공백, 공개키 변경이 있으면 중단한다. 커서를 임의로 지우지 말고 원본과 R2를 비교한다. 복구 불가능한 공백이 있으면 별도 보관 경로에 새 전체 백업과 로그 기준점을 만든다.
+- 기존 전체 백업 정리는 이 하위 경로를 지우지 않는다. R2 용량과 요청 비용을 확인한다. 같은 로그 파일이 장기간 열려 있을 수 있어 조각별 일괄 만료를 설정하면 이후 구간도 복원할 수 없다. 보관할 가장 오래된 전체 백업의 시작 파일과 이후 파일을 모두 유지한다. 이전에 닫힌 파일은 별도 보존 검토를 거친다.
+
+배포 계정으로 검토한 소스 루트에서 아래와 같이 설치한다. `crontab -e`에서 기존 항목을 유지하고 같은 작업을 중복 등록하지 않는다.
+
+```bash
+dir="$HOME/.local/state/happygallery/binlogs"
+install -d -m 700 "$dir"
+install -m 600 deploy/k3s/scripts/binlog_archive.py "$dir/"
+python3 -I "$dir/binlog_archive.py" archive
+crontab -e
+```
+
+```cron
+*/5 * * * * /usr/bin/timeout 270 /usr/bin/python3 -I "$HOME/.local/state/happygallery/binlogs/binlog_archive.py" archive --notify 2>&1 | /usr/bin/logger -t happygallery-binlog
+```
+
+`journalctl -t happygallery-binlog -n 10`과 `stat "$HOME/.local/state/happygallery/binlogs/cursor.json"`로 최근 성공을 확인한다. 10분 넘게 갱신이 없으면 cron, Pod, R2 권한, 로그 만료와 실행 제한을 확인한다. `--notify`는 기존 자동 복구용 `/usr/local/lib/happygallery/{ops_common,alert_delivery}.py`와 배포 계정이 읽을 수 있는 `/etc/happygallery/recovery-{smtp,alert}.env`를 사용한다. 연속 실패 시 첫 실패와 정상화 때 한 번씩 메일을 보내며 즉시 복구한 경우 정상화만 알린다. cron 자체 중단이나 강제 종료는 이 메일로 감지할 수 없다. 중지 시 위 예약 한 줄만 제거한다.
+
+### 변경 로그 받기
+
+신뢰할 수 있는 복구 장비에 R2 읽기 설정, age identity, MySQL 도구를 준비한다. 백업 좌표를 기준으로 같은 원본 UUID의 각 파일 디렉터리를 내려받는다. 아래 변수에는 R2의 전체 백업 경로, 서버 UUID, 로그 파일명, 확인된 마지막 조각의 종료 위치와 로컬 키 파일 경로를 지정한다. 원본 파일 크기나 독립적으로 보관한 커서와 대조할 수 없으면 R2에서 확인한 시점까지만 복구 가능하다고 기록한다.
+
+```bash
+set -eo pipefail
+umask 077
+: "${RCLONE_BACKUP_REMOTE:?}" "${SOURCE_UUID:?}" "${LOG_NAME:?}" "${END_POS:?}" "${IDENTITY:?}"
+dir=$(mktemp -d)
+parts="$dir/$SOURCE_UUID/$LOG_NAME"
+rclone copy "$RCLONE_BACKUP_REMOTE/binlogs/$SOURCE_UUID/$LOG_NAME" "$parts" --immutable
+python3 deploy/k3s/scripts/binlog_archive.py unpack "$parts" "$IDENTITY" "$END_POS"
+python3 deploy/k3s/scripts/binlog_archive.py unpack "$parts" "$IDENTITY" "$END_POS" --stdout |
+  mysqlbinlog --no-defaults --verify-binlog-checksum - >/dev/null
+```
+
+첫 검사는 조각의 순서·누락·체크섬·복호화·위치를 확인한다. 두 번째 검사는 MySQL 이벤트 체크섬을 확인한다. `--stdout`은 평문이므로 터미널·일반 파일·CI 로그로 보내지 않는다. 여러 파일이 필요한 경우 검증된 파일만 격리 장비의 임시 메모리 파일시스템에 복원한다. 중간 조각의 끝은 트랜잭션 경계가 아닐 수 있다. 실패 시 대상 DB를 폐기하고 다시 복원한다. 훈련을 마치면 임시 DB와 내려받은 사본을 정리한다.
+
+### 격리 복구 순서
+
+1. 장애 원본을 보존하고 쓰기·배치·외부 발송을 차단한다. 원본 DB의 서버 UUID, 마지막 정상 커밋 경계와 그 이전의 연속된 바이너리 로그를 보존한다. 로그에도 개인정보가 있으므로 접근을 제한하고 암호화한다.
+2. R2에서 검증한 백업과 대응 키로 외부 네트워크가 끊긴 별도 MySQL에 복원한다. 덤프의 `-- CHANGE REPLICATION SOURCE TO` 주석에서 SOURCE_LOG_FILE과 SOURCE_LOG_POS를 확인한다. 좌표가 없거나 로그에 공백이 있거나 다른 서버의 로그이면 추정해서 적용하지 않는다.
+3. 원본 전체 로그를 검사하고 대상 외 DB·계정 변경이 섞인 경우 자동 적용하지 않는다. 첫 파일의 시작 위치부터 마지막 파일의 첫 제외 이벤트 위치까지 시간순으로 한 번에 적용한다. 아래는 복구 전용 환경에서만 실행하는 두 파일 예시다. MySQL 도구를 설치한 장비에서 실행한다. 실패하면 빈 환경에 백업부터 다시 복원한다.
+
+```bash
+set -eo pipefail
+mysqlbinlog --verify-binlog-checksum --start-position="$START_POS" --stop-position="$STOP_POS" \
+  "$FIRST_LOG" "$LAST_LOG" | mysql --no-defaults --protocol=socket --socket="$ISOLATED_SOCKET" -u root -p
+```
+
+4. Flyway 이력, 테이블 무결성, 주문·승인·환불 금액을 검증한다. 결제사 원장과 대사하고 백업 후 업로드된 미디어 누락을 따로 확인한다. 오류 DDL 이후 정상 거래는 선별 대사한다. 앱 이미지 자동 롤백은 DB 로그를 재생하지 않는다.
+5. 단일 서버 디스크가 사라지면 해당 서버의 로그도 잃는다. 별도 장애 영역의 로그 연속 보관은 손실 범위를 줄이지만 전송 전 거래까지 보장하지 않는다. 승인한 DB 거래의 손실을 허용하지 않으려면 별도 장애 영역에 내구성 있게 기록됐을 때만 성공을 반환하고 복제 불가 시 쓰기를 중단해야 한다. 장애 전환·기존 쓰기 노드 차단·외부 결제 대사까지 검증하기 전에는 무손실로 간주하지 않는다.
+
 ## 저장 방식
 
 - `BACKUP_STORAGE=rclone`은 DB·미디어를 로컬 캐시에 age 암호화한다. 기존 외부 mount marker는 만들지 않는다.

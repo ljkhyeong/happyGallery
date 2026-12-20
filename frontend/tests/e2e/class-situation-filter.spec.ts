@@ -1,3 +1,4 @@
+import { openCustomerPage } from "./mock-support";
 import { expect, test } from "@playwright/test";
 import type { ClassResponse, PublicSlotResponse } from "../../src/generated/api/booking";
 import {
@@ -38,7 +39,7 @@ test("홈 상황별 바로가기와 클래스 목록 상황 필터가 태그·�
   );
   await page.clock.setFixedTime(new Date("2099-01-05T10:00:00+09:00"));
 
-  await page.goto("/");
+  await openCustomerPage(page, "/");
   await page.getByRole("navigation", { name: "상황별로 수업 찾기" }).getByRole("link", { name: "데이트" }).click();
   await expect(page).toHaveURL(/\/classes\?tag=DATE$/);
   const cards = page.locator(".class-catalog-item");
