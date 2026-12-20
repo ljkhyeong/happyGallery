@@ -112,20 +112,48 @@ class Remote:
         return parts(run(*self.command, 'lsf', self.root + '/' + name, '--files-only').decode().splitlines())
 
     def verify(self, name, part, digest):
-        require(sha(run(*self.command, 'cat', self.root + '/' + name + '/' + part)) == digest,
-                '기존 R2 조각 검증 실패')
+        target = f'{self.root}/{name}/{part}'
+        pending = STATE / 'pending.age'
+        mismatch = None
+        for attempt in range(3):
+            if attempt:
+                time.sleep(2)
+            # 전송 장애는 손상 증거가 아니다. cat 실패 시 쓰기 없이 다음 주기에 재시도한다.
+            received = run(*self.command, 'cat', target)
+            actual = sha(received)
+            if actual == digest:
+                return
+            require(mismatch is None or mismatch == actual, 'R2 재검증 결과가 서로 다름')
+            mismatch = actual
+
+        require(pending.is_file() and sha(pending.read_bytes()) == digest, '검증 가능한 원본 암호문 없음')
+        quarantine = f'{self.root}/quarantine/{name}/{part}.{mismatch}.damaged'
+        with tempfile.TemporaryDirectory(dir=STATE) as tmp:
+            damaged = Path(tmp) / 'damaged'
+            damaged.write_bytes(received)
+            run(*self.command, 'copyto', '--immutable', damaged, quarantine)
+        require(sha(run(*self.command, 'cat', quarantine)) == mismatch, '격리 사본 검증 실패')
+        require(sha(run(*self.command, 'cat', target)) == mismatch, '격리 중 원격 조각 변경')
+        # 검증한 원본과 같은 객체 키에만 다시 쓴다. 부분 삭제나 복구 목록 중복을 피한다.
+        run(*self.command, 'copyto', '--ignore-times', pending, target)
+        require(sha(run(*self.command, 'cat', target)) == digest, 'R2 복구 후 검증 실패')
+        (STATE / 'repaired').touch()
+        print('손상된 변경 로그 격리 및 복구 완료', name)
 
     def save(self, name, start, block):
         end = start + len(block)
         header = json.dumps([self.source, name, start, end]).encode()
         encrypted = run('age', '-r', self.recipient, data=header + b'\n' + gzip.compress(block, compresslevel=3))
         digest = sha(encrypted)
-        target = f'{self.root}/{name}/{start:012}-{end:012}-{digest}.age'
-        with tempfile.TemporaryDirectory(dir=STATE) as tmp:
-            file = Path(tmp) / 'chunk.age'
-            file.write_bytes(encrypted)
-            run(*self.command, 'copyto', '--immutable', file, target)
-        require(sha(run(*self.command, 'cat', target)) == digest, 'R2 재다운로드 검증 실패')
+        part = f'{start:012}-{end:012}-{digest}.age'
+        # age는 같은 입력도 다른 암호문을 만든다. 검증 전 중단돼도 동일한 암호문으로 복구한다.
+        pending = STATE / 'pending.age'
+        temp = STATE / 'pending.tmp'
+        temp.write_bytes(encrypted)
+        temp.replace(pending)
+        run(*self.command, 'copyto', '--immutable', pending, f'{self.root}/{name}/{part}')
+        self.verify(name, part, digest)
+        pending.unlink()
 
 
 def archive(source, files, remote, state):
@@ -168,10 +196,43 @@ def archive(source, files, remote, state):
     print(f'R2 검증 완료 {name} {offset}')
 
 
+def archive_once():
+    source, files = snapshot()
+    archive(source, files, Remote(source), STATE / 'cursor.json')
+    # 응답 유실 뒤 기존 원격 조각을 재검증해 완료한 경우에도 임시 암호문을 정리한다.
+    (STATE / 'pending.age').unlink(missing_ok=True)
+
+
+def monitored_archive(send, limit):
+    failed, repaired = STATE / 'failure-notified', STATE / 'repaired'
+    try:
+        # cron의 외부 종료 제한 270초 안에 알림 전송 시간도 확보한다.
+        with limit(230):
+            archive_once()
+    except Exception as error:
+        if not failed.exists():
+            send('MySQL 변경 로그 보관 실패',
+                 f'R2 저장 또는 검증 오류({type(error).__name__}). 다음 주기에 다시 시도합니다. '
+                 'journalctl -t happygallery-binlog로 확인하세요.')
+            failed.touch()
+        raise
+    if failed.exists() or repaired.exists():
+        detail = '손상 조각을 격리하고 원본 암호문으로 복구했습니다.' if repaired.exists() else '변경 로그 전송이 재개됐습니다.'
+        send('MySQL 변경 로그 보관 정상화', detail + ' R2 재검증을 통과했습니다.')
+        failed.unlink(missing_ok=True)
+        repaired.unlink(missing_ok=True)
+
+
+def notify(title, message):
+    from alert_delivery import send_notification
+    send_notification(CONFIG / 'recovery-smtp.env', CONFIG / 'recovery-alert.env',
+                      '[happyGallery] ' + title, message)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('archive')
+    commands.add_parser('archive').add_argument('--notify', action='store_true')
     restore = commands.add_parser('unpack')
     restore.add_argument('directory', type=Path)
     restore.add_argument('identity', type=Path)
@@ -189,8 +250,12 @@ def main():
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (STATE / 'lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        source, files = snapshot()
-        archive(source, files, Remote(source), STATE / 'cursor.json')
+        if args.notify:
+            sys.path.insert(0, '/usr/local/lib/happygallery')
+            from ops_common import time_limit
+            monitored_archive(notify, time_limit)
+        else:
+            archive_once()
 
 
 if __name__ == '__main__':

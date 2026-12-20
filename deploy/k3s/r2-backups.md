@@ -14,6 +14,8 @@ R2에 암호화 테스트 파일을 올리고 다시 내려받아 Mac의 age ide
 
 - 선행 조건은 MySQL 8.4의 `/var/lib/mysql/binlog`, `binlog_encryption=OFF`, GNU dd, 서버의 기존 k3s 접근 권한, `/etc/happygallery/cd-backup.env`와 `backup-recipient.txt`, 전용 경로에 대한 R2 목록·읽기·쓰기 권한이다. 원본이 암호화된 DB에서는 이 절차를 적용하기 위해 암호화를 끄지 않는다.
 - MySQL이 알려 준 확정 위치까지 읽고 16 MiB 이하로 나눠 압축·age 암호화한다. R2의 `binlogs/<서버 UUID>/binlog.번호/`에 구간별 암호문을 올리고 다시 읽어 SHA-256을 대조한다. 첫 실행은 보존 중인 로그 전체를 전송한다. 이후 미전송 구간만 추가한다. 수동 로그 회전·삭제는 필요 없다.
+- 검증 전까지 서버에 `pending.age`를 유지한다. 다운로드 실패 시 원격 파일을 그대로 두고 다음 주기에 재시도한다. 세 번 읽은 결과가 같은 해시로 불일치하고 서버 사본의 해시가 원래 값과 일치할 때만 복구한다. 손상본을 `binlogs/<서버 UUID>/quarantine/`에 복사해 확인하고, 대상이 바뀌지 않았는지 다시 읽은 뒤 원래 경로에 정상본을 올려 재검증한다. 격리본은 자동 삭제하지 않는다. 같은 경로에는 보관 작업 하나만 써야 한다.
+- 서버 사본이 없거나 결과가 달라지면 자동 복구를 중단한다. 이미 확인한 과거 조각 전체를 매번 재검사하지는 않는다. 복원 훈련에서 손상이 발견되면 원본 로그와 별도 사본을 먼저 확보한다.
 - `cursor.json`에는 마지막 파일과 종료 위치, 최근 확인 시각이 있다. 마지막 파일 누락, 원본 변경, 구간 공백, 공개키 변경이 있으면 중단한다. 커서를 임의로 지우지 말고 원본과 R2를 비교한다. 복구 불가능한 공백이 있으면 별도 보관 경로에 새 전체 백업과 로그 기준점을 만든다.
 - 기존 전체 백업 정리는 이 하위 경로를 지우지 않는다. R2 용량과 요청 비용을 확인한다. 같은 로그 파일이 장기간 열려 있을 수 있어 조각별 일괄 만료를 설정하면 이후 구간도 복원할 수 없다. 보관할 가장 오래된 전체 백업의 시작 파일과 이후 파일을 모두 유지한다. 이전에 닫힌 파일은 별도 보존 검토를 거친다.
 
@@ -28,10 +30,10 @@ crontab -e
 ```
 
 ```cron
-*/5 * * * * /usr/bin/timeout 270 /usr/bin/python3 -I "$HOME/.local/state/happygallery/binlogs/binlog_archive.py" archive 2>&1 | /usr/bin/logger -t happygallery-binlog
+*/5 * * * * /usr/bin/timeout 270 /usr/bin/python3 -I "$HOME/.local/state/happygallery/binlogs/binlog_archive.py" archive --notify 2>&1 | /usr/bin/logger -t happygallery-binlog
 ```
 
-`journalctl -t happygallery-binlog -n 10`과 `stat "$HOME/.local/state/happygallery/binlogs/cursor.json"`로 최근 성공을 확인한다. 10분 넘게 갱신이 없으면 cron, Pod, R2 권한, 로그 만료와 실행 제한을 확인한다. 이 작업은 journal에 기록하며 전체 백업의 systemd 실패 알림과 분리돼 있다. 중지 시 위 예약 한 줄만 제거한다.
+`journalctl -t happygallery-binlog -n 10`과 `stat "$HOME/.local/state/happygallery/binlogs/cursor.json"`로 최근 성공을 확인한다. 10분 넘게 갱신이 없으면 cron, Pod, R2 권한, 로그 만료와 실행 제한을 확인한다. `--notify`는 기존 자동 복구용 `/usr/local/lib/happygallery/{ops_common,alert_delivery}.py`와 배포 계정이 읽을 수 있는 `/etc/happygallery/recovery-{smtp,alert}.env`를 사용한다. 연속 실패 시 첫 실패와 정상화 때 한 번씩 메일을 보내며 즉시 복구한 경우 정상화만 알린다. cron 자체 중단이나 강제 종료는 이 메일로 감지할 수 없다. 중지 시 위 예약 한 줄만 제거한다.
 
 ### 변경 로그 받기
 

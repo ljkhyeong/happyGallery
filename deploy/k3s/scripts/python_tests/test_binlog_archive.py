@@ -4,7 +4,8 @@ import shutil
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from contextlib import nullcontext
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import binlog_archive as logs
@@ -99,3 +100,51 @@ class ArchiveTest(unittest.TestCase):
         next(folder.iterdir()).write_bytes(b'invalid')
         with self.assertRaisesRegex(ValueError, '체크섬'):
             list(logs.unpack(folder, key, 14))
+
+    def verify_remote(self, responses):
+        remote = logs.Remote.__new__(logs.Remote)
+        remote.command, remote.root = ['fake'], 'test:bucket/binlogs'
+        with patch.object(logs, 'STATE', self.root), patch.object(logs.time, 'sleep'), \
+             patch.object(logs, 'run', side_effect=responses):
+            remote.verify(self.name, 'part.age', logs.sha(b'good'))
+
+    def test_동일한_손상본만_격리하고_검증된_원본으로_복구(self):
+        (self.root / 'pending.age').write_bytes(b'good')
+        objects = {'test:bucket/binlogs/binlog.000001/part.age': b'bad'}
+
+        def storage(_, action, *args):
+            if action == 'cat':
+                return objects[args[-1]]
+            objects[args[-1]] = Path(args[-2]).read_bytes()
+
+        self.verify_remote(storage)
+        self.assertEqual(objects['test:bucket/binlogs/binlog.000001/part.age'], b'good')
+        self.assertEqual([v for k, v in objects.items() if '/quarantine/' in k], [b'bad'])
+        self.assertTrue((self.root / 'repaired').exists())
+
+    def test_일시적인_오류는_재업로드하지_않는다(self):
+        self.verify_remote([b'bad', b'good'])
+        with self.assertRaises(TimeoutError):
+            self.verify_remote([TimeoutError()])
+        with self.assertRaisesRegex(ValueError, '서로 다름'):
+            self.verify_remote([b'bad', b'other'])
+
+    def test_원본이_없거나_격리_중_대상이_바뀌면_덮어쓰지_않는다(self):
+        with self.assertRaisesRegex(ValueError, '원본 암호문 없음'):
+            self.verify_remote([b'bad'] * 3)
+        (self.root / 'pending.age').write_bytes(b'good')
+        with self.assertRaisesRegex(ValueError, '격리 중'):
+            self.verify_remote([b'bad'] * 3 + [None, b'bad', b'changed'])
+
+    def test_연속_실패와_정상화_알림은_각각_한번씩_보낸다(self):
+        send = Mock()
+        with patch.object(logs, 'STATE', self.root), patch.object(
+                logs, 'archive_once', side_effect=[TimeoutError('private'), TimeoutError(), None, None]):
+            for _ in range(2):
+                with self.assertRaises(TimeoutError):
+                    logs.monitored_archive(send, nullcontext)
+            logs.monitored_archive(send, nullcontext)
+            logs.monitored_archive(send, nullcontext)
+        self.assertEqual([call.args[0] for call in send.call_args_list],
+                         ['MySQL 변경 로그 보관 실패', 'MySQL 변경 로그 보관 정상화'])
+        self.assertNotIn('private', str(send.call_args_list))
