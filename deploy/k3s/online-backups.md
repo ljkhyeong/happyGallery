@@ -42,7 +42,7 @@ sudo journalctl -u happygallery-backup.service -f
 
 - 백업 전후 app Pod UID·재시작 횟수가 같고 계속 Ready인지 확인한다. 백업 중 공개 API의 주기적 요청도 성공해야 한다.
 - 실제 이미지가 있는 백업으로 이미지 참조 제거·새 이미지 업로드와 백업을 함께 실행해 확인한다. DB를 별도 MySQL에 복원하고 참조 이미지 파일의 존재와 내용을 검사한다.
-- `Result=success`, 성공 heartbeat 갱신, R2 다운로드·checksum, DB 복원·테이블 검사와 미디어 복원이 통과한 뒤 배포를 진행한다. 정기 timer와 로컬 heartbeat watchdog은 다시 켜지 않는다.
+- `Result=success`, 성공 heartbeat 갱신, R2 다운로드·checksum, DB 복원·테이블 검사와 미디어 복원이 통과한 뒤 배포를 진행한다. [배포 잠금을 사용하는 정기 백업](r2-backups.md#정기-백업)을 설치한다. 이전 timer와 로컬 heartbeat watchdog은 다시 켜지 않는다.
 - 배포 백업의 소요 시간·CPU·메모리·디스크 I/O를 측정한다. 앱을 유지해도 백업 부하로 응답이 느려질 수 있으므로 실제 요청 결과를 기준으로 조정한다.
 
 ## 실패와 삭제 보호 정리

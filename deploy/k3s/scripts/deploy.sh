@@ -22,7 +22,7 @@ state_root=${HAPPYGALLERY_RELEASE_DIR:-$HOME/.local/state/happygallery/releases}
 umask 077
 mkdir -p "$state_root"
 exec 8> "$state_root/.deploy.lock"
-flock -n 8 || die "다른 자동 배포가 진행 중입니다."
+flock -w 1800 8 || die "정기 백업 또는 배포 잠금 대기가 30분을 넘었습니다."
 if [ -f "$state_root/gitops-active" ] && [ "${HAPPYGALLERY_GITOPS_PHASE:-}" != prepare ]; then
     die "Argo CD 동기화가 진행 중입니다. 먼저 해당 동기화를 완료하세요."
 fi

@@ -168,3 +168,23 @@ elif command == 'delete':
         self.assertFalse((self.remote / old.replace('.recovery.env', '.sql.gz.age')).exists())
         self.assertTrue((self.remote / self.name).is_file())
         self.assertTrue((self.remote / 'releases' / TAG / 'images.tar').is_file())
+
+
+class DailyBackupTest(ShellTest):
+    def test_배포_중_정기_백업을_유예하고_종료_후_한번만_실행한다(self):
+        self.env['HOME'] = str(self.root)
+        state = self.root / '.local/state/happygallery/releases'
+        state.mkdir(parents=True)
+        active = state / 'gitops-active'
+        active.touch()
+        self.executable('sleep', f'from pathlib import Path\nPath({str(active)!r}).unlink()')
+        log = self.root / 'calls'
+        self.executable('sudo', f"""import sys
+from pathlib import Path
+assert not Path({str(active)!r}).exists()
+with open({str(log)!r}, 'a') as f:
+    print(' '.join(sys.argv[1:]), file=f)
+""")
+        result = self.run_script('daily-backup.sh')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(['-n /usr/bin/systemctl start --wait happygallery-backup.service'], log.read_text().splitlines())

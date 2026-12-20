@@ -64,14 +64,24 @@ sudo install -o ronaldo -g ronaldo -m 600 deploy/k3s/examples/cd-backup.env.exam
 sudo vi /etc/happygallery/cd-backup.env
 ```
 
-기존 서버에 설치된 정기 timer와 heartbeat watchdog은 제거한다.
+### 정기 백업
+
+온라인 백업 검증 후 기존 단순 타이머와 watchdog을 다음 구성으로 교체한다. 매일 한국 시간 03시에 같은 백업 서비스를 실행한다. 서버가 꺼져 있어 누락된 일정은 timer 기동 시 한 번 보충한다. 정기 실행도 R2 업로드와 내용 확인, 보존 정리 및 실패 알림을 사용한다. 배포 전 별도 다운로드 검증은 유지한다.
+
+기본 계정은 ronaldo다. 기존 CD sudoers의 백업 실행 권한과 단일 배포 잠금을 사용한다. 다른 배포가 잠금을 보유하거나 GitOps 훅 사이에 진행 표식이 남으면 1분마다 최대 1시간 대기한 뒤 실패를 알린다. 반대로 배포가 정기 백업과 겹치면 잠금을 최대 30분 기다린다. DB 복원·키 변경 전에는 timer를 중지하고 실행 중인 백업 종료까지 확인한 뒤 작업한다. 완료 후 다시 시작한다.
 
 ```bash
 sudo systemctl disable --now happygallery-backup.timer happygallery-backup-watchdog.timer 2>/dev/null || true
 sudo rm -f /etc/systemd/system/happygallery-backup.timer \
   /etc/systemd/system/happygallery-backup-watchdog.service \
   /etc/systemd/system/happygallery-backup-watchdog.timer
+sudo install -D -m 755 deploy/k3s/scripts/daily-backup.sh /usr/local/lib/happygallery/daily-backup.sh
+for unit in happygallery-daily-backup.service happygallery-daily-backup.timer; do
+  sudo install -m 644 "deploy/k3s/systemd/$unit.example" "/etc/systemd/system/$unit"
+done
 sudo systemctl daemon-reload
+sudo systemctl enable --now happygallery-daily-backup.timer
+systemctl list-timers happygallery-daily-backup.timer
 ```
 
 기본 보존 기간은 30일이다. 서버 전체가 꺼진 장애는 외부 감시로 확인해야 한다.
