@@ -73,6 +73,8 @@ def handle(phase, release):
             from gitops_recovery import recover_phase
             with locked(releases / '.deploy.lock'):
                 recover_phase(state, phase, release)
+            if phase in ('complete', 'failed'):
+                atomic_write(cd_state / 'recovery-request.json', json_text(release))
             return
         if active and previous != release:
             raise ValueError('진행 중인 다른 release를 먼저 완료하세요.')
@@ -94,6 +96,9 @@ def handle(phase, release):
             atomic_write(record, json_text(release))
         elif previous != release:
             raise ValueError('준비한 요청 기록이 없습니다.')
+        if phase == 'failed':
+            # 훅이 끝나야 Argo CD가 최종 실패와 재시도 여부를 확정한다.
+            atomic_write(cd_state / 'recovery-request.json', json_text(release))
         if git('-C', str(checkout), 'rev-parse', 'HEAD') != release['source_sha']:
             raise ValueError('배포 소스가 요청과 다릅니다.')
         if git('-C', str(checkout), 'status', '--porcelain'):

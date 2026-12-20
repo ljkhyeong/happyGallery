@@ -214,6 +214,71 @@ def monitor(state, app, notify):
     notify(commit, '배포 실패 · 자동 복구 시작', f'실패 {failed} → 정상 기록 {previous}')
 
 
+def check_event(state, release, app, notify):
+    cd = state / 'cd'
+    pending, done = cd / 'recovery.json', cd / 'recovered.json'
+    status = app['status']
+    operation = status.get('operationState', {})
+    revision = operation.get('syncResult', {}).get('revision')
+    waiting = app.get('operation') or not operation.get('finishedAt')
+    if pending.exists():
+        data = read(pending)
+        if time.time() - pending.stat().st_mtime > 1800:
+            notify(data['commit'], '자동 복구 지연', '30분 내 복구 검증이 끝나지 않았습니다.')
+            return True
+        if waiting or revision != data['commit']:
+            return False
+    elif waiting:
+        return False
+    elif done.exists() and read(done)['commit'] == revision:
+        if operation.get('phase') == 'Succeeded' and (
+                status['sync']['status'] != 'Synced' or status['health']['status'] != 'Healthy'):
+            return False
+    elif read(cd / 'gitops-request.json') != release or operation.get('phase') == 'Succeeded':
+        return True
+    elif not re.fullmatch('[a-f0-9]{40}', revision or '') or release_at(revision) != release:
+        notify(release['source_sha'], '자동 복구 보류', '실패 요청과 Argo CD의 배포 기록이 다릅니다.')
+        return True
+    was_pending = pending.exists()
+    monitor(state, app, notify)
+    # 새 복구 커밋 게시 후에만 계속 확인한다. 복구 자체가 실패하면 반복하지 않는다.
+    return was_pending or not pending.exists()
+
+
+def process_request(state, notify):
+    cd = state / 'cd'
+    request = cd / 'recovery-request.json'
+    deadline = time.monotonic() + 3600
+    while request.exists():
+        events = []
+        finished = False
+        # Argo CD 조회가 느려도 PreSync/PostSync의 잠금 획득을 방해하지 않는다.
+        release = validate(read(request))
+        try:
+            app = json.loads(kube('-n', 'argocd', 'get', 'application', 'happygallery', '-o', 'json'))
+            with locked(cd / '.lock'), locked(state / 'releases/.deploy.lock'):
+                if read(request) != release:
+                    continue
+                finished = check_event(state, release, app, lambda *event: events.append(event))
+                if finished:
+                    request.unlink()
+        except BlockingIOError:
+            pass
+        except (RuntimeError, KeyError, ValueError) as error:
+            print('복구 상태 조회 재시도:', type(error).__name__, file=sys.stderr)
+        for event in events:
+            notify(*event)
+        if finished:
+            return
+        if time.monotonic() >= deadline:
+            notify(release['source_sha'], '자동 복구 지연', '동기화 종료를 확인하지 못했습니다. 운영자 확인 필요')
+            with locked(cd / '.lock'):
+                if read(request) == release:
+                    request.unlink()
+            return
+        time.sleep(15)
+
+
 def main():
     state = Path.home() / '.local/state/happygallery'
     cd = state / 'cd'
@@ -231,23 +296,8 @@ def main():
             sys.exit('복구 알림 전송 실패. 알림 설정과 연결을 확인하세요.')
         atomic_write(stamp, key)
 
-    app = json.loads(kube('-n', 'argocd', 'get', 'application', 'happygallery', '-o', 'json'))
-    if not (cd / 'recovery.json').exists():
-        if app.get('operation'):
-            return
-        if app['status'].get('operationState', {}).get('phase') not in ('Failed', 'Error'):
-            done = cd / 'recovered.json'
-            if not done.exists() or read(done)['commit'] != app['status']['sync']['revision']:
-                return
-    events = []
-    with locked(cd / '.lock'), locked(state / 'releases/.deploy.lock'):
-        monitor(state, app, lambda *event: events.append(event))
-    for event in events:
-        notify(*event)
+    process_request(state, notify)
 
 
 if __name__ == '__main__':
-    try:
-        main()
-    except BlockingIOError:
-        pass  # 정상 배포가 잠금을 사용 중이면 다음 주기에 확인한다.
+    main()

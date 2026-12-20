@@ -149,3 +149,27 @@ class RecoveryTest(unittest.TestCase):
         status['health']['status'] = 'Healthy'
         recovery.monitor(self.root, self.app, notify)
         self.assertEqual('자동 복구 완료', notify.call_args.args[1])
+
+    def test_평상시에는_조회하지_않고_재시도_성공시_롤백하지_않는다(self):
+        request = self.cd / 'recovery-request.json'
+        running = dict(self.app, operation={'sync': {}})
+        self.app['status']['operationState']['phase'] = 'Succeeded'
+        with patch.object(recovery, 'kube', side_effect=[json.dumps(running), json.dumps(self.app)]) as kube, \
+             patch.object(recovery, 'publish') as publish, patch('time.sleep'):
+            recovery.process_request(self.root, Mock())
+            kube.assert_not_called()
+            request.write_text(json.dumps(self.new))
+            recovery.process_request(self.root, Mock())
+            self.assertEqual(2, kube.call_count)
+            self.assertFalse(request.exists())
+            publish.assert_not_called()
+
+    def test_재시도_종료_후에만_해당_배포_복구를_요청한다(self):
+        request = self.cd / 'recovery-request.json'
+        running = dict(self.app, operation={'sync': {}})
+        request.write_text(json.dumps(self.new))
+        with patch.object(recovery, 'kube', side_effect=[json.dumps(running), json.dumps(self.app)]), \
+             patch.object(recovery, 'publish', return_value='d' * 40) as publish, patch('time.sleep'):
+            recovery.process_request(self.root, Mock())
+            publish.assert_called_once_with(self.root, self.failed, self.previous)
+            self.assertFalse(request.exists())

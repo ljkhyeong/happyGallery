@@ -10,5 +10,5 @@ Environment=HOME=/home/ronaldo
 Environment=GIT_TERMINAL_PROMPT=0
 WorkingDirectory=/opt/happygallery
 ExecStart=/usr/bin/python3 /usr/local/lib/happygallery/gitops_recovery.py
-TimeoutStartSec=2min
+TimeoutStartSec=65min
 UMask=0077
