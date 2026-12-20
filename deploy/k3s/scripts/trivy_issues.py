@@ -186,8 +186,14 @@ def update_issue(api, issue, kind, items, observation, details):
     prior = observation['prior'].get(kind, {})
     old = prior.get('items', {})
     new = {identity: {'severity': item['severity'], 'count': item['count']} for identity, item in items.items()}
-    notify = any(identity not in old or RANK[item['severity']] > RANK[old[identity]['severity']] or
-                 item['count'] > old[identity]['count'] for identity, item in new.items())
+    added = new.keys() - old.keys()
+    increased = {key for key in new.keys() & old.keys()
+                 if RANK[new[key]['severity']] > RANK[old[key]['severity']] or new[key]['count'] > old[key]['count']}
+    notify = bool(added or increased)
+    if kind == 'findings' and items:
+        details = (f"직전 유효 검사 대비 신규 {len(added)}건 · 증가 {len(increased)}건 · "
+                   f"기존 유지 {len(new) - len(added) - len(increased)}건 · 해소 {len(old.keys() - new.keys())}건\n\n"
+                   + details)
     state = {'schema': 1, 'run_number': observation['run_number'], 'items': new}
     encoded = encode_state(state)
     scope = ('frontend/package-lock.json 기준입니다.' if kind == 'audit' else
