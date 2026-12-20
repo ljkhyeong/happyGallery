@@ -69,6 +69,11 @@ def handle(phase, release):
     with locked(cd_state / '.lock'):
         record, active = cd_state / 'gitops-request.json', (releases / 'gitops-active').is_file()
         previous = json.loads(record.read_text()) if record.is_file() and (active or phase != 'prepare') else None
+        if (cd_state / 'recovery.json').exists():
+            from gitops_recovery import recover_phase
+            with locked(releases / '.deploy.lock'):
+                recover_phase(state, phase, release)
+            return
         if active and previous != release:
             raise ValueError('진행 중인 다른 release를 먼저 완료하세요.')
         checkout = cd_state / 'gitops-source'

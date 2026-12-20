@@ -138,6 +138,42 @@ sudo -u ronaldo python3 -c 'import json; request = json.load(open("/home/ronaldo
 
 응답 `ok=true`와 실제 검증 성공을 확인하고 Application의 자동 동기화를 재개한다. 48시간이 지난 준비 상태나 적용되지 않은 서로 다른 이미지가 섞인 실패는 상태를 진단한 뒤 기존 복구 절차로 처리한다.
 
+### 실패한 이미지 배포 자동 복구
+
+PR과 main 검사는 MySQL·Redis·Prometheus·Alertmanager·Grafana의 기본 YAML에서 운영 검사와 동일한 보호 필드를 비교한다. 이미지 변경은 별도 전환 대상으로 차단한다. 리소스와 기존 probe의 값 조정은 허용한다. 렌더링 결과에 대한 서버 검사도 유지한다.
+
+#### 설치와 활성화
+
+1. 이 버전이 먼저 정상 배포되어야 한다. 자동 복구는 다음 배포부터 사용할 수 있다. 기존 호스트 도구 자동 갱신에는 복구 실행기나 timer 설치가 포함되지 않는다.
+2. 운영 계정 ronaldo의 읽기용 Git 접근을 유지한다. 복구 service에만 HTTPS 자격 증명 도우미를 연결하고 저장소 규칙으로 `gitops-production`의 일반 push만 허용한다. main·다른 브랜치 쓰기, 삭제, 강제 push를 허용하지 않는다. 해당 격리를 검증하기 전에는 timer를 활성화하지 않는다. 원격 URL에 토큰을 넣지 않는다.
+3. `/etc/happygallery/recovery-alert.env`는 ronaldo 소유 0600으로 준비한다. SMTP는 `ALERT_PROVIDER=smtp`, `ALERT_EMAIL_TO`를 지정하고 별도 0600 `recovery-smtp.env`에 EMAIL_VERIFICATION_SMTP_HOST, EMAIL_VERIFICATION_SMTP_PORT, EMAIL_VERIFICATION_FROM, EMAIL_VERIFICATION_SMTP_USERNAME, EMAIL_VERIFICATION_SMTP_PASSWORD만 둔다. Telegram은 ALERT_PROVIDER=telegram, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID만 알림 파일에 설정한다. 전체 app.env 접근 권한을 주지 않는다.
+4. 배포·복구가 없는 시간에 검토한 소스 루트에서 설치한다. 기존 호스트 실행기를 보관하고 [호스트 도구](host-tools.md)의 설치본과 차이를 먼저 확인한다.
+
+```bash
+sudo install -m 644 deploy/k3s/scripts/{gitops_control,gitops_recovery,gitops_release,ops_common,schema_guard,alert_delivery}.py /usr/local/lib/happygallery/
+for unit in happygallery-recovery.service happygallery-recovery.timer; do
+  sudo install -m 644 "deploy/k3s/systemd/$unit.example" "/etc/systemd/system/$unit"
+done
+sudo systemctl daemon-reload
+sudo systemctl enable --now happygallery-recovery.timer
+systemctl list-timers happygallery-recovery.timer
+journalctl -u happygallery-recovery.service -n 30
+```
+
+#### 판정과 검증
+
+- 매분 Argo CD의 마지막 작업을 확인한다. 자동 동기화가 활성화된 gitops-production의 실패가 확정되고 진행 중인 요청이 없어야 한다. 준비 단계에서 중단되어 적용 기록이 없으면 알림만 보낸다.
+- 직전 성공 이력과 PreSync 직전 서버의 매니페스트, 실패한 요청과 Git HEAD, 조상 관계와 DB 호환 하한을 검사한다. 48시간이 지난 준비 상태, DB migration·계약 폐기 기록 변경, 이미지와 Sentry 버전 이외의 매니페스트 변경은 운영자가 확인한다. DB와 미디어는 복원하지 않는다.
+- 직전 성공 GitOps 트리를 실패 커밋 위에 새 커밋으로 게시한다. 동시 게시 충돌은 강제로 덮어쓰지 않는다. Argo CD 전체 Sync와 기존 훅으로 복구하며 복구 중 다른 요청은 거부한다.
+- PostSync에서 앱·Worker·프런트·정적 파일 서버 각각 단일 Ready Pod와 고정 이미지, 공개 HTTPS를 확인한다. 해당 배포가 만든 잠금만 해제한다. 3분 동안 결제 확정·결제 만료·환불 복구의 성공 시각이 모두 해제 이후로 갱신되는지 검사한다. 검증 후 current, release.env, 요청 기록을 정상 버전으로 맞춘다. 새 버전은 별도 수정 PR로 다시 배포한다.
+- 기존 Alertmanager 장애·해소 알림은 유지한다. 복구 실행기는 별도로 복구 시작·보류·실패·지연을 알리고, 검증과 Argo CD Succeeded·Synced·Healthy가 모두 확인된 뒤 완료를 알린다. 동일한 마지막 알림은 반복하지 않는다.
+
+#### 중단과 수동 대응
+
+`sudo systemctl stop happygallery-recovery.timer`로 신규 판단을 멈춘 뒤 실행 중인 서비스와 Argo CD 작업 종료를 확인한다. 이미 게시된 복구 커밋은 timer를 멈춰도 유지된다. `~/.local/state/happygallery/cd/recovery.json`의 failed·previous·commit, 원격 HEAD, 실제 Pod 이미지, GitOps 훅 로그를 대조한다. 게시 응답이 유실됐으면 먼저 원격 HEAD를 확인한다. 게시되지 않았고 실패한 SHA가 여전히 HEAD라면 권한 문제 해결 후 검토한 복구 커밋을 일반 push한다. 다른 SHA가 게시됐으면 자동 덮어쓰기를 중단하고 운영자가 전환 방향을 결정한다.
+
+복구 중 검증 실패는 같은 복구 revision으로 전체 Sync를 재시도한다. resumed가 기록됐다면 잠금은 이미 해제됐으므로 Worker와 Prometheus를 확인한다. 임의로 표식을 지우거나 반복 롤백하지 않는다. 성공 기록은 cd/recovered.json에 남는다. 설치 전 격리 환경에서 신규 앱 기동 실패, Git 쓰기 거절, 배치 미실행, 알림 수신을 훈련한다.
+
 ### Argo CD 경보와 GitHub 상태 연결
 
 운영 Prometheus는 `argocd-metrics.argocd.svc:8082`에서 happygallery의 `argocd_app_info`를 수집한다. 동기화 Failed·Error, 비정상 health 3분, 상태 수집 누락 5분, 동기화·배포 지연 20분을 Alertmanager로 전달한다. 설정과 경보가 바뀌면 Pod 템플릿 해시가 바뀐다. 단일 Prometheus가 Recreate되는 동안 일시적인 수집 공백이 있다. 배포 후 Prometheus에서 `up{job="argocd"}`와 `argocd_app_info{name="happygallery"}`를 확인한다.
