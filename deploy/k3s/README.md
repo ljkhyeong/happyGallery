@@ -237,7 +237,7 @@ CONFIRM_REDIS_CREDENTIAL_ROTATION=rotate-happygallery-redis \
 
 `deploy.sh`는 현재 Git SHA로 기존 빌드·테스트·취약점 검사·반입을 수행하고, containerd의 실제 app/frontend digest와 두 종류의 digest 별칭을 확인한다. `release.env`의 이미지 관련 다섯 값만 원자적으로 갱신하고 이전 내용은 `release.env.previous`에 보존한다. 도메인·OAuth·`VERIFIED_RECOVERY_BUNDLE`과 주석은 유지한다. 이어 기존 `rollout.sh`의 백업 검증·배포·공개 경로 검사를 실행한다. 기존 DB의 검증된 복구 묶음은 여전히 48시간 이내여야 하며, 자동으로 확인하지 않은 백업 경로를 선택하지 않는다.
 
-배포 전 복구본 검증과 [매일 03시 정기 백업](r2-backups.md#정기-백업)을 함께 운영한다. `deploy.sh`는 진행 중인 백업을 기다리고 30분 이내의 검증된 R2 복구본이 실행 버전·DB 스키마·키와 일치하면 재사용한다. 조건이 맞지 않으면 새 백업과 검증을 거친다. `CD_BACKUP_ENV`는 CD용 R2 조회 설정이며, 기본 경로는 `/etc/happygallery/cd-backup.env`다. `deploy.sh`는 백업 service가 끝날 때까지 최대 30분 기다리지만 timer나 watchdog을 시작·중지하지 않는다. rollout 실패 시 `release.env`는 배포를 시도한 이미지, `release.env.previous`는 직전 설정이며, `releases/current`는 기존 rollout의 성공 기록이다. GitOps 자동 복구 조건은 [배포 절차](cicd.md#실패한-이미지-배포-자동-복구)를 따른다. 배포 중 수동 DDL·키 변경을 함께 실행하지 않는다.
+배포 전 복구본 검증과 [매일 03시 정기 백업](r2-backups.md#정기-백업)을 함께 운영한다. `deploy.sh`는 진행 중인 백업을 기다리고 [DB·계약 변경이 없음을 확인한 경우](r2-backups.md#db-변경과-시점-복구)에만 30분 이내의 검증된 R2 복구본이 실행 버전·DB 스키마·키와 일치하면 재사용한다. 조건이 맞지 않으면 새 백업과 검증을 거친다. `CD_BACKUP_ENV`는 CD용 R2 조회 설정이며, 기본 경로는 `/etc/happygallery/cd-backup.env`다. `deploy.sh`는 백업 service가 끝날 때까지 최대 30분 기다리지만 timer나 watchdog을 시작·중지하지 않는다. rollout 실패 시 `release.env`는 배포를 시도한 이미지, `release.env.previous`는 직전 설정이며, `releases/current`는 기존 rollout의 성공 기록이다. GitOps 자동 복구 조건은 [배포 절차](cicd.md#실패한-이미지-배포-자동-복구)를 따른다. 배포 중 수동 DDL·키 변경을 함께 실행하지 않는다.
 
 이미 빌드와 반입을 마쳤다면 다음 명령으로 재빌드 없이 설정 갱신·배포한다. 마지막 인자를 생략하면 현재 HEAD를 사용하며, 빌드 후 코드가 바뀌었다면 빌드했던 Git SHA를 지정한다.
 

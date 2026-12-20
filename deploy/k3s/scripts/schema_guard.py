@@ -9,6 +9,21 @@ BARRIERS = 'schema-rollback-barriers.json'
 PLAN = 'schema-transition-plan.json'
 
 
+TRANSITION_PATHS = (
+    'bootstrap/src/main/resources/db/migration',
+    'bootstrap/src/main/java/com/personal/happygallery/bootstrap/migration',
+    'deploy/k3s/schema-reset.json', 'deploy/k3s/migration-reviews', 'deploy/k3s/contract-retirement.json',
+)
+
+
+def require_unchanged_schema(repository, previous, target):
+    if not all(re.fullmatch(SHA, revision) for revision in (previous, target)):
+        raise ValueError('DB 변경 비교에 필요한 배포 SHA가 없습니다.')
+    ancestor(repository, previous, target)
+    if git(repository, 'diff', '--no-renames', '--name-only', previous, target, '--', *TRANSITION_PATHS):
+        raise ValueError('DB 또는 계약 전환은 신규 백업이 필요하며 자동 복구를 제한합니다.')
+
+
 def ancestor(repository, floor, revision):
     if not isinstance(floor, str) or not re.fullmatch(SHA, floor):
         raise ValueError('호환 버전은 40자리 commit SHA여야 합니다.')

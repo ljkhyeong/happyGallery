@@ -8,7 +8,7 @@
 | CI | 기존 백엔드·웹 계약·프런트·브라우저 smoke·운영 구성 검사 |
 | 이미지 | 동일 실행에서 만든 이미지를 취약점 검사 후 재빌드 없이 GHCR에 게시 |
 | GitOps 승격 | 최신 main만 app/frontend digest·manifest·훅을 같은 commit으로 `gitops-production`에 게시 |
-| PreSync | 실제 운영 manifest 기준 호환성, 단계별 DB 전환의 Flyway 이력·데이터·실행 버전, 30분 이내 백업 재사용 또는 신규 백업과 R2 복구 묶음 검증, 이미지 출처·digest, 정적 파일 보존, 배치 일시정지 |
+| PreSync | 실제 운영 manifest 기준 호환성, 단계별 DB 전환의 Flyway 이력·데이터·실행 버전, [DB·계약 전환 시 신규 백업](r2-backups.md#db-변경과-시점-복구), 그 외 조건부 30분 이내 백업 재사용과 R2 검증, 이미지 출처·digest, 정적 파일 보존, 배치 일시정지 |
 | Sync | Argo CD가 공통 리소스 → app → 활성 Worker → frontend 순서로 적용하고 health 확인 |
 | PostSync | 실제 이미지·구 Pod 종료·온라인 백업 표식·인증서·공개 경로 확인, current 기록과 배치 재개 |
 | SyncFail | 진행 중 release와 혼합 상태의 배치 일시정지 표식을 보존 |

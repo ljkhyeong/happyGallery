@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from gitops_release import BRANCH, manifest_digest, validate
 from ops_common import atomic_write, git, json_text, locked, run
-from schema_guard import barrier_check
+from schema_guard import barrier_check, require_unchanged_schema
 
 KUBE = '/usr/local/libexec/happygallery-kubectl'
 REPO = '/opt/happygallery'
@@ -77,13 +77,8 @@ def candidate(state, failed, previous):
     require(new == read(state / 'cd/gitops-request.json'), '진행 중인 요청과 다릅니다.')
     require(old['source_sha'] != new['source_sha'], '같은 버전의 복구 반복 금지')
     git(REPO, 'merge-base', '--is-ancestor', previous, failed)
-    git(REPO, 'merge-base', '--is-ancestor', old['source_sha'], new['source_sha'])
+    require_unchanged_schema(REPO, old['source_sha'], new['source_sha'])
     barrier_check(REPO, old['source_sha'], releases)
-    changed = git(REPO, 'diff', '--name-only', old['source_sha'], new['source_sha'], '--',
-                  'bootstrap/src/main/resources/db/migration',
-                  'bootstrap/src/main/java/com/personal/happygallery/bootstrap/migration',
-                  'deploy/k3s/schema-reset.json', 'deploy/k3s/migration-reviews', 'deploy/k3s/contract-retirement.json')
-    require(not changed, 'DB 또는 계약 전환은 운영자 확인 필요')
     require(normalized(current / 'manifests.yaml', old) == normalized(active / 'manifests.yaml', new),
             '실행 이미지 외에 운영 설정도 변경되었습니다.')
     owner = (active / 'batch-owner').read_text().strip()

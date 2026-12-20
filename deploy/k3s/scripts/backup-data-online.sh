@@ -78,7 +78,7 @@ barrier=$(mysql_database_query --execute="
 
 info "앱을 유지한 채 InnoDB 트랜잭션 스냅샷을 암호화합니다."
 kube -n "$NAMESPACE" exec mysql-0 -- sh -ec '
-    exec mysqldump --single-transaction --quick \
+    exec mysqldump --single-transaction --quick --source-data=2 \
       --routines --events --triggers --hex-blob --no-tablespaces \
       --set-gtid-purged=OFF --skip-lock-tables \
       --databases "$MYSQL_DATABASE" -uroot -p"$MYSQL_ROOT_PASSWORD"

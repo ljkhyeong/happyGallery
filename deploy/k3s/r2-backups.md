@@ -2,6 +2,27 @@
 
 R2에 암호화 테스트 파일을 올리고 다시 내려받아 Mac의 age identity로 복호화한 뒤 적용한다. 테스트 통과는 전송 경로와 키의 확인이며, 실제 DB·미디어 복원 검증은 앱 배포 후 별도로 수행한다.
 
+## DB 변경과 시점 복구
+
+- 배포 중인 release의 IMAGE_TAG와 후보 SHA를 Git으로 비교한다. SQL·Java Flyway, schema-reset.json, migration-reviews, contract-retirement.json 변경, 이전 SHA 누락, 이력 단절, Git 오류가 있으면 30분 재사용을 건너뛴다. 새 백업과 R2 검증 실패 시 배포를 중단한다. 온라인 백업 최초 전환은 비교가 불가능하거나 DB 변경이 있으면 중단하고 별도 배포로 분리한다.
+- 서버에서 `systemctl show happygallery-backup.service -p ExecStart`로 실제 도구를 확인한다. 기존 /opt/happygallery 고정 경로는 배포 후보가 갱신되지 않는다. [운영 도구 전환](host-tools.md) 후 다음 신규 백업부터 좌표를 확인한다. 기존 백업에 좌표가 소급 추가되지는 않는다.
+- MySQL 8.4의 바이너리 로그가 필요하다. 새 덤프는 로그 파일명과 시작 위치를 SQL 주석으로 남긴다. 복원만 해서는 이후 거래가 적용되지 않는다. 백업은 로그 원본을 R2에 전송하지 않는다. 이 서버의 로그 보존 설정이 30일이어도 실제 파일이 남았는지 별도로 확인한다.
+
+### 격리 복구 순서
+
+1. 장애 원본을 보존하고 쓰기·배치·외부 발송을 차단한다. 원본 DB의 서버 UUID, 마지막 정상 커밋 경계와 그 이전의 연속된 바이너리 로그를 보존한다. 로그에도 개인정보가 있으므로 접근을 제한하고 암호화한다.
+2. R2에서 검증한 백업과 대응 키로 외부 네트워크가 끊긴 별도 MySQL에 복원한다. 덤프의 `-- CHANGE REPLICATION SOURCE TO` 주석에서 SOURCE_LOG_FILE과 SOURCE_LOG_POS를 확인한다. 좌표가 없거나 로그에 공백이 있거나 다른 서버의 로그이면 추정해서 적용하지 않는다.
+3. 원본 전체 로그를 검사하고 대상 외 DB·계정 변경이 섞인 경우 자동 적용하지 않는다. 첫 파일의 시작 위치부터 마지막 파일의 첫 제외 이벤트 위치까지 시간순으로 한 번에 적용한다. 아래는 복구 전용 환경에서만 실행하는 두 파일 예시다. MySQL 도구를 설치한 장비에서 실행한다. 실패하면 빈 환경에 백업부터 다시 복원한다.
+
+```bash
+set -eo pipefail
+mysqlbinlog --verify-binlog-checksum --start-position="$START_POS" --stop-position="$STOP_POS" \
+  "$FIRST_LOG" "$LAST_LOG" | mysql --no-defaults --protocol=socket --socket="$ISOLATED_SOCKET" -u root -p
+```
+
+4. Flyway 이력, 테이블 무결성, 주문·승인·환불 금액을 검증한다. 결제사 원장과 대사하고 백업 후 업로드된 미디어 누락을 따로 확인한다. 오류 DDL 이후 정상 거래는 선별 대사한다. 앱 이미지 자동 롤백은 DB 로그를 재생하지 않는다.
+5. 단일 서버 디스크가 사라지면 해당 서버의 로그도 잃는다. 별도 장애 영역의 로그 연속 보관은 손실 범위를 줄이지만 전송 전 거래까지 보장하지 않는다. 승인한 DB 거래의 손실을 허용하지 않으려면 별도 장애 영역에 내구성 있게 기록됐을 때만 성공을 반환하고 복제 불가 시 쓰기를 중단해야 한다. 장애 전환·기존 쓰기 노드 차단·외부 결제 대사까지 검증하기 전에는 무손실로 간주하지 않는다.
+
 ## 저장 방식
 
 - `BACKUP_STORAGE=rclone`은 DB·미디어를 로컬 캐시에 age 암호화한다. 기존 외부 mount marker는 만들지 않는다.
