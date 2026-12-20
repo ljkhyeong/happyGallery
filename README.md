@@ -142,7 +142,7 @@ Wrapper 배포 ZIP은 저장소의 SHA-256으로 검증하고 CI는 wrapper JAR 
 - React feature 계층의 HTTP API 호출은 모두 생성 client를 사용한다. feature wrapper는 생성 함수와 서버 DTO를 재사용하고 React Query 키·캐시·화면용 뷰 모델만 관리한다. OAuth 로그인처럼 브라우저가 직접 이동하는 URL에는 생성 client를 사용하지 않는다.
 - Playwright 실행 전 백엔드는 `http://localhost:8080`에서 실행 중이어야 한다.
 - 기본 E2E는 주요 기능과 오류 복구를 확인하는 `@smoke` 테스트만 실행하며, MFA 전용 개발 서버는 시작하지 않는다. 전체 검사는 `e2e:full`, 특정 기능 검사는 도메인별 스크립트를 사용한다.
-- `main` 대상 코드 변경 PR은 Gradle/npm/GitHub Actions 변경의 Dependency Review, npm audit, ESLint·React Hooks 검사와 app/frontend 컨테이너의 Trivy HIGH/CRITICAL 검사를 통과해야 한다. Renovate는 일반 패치를 매주, 마이너를 매월 제안한다. 메이저는 분기별로 Dependency Dashboard에서 승인한다. 일반 Java·npm 정식 패치와 Docker digest는 CI 통과 후 자동병합한다. 보안 갱신은 정기 일정과 7일 대기를 생략하며 자동병합 범위는 별도로 제한한다. 연결 절차와 수동 검토 범위는 [업데이트 운영 절차](deploy/k3s/dependency-updates.md)를 따른다.
+- `main` 대상 코드 변경 PR은 Gradle/npm/GitHub Actions 변경의 Dependency Review, npm audit, ESLint·React Hooks 검사와 app/frontend 컨테이너의 Trivy HIGH/CRITICAL 검사를 통과해야 한다. Renovate는 일반 패치를 매주, 마이너를 매월 제안한다. 메이저는 분기별로 Dependency Dashboard에서 승인한다. 일반 Java·npm 정식 패치, Docker digest와 지정 이미지 패치는 CI 통과 후 자동병합한다. MySQL 등 운영 인프라 5종은 한국 시간 00~04시에 병합하고 00~06시에 교체를 시작한다. 단일 인스턴스 재시작 중 일시 중단될 수 있다. 보안 갱신은 정기 일정과 7일 대기를 생략하며 자동병합 범위는 별도로 제한한다. 연결 절차와 수동 검토 범위는 [업데이트 운영 절차](deploy/k3s/dependency-updates.md)를 따른다.
 
 SEO 필수 검사는 별도 `SEO Contract Checks`, 운영 품질 측정은 주간 `SEO Quality Report`로 분리한다. [실행과 실패 대응](deploy/k3s/seo-checks.md)을 따른다.
 

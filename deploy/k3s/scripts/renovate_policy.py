@@ -13,6 +13,37 @@ PREFIX = 'codex/work-renovate-security-'
 VERSION = re.compile(r'(?P<prefix>[~^]?)(?P<version>\d+\.\d+\.\d+)(?P<suffix>\.Final)?')
 
 
+INFRA_IMAGES = {
+    'mysql': 'mysql', 'redis': 'redis', 'prometheus': 'prom/prometheus',
+    'alertmanager': 'prom/alertmanager', 'grafana': 'grafana/grafana',
+}
+IMAGE = re.compile(
+    r'(?P<repo>[a-z0-9/.-]+):(?P<series>v?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.)'
+    r'(?P<patch>0|[1-9][0-9]*)(?P<variant>-[a-z0-9.-]+)?(?P<digest>@sha256:[a-f0-9]{64})?'
+)
+
+
+def allowed_image(name, old, new, *, patch_only=False):
+    left, right = (IMAGE.fullmatch(ref) if isinstance(ref, str) else None for ref in (old, new))
+    if not left or not right or not right['digest'] or left['repo'] != INFRA_IMAGES[name]:
+        return False
+    if left.group('repo', 'series', 'variant') != right.group('repo', 'series', 'variant'):
+        return False
+    return int(right['patch']) > int(left['patch']) or (
+        not patch_only and right['patch'] == left['patch'] and right['digest'] != left['digest'])
+
+
+def image_patch(name, old, new):
+    # 신뢰한 기준 브랜치에서 별도 YAML 패키지 없이 이미지 한 줄만 허용한다.
+    before, after = old.splitlines(), new.splitlines()
+    changes = [(a, b) for a, b in zip(before, after) if a != b]
+    if len(before) == len(after) and len(changes) == 1:
+        left, right = (re.fullmatch(r'( +image: +)(\S+)', line) for line in changes[0])
+        if left and right and left[1] == right[1] and allowed_image(name, left[2], right[2], patch_only=True):
+            return
+    raise ValueError('운영 이미지 보안 PR에는 고정된 동일 계열 패치만 허용합니다.')
+
+
 def patch(old, new):
     before, after = VERSION.fullmatch(old), VERSION.fullmatch(new)
     if not before or not after or before['prefix'] != after['prefix'] or before['suffix'] != after['suffix']:
@@ -83,6 +114,12 @@ def check(root, event):
     paths = git(root, 'diff', '--name-only', '--no-renames', old, new, '--').splitlines()
     if not paths:
         raise ValueError('변경이 없는 보안 PR입니다.')
+    if any(path.startswith('deploy/k3s/base/') for path in paths):
+        if len(paths) != 1 or paths[0] not in {f'deploy/k3s/base/{name}.yaml' for name in INFRA_IMAGES}:
+            raise ValueError('운영 이미지 보안 PR은 한 구성 요소만 변경할 수 있습니다.')
+        path = paths[0]
+        image_patch(Path(path).stem, git(root, 'show', f'{old}:{path}'), git(root, 'show', f'{new}:{path}'))
+        return '운영 이미지 보안 패치 검사 통과'
     for path in paths:
         if path == 'frontend/package.json':
             validator = package
