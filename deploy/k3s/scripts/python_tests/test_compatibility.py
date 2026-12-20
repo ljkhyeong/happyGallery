@@ -15,6 +15,22 @@ VECTORS = json.loads(Path(__file__).with_name('compatibility_vectors.json').read
 
 
 class CompatibilityTest(unittest.TestCase):
+    def test_Grafana_이미지는_CI에서_거부하고_리소스_조정은_허용한다(self):
+        base = Path(__file__).resolve().parents[2] / 'base'
+        def blob(repo, revision, path):
+            text = (base / Path(path).name).read_text()
+            if path.endswith('/grafana.yaml') and revision == 'new':
+                return text.replace('grafana/grafana:', 'other/grafana:')
+            return text
+        with patch.object(rolling, 'git_blob', blob):
+            with self.assertRaisesRegex(ValueError, 'grafana 변경은 별도 전환 필요: .*image'):
+                rolling.check_protected_sources('.', 'old', 'new')
+        docs = rolling.documents(base / 'grafana.yaml')
+        fresh = copy.deepcopy(docs)
+        rolling.workload(fresh, 'grafana')['spec']['template']['spec']['containers'][0]['resources'] = {}
+        self.assertEqual([], rolling.protected_changes(docs, fresh, ['grafana']))
+
+
     def test_openapi_기존_요청_응답_순환참조_판정을_유지한다(self):
         for index, vector in enumerate(VECTORS['openapi']):
             with self.subTest(index=index):

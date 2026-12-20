@@ -58,6 +58,7 @@ if __name__ == '__main__':
                 print(f'backend_checks={json.dumps(backend_checks(paths))}', file=output)
         if light:
             print('문서만 변경되어 빌드와 운영 게시를 생략합니다.')
+        rolling_release.check_protected_sources('.', base, head)
         reset = rolling_release.check_source('.', base, head)
         print(f'배포 소스 호환성 통과: {base} → {head}')
         if reset:
