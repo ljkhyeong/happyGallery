@@ -5,7 +5,7 @@ import {
   replaceSsrUpstreamFixtures,
   ssrApiFixture,
 } from "./ssr-upstream-fixture";
-import { fulfillJson, installCsrfCookie, openMockedAdmin } from "./mock-support";
+import { openCustomerPage, fulfillJson, installCsrfCookie, openMockedAdmin } from "./mock-support";
 
 test.afterEach(async () => {
   await clearSsrUpstreamFixtures();
@@ -257,7 +257,7 @@ test("열어 둔 이벤트가 종료되면 상세를 404로 전환하고 반복 
     await fulfillJson(route, []);
   });
 
-  await page.goto("/events/23");
+  await openCustomerPage(page, "/events/23");
   await expect(page.getByRole("heading", { name: expiringEvent.title })).toBeVisible();
   eventExpired = true;
   await page.clock.fastForward(4_250);
