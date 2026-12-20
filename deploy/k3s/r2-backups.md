@@ -48,14 +48,22 @@ sudo bash -c '
 
 앱·MySQL·미디어 PVC가 준비되고 rollout의 `releases/current`가 생성된 뒤 진행한다. 앱이 아직 배포되지 않았다면 설정 준비까지만 마친다. 온라인 백업을 지원하는 새 앱과 systemd unit을 먼저 배포한다. [온라인 백업 전환](online-backups.md)에 따라 백업 중 앱이 유지되는지와 새 복구 묶음의 복원을 검증한다.
 
-최초 전환에서 현재 실행 중인 구버전 앱이 `/app/media-backup-guard-v1`을 제공하지 않으면, `deploy-registry-images.sh`가 먼저 검증한 48시간 이내 R2 복구 묶음을 1회 배포 백업으로 재사용한다. 새 이미지 자체 검증과 복구 묶음 무결성 검증이 모두 성공한 경우에만 이 경로를 사용하며, 새 app이 표식을 제공하지 않으면 롤아웃을 성공 처리하지 않는다. 이후 배포는 항상 배포 전 백업 service를 먼저 실행한다.
+최초 전환에서 현재 실행 중인 구버전 앱이 `/app/media-backup-guard-v1`을 제공하지 않으면, `deploy-registry-images.sh`가 먼저 검증한 48시간 이내 R2 복구 묶음을 1회 배포 백업으로 재사용한다. 새 이미지 자체 검증과 복구 묶음 무결성 검증이 모두 성공한 경우에만 이 경로를 사용하며, 새 app이 표식을 제공하지 않으면 롤아웃을 성공 처리하지 않는다. 이후에는 일반 배포의 30분 기준을 적용한다.
 
 ```bash
 sudo install -m 644 deploy/k3s/systemd/happygallery-backup.service.example /etc/systemd/system/happygallery-backup.service
 sudo systemctl daemon-reload
 ```
 
-`deploy.sh`가 배포마다 `sudo systemctl start --wait happygallery-backup.service`를 실행한다. service가 `Result=success`로 끝난 뒤 `CD_BACKUP_ENV`의 R2 설정으로 최신 `recovery.env`를 내려받아 checksum과 release archive를 검증하고, 그 묶음을 사용해 rollout한다. 백업 실패·R2 조회·검증 실패는 배포 실패로 처리한다. 기본 실행 제한은 30분이며 종료 때 삭제 보호 해제와 임시 자원 정리에 10분 유예를 둔다.
+일반 배포는 진행 중인 백업이 끝난 뒤 최신 R2 완료 기록을 조회한다. 다음 조건을 모두 만족하면 같은 묶음을 재사용한다.
+
+- 백업 시작 시각(`BACKUP_CREATED_AT`, UTC)이 검증 완료 시점에도 30분 이내이고 미래가 아니다. 내려받은 시각이나 파일 수정 시각으로 판단하지 않는다.
+- R2 원격 경로와 완료 기록이 일치하고 메타데이터, DB, 미디어, 이미지 및 설정 체크섬을 검증한다. 이미 검증한 로컬 캐시도 매번 다시 검사한다.
+- 현재 실행 중인 앱과 프런트 이미지가 current와 일치하고 백업의 IMAGE_TAG와 두 digest가 같다. Flyway 버전, 암호화 키 ID, 키 회전 단계, 현재·이전 키 6종 지문도 일치한다.
+
+백업 재사용 시 스냅샷 이후의 주문 등은 복구본에 포함되지 않는다. 데이터 복원 시에는 외부 결제 기록 등을 대조한다. 이미지 롤백은 DB를 변경하지 않는다.
+
+재사용할 수 없으면 `sudo systemctl start --wait happygallery-backup.service`를 한 번 실행한다. 해당 요청 이후에 생성된 묶음의 R2 검증과 현재 버전·스키마·키 대조를 다시 통과해야 한다. 신규 백업 또는 검증이 실패하면 배포를 중단한다. 기본 실행 제한은 30분이며 종료 때 삭제 보호 해제와 임시 자원 정리에 10분 유예를 둔다.
 
 배포 사용자가 R2에서 묶음을 다시 읽을 수 있게 CD 검증 설정도 준비한다.
 
@@ -64,14 +72,24 @@ sudo install -o ronaldo -g ronaldo -m 600 deploy/k3s/examples/cd-backup.env.exam
 sudo vi /etc/happygallery/cd-backup.env
 ```
 
-기존 서버에 설치된 정기 timer와 heartbeat watchdog은 제거한다.
+### 정기 백업
+
+온라인 백업 검증 후 기존 단순 타이머와 watchdog을 다음 구성으로 교체한다. 매일 한국 시간 03시에 같은 백업 서비스를 실행한다. 서버가 꺼져 있어 누락된 일정은 timer 기동 시 한 번 보충한다. 정기 실행도 R2 업로드와 내용 확인, 보존 정리 및 실패 알림을 사용한다. 배포 전 별도 다운로드 검증은 유지한다.
+
+기본 계정은 ronaldo다. 기존 CD sudoers의 백업 실행 권한과 단일 배포 잠금을 사용한다. 다른 배포가 잠금을 보유하거나 GitOps 훅 사이에 진행 표식이 남으면 1분마다 최대 1시간 대기한 뒤 실패를 알린다. 반대로 배포가 정기 백업과 겹치면 잠금을 최대 30분 기다린다. DB 복원·키 변경 전에는 timer를 중지하고 실행 중인 백업 종료까지 확인한 뒤 작업한다. 완료 후 다시 시작한다.
 
 ```bash
 sudo systemctl disable --now happygallery-backup.timer happygallery-backup-watchdog.timer 2>/dev/null || true
 sudo rm -f /etc/systemd/system/happygallery-backup.timer \
   /etc/systemd/system/happygallery-backup-watchdog.service \
   /etc/systemd/system/happygallery-backup-watchdog.timer
+sudo install -D -m 755 deploy/k3s/scripts/daily-backup.sh /usr/local/lib/happygallery/daily-backup.sh
+for unit in happygallery-daily-backup.service happygallery-daily-backup.timer; do
+  sudo install -m 644 "deploy/k3s/systemd/$unit.example" "/etc/systemd/system/$unit"
+done
 sudo systemctl daemon-reload
+sudo systemctl enable --now happygallery-daily-backup.timer
+systemctl list-timers happygallery-daily-backup.timer
 ```
 
 기본 보존 기간은 30일이다. 서버 전체가 꺼진 장애는 외부 감시로 확인해야 한다.

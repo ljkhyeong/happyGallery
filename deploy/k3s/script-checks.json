@@ -326,7 +326,7 @@
     "kind": "contains",
     "value": "systemctl_write start --wait happygallery-backup.service",
     "present": true,
-    "message": "배포 스크립트가 배포마다 백업 service를 실행하지 않습니다."
+    "message": "배포 스크립트가 새 백업이 필요할 때 service를 실행하지 않습니다."
   },
   {
     "file": "deploy.sh",
@@ -352,7 +352,7 @@
   {
     "file": "deploy.sh",
     "kind": "regex",
-    "value": "align_current_release\\n\\s+if ! systemctl_write start --wait happygallery-backup\\.service",
+    "value": "align_current_release\\n\\s+cd_backup_env=.*?release_runs_images.*?prepare_backup.*?recent.*?if ! systemctl_write start --wait happygallery-backup\\.service",
     "present": true,
     "message": "배포 전 백업 전에 current와 실행 이미지를 맞추지 않습니다."
   },

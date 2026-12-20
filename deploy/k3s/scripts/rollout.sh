@@ -159,6 +159,10 @@ info "HTTP 요청은 유지하고 교체 구간의 정기 배치 시작을 일�
 rolling_pause_schedulers
 
 if [ "$phase" = prepare ]; then
+    if [ "$rolling_existing" = true ]; then
+        (cd "$state_root/current" && pwd -P) > "$release_dir/previous-release"
+    fi
+    printf '%s\n' "$rolling_guard_owner" > "$release_dir/batch-owner"
     declare -p PUBLIC_HOST ACME_EMAIL APP_IMAGE FRONTEND_IMAGE APP_IMAGE_DIGEST FRONTEND_IMAGE_DIGEST \
         IMAGE_TAG IMAGE_PULL_POLICY state_root timestamp release_dir manifest rolling_existing rolling_asset_helper \
         MEDIA_HELPER_POD rolling_guard_owner rolling_guard_created > "$release_dir/gitops-state.sh.tmp"

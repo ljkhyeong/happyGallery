@@ -11,6 +11,7 @@ from ops_common import StrictLoader, dig, documents, git, run
 from openapi_compatibility import OpenapiCompatibility
 from contract_retirement import RETIREMENT_PATH, reviewed_removals
 
+PROTECTED_WORKLOADS = ('mysql', 'redis', 'prometheus', 'alertmanager', 'grafana')
 SCHEMA_RESET_PATH = 'deploy/k3s/schema-reset.json'
 COMPATIBILITY_PATHS = [SCHEMA_RESET_PATH, RETIREMENT_PATH, 'deploy/k3s/migration-reviews',
     'bootstrap/src/main/resources/db/migration',
@@ -268,6 +269,30 @@ def workload_contract(document):
     return spec
 
 
+def protected_changes(old, fresh, names):
+    errors = []
+    for name in names:
+        left, right = workload(old, name), workload(fresh, name)
+        changed = changed_fields(workload_contract(left), workload_contract(right))
+        if changed:
+            errors.append(f'{name} 변경은 별도 전환 필요: {", ".join(changed)}')
+        elif left['spec'] != right['spec']:
+            print(f'[happygallery] {name} 리소스·probe·주석 변경 허용: 단일 인스턴스 재시작 중 일시 중단될 수 있습니다.', file=sys.stderr)
+    return errors
+
+
+def check_protected_sources(repository, old, new):
+    errors = []
+    for name in PROTECTED_WORKLOADS:
+        path = f'deploy/k3s/base/{name}.yaml'
+        before, after = (git_blob(repository, rev, path) for rev in (old, new))
+        if before != after:
+            docs = [[doc for doc in yaml.load_all(text, Loader=StrictLoader) if doc] for text in (before, after)]
+            errors.extend(protected_changes(*docs, [name]))
+    if errors:
+        raise ValueError('\n'.join(errors))
+
+
 def check_source(repository, old, new):
     for revision in (old, new):
         if not re.fullmatch('[a-f0-9]{40}', str(revision)):
@@ -298,13 +323,7 @@ def check(repository, previous, candidate):
             errors.append(str(error))
     if reset and os.environ.get('HAPPYGALLERY_SCHEMA_RESET') != reset:
         errors.append(f'스키마 초기화 release입니다({reset}). 기준선은 빈 DB에만 적용됩니다. 운영자가 확인한 뒤 HAPPYGALLERY_SCHEMA_RESET={reset}를 지정해 다시 실행하세요.')
-    for name in ('mysql', 'redis', 'prometheus', 'alertmanager', 'grafana'):
-        left, right = workload(old, name), workload(fresh, name)
-        changed = changed_fields(workload_contract(left), workload_contract(right))
-        if changed:
-            errors.append(f'{name} 변경은 별도 전환 필요: {", ".join(changed)}')
-        elif left['spec'] != right['spec']:
-            print(f'[happygallery] {name} 리소스·probe·주석 변경 허용: 단일 인스턴스 재시작 중 일시 중단될 수 있습니다.', file=sys.stderr)
+    errors.extend(protected_changes(old, fresh, PROTECTED_WORKLOADS))
     def config(docs):
         return next((d for d in docs if d.get('kind') == 'ConfigMap' and dig(d, 'metadata', 'name') == 'app-config'), None)
     try:
