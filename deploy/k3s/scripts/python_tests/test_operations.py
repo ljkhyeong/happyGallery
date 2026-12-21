@@ -248,9 +248,16 @@ class GitopsTest(unittest.TestCase):
             ':adapter-in-web:check'])
 
     def test_문서_생략은_명시적_목록에만_적용한다(self):
-        self.assertTrue(ci.docs_only(['HANDOFF.md', 'docs/ADR/test.md']))
-        for paths in ([], ['docs/PRD/openapi3.json'], ['README.md', 'app.java'], ['frontend/a.md']):
-            self.assertFalse(ci.docs_only(paths))
+        docs = ['HANDOFF.md', 'docs/ADR/test.md', 'deploy/k3s/worker.md',
+                '.agents/skills/api-contract/SKILL.md', '.agents/skills/api-contract/references/example.md',
+                '.agents/skills/api-contract/agents/openai.yaml']
+        self.assertTrue(ci.docs_only(docs))
+        self.assertFalse(ci.docs_only([]))
+        for path in ('docs/PRD/openapi3.json', 'app.java', 'frontend/a.md', 'deploy/k3s/app.yaml',
+                     'deploy/k3s/scripts/ci_compatibility.py', '.agents/skills/api-contract/scripts/check.py',
+                     '.agents/skills/api-contract/config.yaml', '.github/workflows/production.yml'):
+            with self.subTest(path=path):
+                self.assertFalse(ci.docs_only([*docs, path]))
 
 
 class RenovatePolicyTest(unittest.TestCase):

@@ -2,6 +2,14 @@
 
 `main` → 호환성 검사 → CI와 운영 이미지 준비 병렬 실행 → 전체 검사 통과 → GHCR 게시 → `gitops-production` 브랜치 갱신 → Argo CD 동기화 순서다. GitHub Actions는 검증한 이미지와 희망 상태를 게시한다. 실제 배포 결과는 Argo CD의 `Synced`·`Healthy`와 마지막 `PostSync` 성공으로 확인한다.
 
+PR은 대상 브랜치와, `main` 푸시는 마지막 GitOps 게시 소스와 비교한다. [변경 범위 검사](scripts/ci_compatibility.py)에서 변경 파일이 모두 아래에 해당하면 소스 호환성과 스킬 검사는 유지하고 앱 빌드·이미지 게시·GitOps 갱신을 생략한다.
+
+- 저장소 루트의 `README.md`, `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `plan.md`, `simple-idea.md`
+- `docs/`, `deploy/`, `.agents/skills/` 아래의 Markdown 파일(`.md`)
+- 스킬별 메타데이터 `.agents/skills/<스킬명>/agents/openai.yaml`
+
+배포 설정, 실행 스크립트, OpenAPI 명세 등 목록 밖의 파일이 하나라도 포함되면 전체 검사를 실행한다. 이전에 게시하지 않은 코드 변경도 비교에 포함한다. 수동 실행에는 생략 규칙을 적용하지 않는다.
+
 | 단계 | 담당과 통과 조건 |
 | --- | --- |
 | 소스 호환성 | PR 대상 또는 마지막 GitOps 승격 소스와 API·migration·설정 비교 |
