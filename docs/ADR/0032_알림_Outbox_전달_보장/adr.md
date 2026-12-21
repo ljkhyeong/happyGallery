@@ -68,10 +68,10 @@
   관리자는 `FAILED`만 다시 열 수 있으므로, 발송 조건을 충족하지 않는 알림을 수동 재처리해 뒤늦게 발송할 수 없다.
 - 예약 재변경이나 픽업 마감 연장처럼 같은 aggregate가 미래 유효 구간에 다시 들어오면 정기 리마인드 후보 조회는
   `OBSOLETE` 행을 미발송 이력으로 보고 같은 멱등 키 행을 잠근 뒤 `PENDING`으로 재활성화한다. 새 outbox를 만들지 않고
-  현재 회원·비회원 수신자를 갱신하며, 이 자동 전이는 시간 의존 리마인드에만 허용한다.
+  현재 회원·비회원 수신자를 갱신하며, 재입고 알림의 재활성화 조건은 아래 재입고 알림 정책을 따른다.
 - Alimtalk·SMS sender는 성공·영구 거절·일시 실패·전달 결과 불명을 구분한다. 425·429, NHN SMS
   `-9999` 시스템 오류와 `-2021` 발송 큐 저장 실패, DNS·라우팅·TCP 연결·TLS handshake/peer 검증·연결 풀 대기 실패처럼 제공자에 요청을 전달하기 전 확정된 실패는 다음 채널
-  대체 발송 및 최대 5회 백오프 재시도 대상으로 둔다. HTTP 408·5xx와 요청을 쓴 뒤 응답 대기 timeout은 제공자 수락 여부를 알 수
+  대체 발송 대상으로 둔다. 일시 실패로 끝나면 대기 시간을 늘려 다시 시도한다. 최초 시도를 포함해 다섯 번째 실패에서 `FAILED`로 종료하므로 자동 재시도는 최대 네 번이다. HTTP 408·5xx와 요청을 쓴 뒤 응답 대기 timeout은 제공자 수락 여부를 알 수
   없으므로 즉시 대체 발송과 자동 재시도를 중단하고,
   기존 outbox `FAILED` 상태에 `DELIVERY_RESULT_UNKNOWN`을 남겨 운영자가 확인한 뒤 재처리하게 한다.
   영구 거절은 서킷 장애율에 넣지 않고 기존처럼 다음 채널 fallback으로 넘긴다.
@@ -106,7 +106,7 @@
   불투명 상관관계 ID를 제공자 `userId`에 전달해 운영 대사에 사용하되, 이를 중복 차단 계약으로 해석하지 않는다.
   인증 SMS는 outbox를 사용하지 않으므로 이 상관관계 ID를 보내지 않는다.
 - 같은 예약에서 여러 번 발생할 수 있는 `BOOKING_RESCHEDULED`와 같은 주문의 `ORDER_DELAY_REQUESTED`는 요청 단위 idempotency key를 사용해 반복 발송 의미를 보존한다. 알림함에서 해당 예약·주문을 열 수 있도록 aggregate type·id는 함께 저장한다.
-- 자동 재시도를 모두 소진한 outbox는 `FAILED`로 종결하고 `happygallery.notification.outbox.failed` 카운터를 올린다.
+- 재시도 한도에 도달하거나 영구 실패·전달 결과 불명으로 중단한 알림은 `FAILED`로 종결하고 `happygallery.notification.outbox.failed` 카운터를 올린다.
 - `PENDING`·`PROCESSING`·`DELIVERY_PENDING`·`DELIVERY_CHECKING`·`FAILED`별 backlog 건수와 처리 기준 시각을 DB에서 주기적으로 집계한다. 실행 상태는 현재 선점의 `locked_at`, 대기 상태는 `next_attempt_at`, `FAILED`는 `processed_at`부터 경과 시간을 계산한다. 실행 상태가 2분, 예정 시각이 지난 대기 상태가 1분을 넘으면 경보를 울린다. 미래 예정 시각의 age는 0으로 유지한다.
 - 관리자는 실패 outbox를 최대 100건씩 조회하고, 원래 행을 `PENDING`으로 다시 열 수 있다. 새 outbox나 새 멱등 키를 만들지 않으므로 동일 이벤트가 별도 요청으로 중복 발송되는 것을 막는다.
 - 주문 결제와 이용권 구매도 주문/구매 트랜잭션 안에서 각각 `ORDER_PAID`, `PASS_PURCHASED` outbox를 저장한다.
@@ -125,7 +125,7 @@
   자동 중복 가능성은 낮추지만, 실제 미발송이었다면 운영 확인 전까지 전달이 지연되는 가용성 비용을 감수한다.
 - `notification_outbox`의 `SENT` 행은 회원 알림함 목록·읽지 않은 건수·읽음 처리의 원본이자 동일 도메인 이벤트의 멱등 기록이다. 알림함의 전달 시각은 도메인 이벤트 발생 시각이 아니라 외부 채널 전달 성공 후 로컬 `SENT`가 확정된 `processed_at`이다. `notification_log`는 카카오톡·SMS 대체 발송을 포함한 채널별 감사 이력으로만 사용하므로 한 outbox에서 로그가 여러 건 생겨도 알림함은 중복되지 않는다.
 - 알림함 원본 전환 migration 이전에 이미 `SENT`였던 outbox는 `read_at=processed_at`으로 이관해 과거 알림 전체가 새 미확인 알림으로 보이지 않게 한다.
-- 발송 완료 `SENT`, 발송 조건 미충족으로 종료된 `OBSOLETE`, 자동 재시도를 모두 소진한 최종 `FAILED` outbox는 처리 종료 시각인 `processed_at`부터 180일 보존한다. 채널 감사 로그도 180일 보존하며, 매일 보존 배치가 100건씩 짧게 삭제한다. 이 기간을 알림함 조회, 운영자 최종 실패 재처리와 동일 이벤트 멱등 보장 기간으로 공개한다. 아직 재시도 가능한 `PENDING`, 실행 중인 `PROCESSING`, 제공자 결과 대기·조회 상태인 `DELIVERY_PENDING`·`DELIVERY_CHECKING` outbox는 생성 시각이 오래돼도 자동 삭제하지 않는다.
+- 발송 완료 `SENT`, 발송 조건 미충족으로 종료된 `OBSOLETE`, 최종 실패한 `FAILED` outbox는 처리 종료 시각인 `processed_at`부터 180일 보존한다. 채널 감사 로그도 180일 보존하며, 매일 보존 배치가 100건씩 짧게 삭제한다. 이 기간을 알림함 조회, 운영자 최종 실패 재처리와 동일 이벤트 멱등 보장 기간으로 공개한다. 아직 재시도 가능한 `PENDING`, 실행 중인 `PROCESSING`, 제공자 결과 대기·조회 상태인 `DELIVERY_PENDING`·`DELIVERY_CHECKING` outbox는 생성 시각이 오래돼도 자동 삭제하지 않는다.
 
 ---
 

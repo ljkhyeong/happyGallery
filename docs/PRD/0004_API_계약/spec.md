@@ -784,7 +784,15 @@ Authorization: Bearer {token}
     "price": 39000,
     "status": "ACTIVE",
     "available": true,
-    "quantity": 5
+    "quantity": 5,
+    "category": null,
+    "description": null,
+    "imageUrl": null,
+    "specification": null,
+    "careInstructions": null,
+    "productionLeadDays": null,
+    "optionGroups": [],
+    "variants": []
   }
 ]
 ```
@@ -1352,7 +1360,8 @@ Authorization: Bearer {token}
 ```json
 {
   "bookingId": 1,
-  "status": "NO_SHOW"
+  "status": "NO_SHOW",
+  "participantCount": 1
 }
 ```
 
@@ -1500,15 +1509,15 @@ X-Access-Token: {accessToken}
   "orderId": 12,
   "orderNumber": "ORD-00000012",
   "status": "PAID_APPROVAL_PENDING",
-  "totalAmount": 111000,
+  "totalAmount": 121000,
   "productAmount": 118000,
   "shippingFee": 3000,
-  "couponDiscountAmount": 10000,
-  "rewardUsedAmount": 5000,
-  "pgPaidAmount": 106000,
-  "rewardEarnBase": 103000,
-  "issuedCouponId": 81,
-  "couponStatus": "REDEEMED",
+  "couponDiscountAmount": 0,
+  "rewardUsedAmount": 0,
+  "pgPaidAmount": 121000,
+  "rewardEarnBase": 118000,
+  "issuedCouponId": null,
+  "couponStatus": null,
   "paidAt": "2026-03-08T20:30:00",
   "approvalDeadlineAt": "2026-03-09T20:30:00",
   "items": [
@@ -1520,27 +1529,37 @@ X-Access-Token: {accessToken}
       "qty": 2,
       "unitPrice": 39000,
       "grossAmount": 78000,
-      "couponDiscountAmount": 6610,
-      "rewardUsedAmount": 3305,
-      "netPaidAmount": 68085,
+      "couponDiscountAmount": 0,
+      "rewardUsedAmount": 0,
+      "netPaidAmount": 78000,
       "specification": "소이 왁스 200g · 유리 용기",
       "careInstructions": "첫 사용은 표면 전체가 녹을 때까지 태워 주세요.",
-      "productionLeadDays": null
+      "productionLeadDays": null,
+      "productVariantId": null,
+      "basePrice": 39000,
+      "variantPriceAdjustment": 0,
+      "textOptionPriceAdjustment": 0,
+      "options": []
     },
     {
       "orderItemId": 22,
       "productId": 3,
       "productName": "우드 트레이",
-      "productType": "MADE_TO_ORDER",
+      "productType": "READY_STOCK",
       "qty": 1,
       "unitPrice": 40000,
       "grossAmount": 40000,
-      "couponDiscountAmount": 3390,
-      "rewardUsedAmount": 1695,
-      "netPaidAmount": 34915,
+      "couponDiscountAmount": 0,
+      "rewardUsedAmount": 0,
+      "netPaidAmount": 40000,
       "specification": "월넛 300×200mm",
       "careInstructions": "물에 오래 담가 두지 마세요.",
-      "productionLeadDays": 14
+      "productionLeadDays": null,
+      "productVariantId": null,
+      "basePrice": 40000,
+      "variantPriceAdjustment": 0,
+      "textOptionPriceAdjustment": 0,
+      "options": []
     }
   ],
   "fulfillment": {
@@ -1555,9 +1574,17 @@ X-Access-Token: {accessToken}
       "postalCode": "27360",
       "addressLine1": "충북 충주시 계명대로 1",
       "addressLine2": "101호"
-    }
+    },
+    "version": 0,
+    "carrierCode": null,
+    "trackingRegistrationStatus": null,
+    "trackingStatus": null,
+    "trackingStatusText": null,
+    "trackingUpdatedAt": null,
+    "trackingEvents": []
   },
-  "refund": null
+  "refund": null,
+  "receiptUrl": null
 }
 ```
 
@@ -1569,7 +1596,8 @@ X-Access-Token: {accessToken}
   - 비회원·회원 주문 상세는 수령인 이름·전화·주소를 포함하므로 `Cache-Control: no-store`로 반환한다.
   - 신규 주문의 `fulfillment`는 결제 confirm 시 함께 생성되며 고객이 선택한 `type`, 예상 출고일, 픽업 마감, 배송 추적 정보와 배송지를 반환한다. 배송 출발 뒤에는 `carrierCode`, `carrier`, `trackingNumber`, 외부 배송조회 등록 상태, 현재 택배 상태·표시 문구·갱신 시각과 시간순 `trackingEvents`를 반환한다. 배송지는 소유권이 확인된 상세에서만 복호화하며 `PICKUP`은 `shippingAddress=null`이다.
   - `shippingFee`는 prepare 당시 서버 정책 스냅샷이다. `productAmount`는 할인 전 상품 합계, `totalAmount`는 상품 합계와 배송비에서 쿠폰만 차감한 금액, `pgPaidAmount`는 여기서 적립금까지 차감해 PG로 승인한 금액이다. 픽업 주문의 배송비는 0원이다.
-  - 쿠폰은 배송비를 제외한 상품 금액에 회원당 1장만 적용한다. `rewardEarnBase`는 상품 금액에서 쿠폰 할인과 적립금 사용을 뺀 신규 적립 기준이며, `issuedCouponId`는 쿠폰을 쓰지 않은 주문에서 `null`이다.
+  - 비회원 주문에는 쿠폰과 적립금을 사용할 수 없다. 위 예시에서 상품 합계 118,000원에 배송비 3,000원을 더한 121,000원이 PG 결제액이다. `rewardEarnBase`는 산정 기준 금액이며 실제 지급액을 뜻하지 않는다.
+  - 회원 주문에서 쿠폰은 배송비를 제외한 상품 금액에 회원당 1장만 적용한다. `rewardEarnBase`는 상품 금액에서 쿠폰 할인과 적립금 사용을 뺀 신규 적립 기준이며, `issuedCouponId`는 쿠폰을 쓰지 않은 주문에서 `null`이다.
   - `couponStatus`는 주문에 사용한 쿠폰의 현재 상태(`AVAILABLE`, `RESERVED`, `REDEEMED`, `EXPIRED`, `CANCELED`)이며 쿠폰 미사용 주문은 `null`이다. 미사용 상태의 쿠폰은 조회 시 유효기간과 사용 중지 여부도 반영하되 저장 상태를 변경하지 않는다. 환불 완료 화면은 이 값으로 재사용 가능 여부를 안내한다.
   - 각 항목의 `grossAmount`, `couponDiscountAmount`, `rewardUsedAmount`, `netPaidAmount`는 주문 전체 혜택을 원 단위로 비례 배분한 불변 스냅샷이다. 항목 합계는 주문의 상품·쿠폰·적립금·적립 기준 금액과 각각 일치한다.
   - 각 항목의 `productName`, `productType`, `unitPrice`, `specification`, `careInstructions`, `productionLeadDays`는 prepare 당시 스냅샷이다. `productType`은 항상 값이 있고, 기성품의 구매조건 필드는 `null`일 수 있다.
@@ -1661,11 +1689,40 @@ Authorization: Bearer {token}
       "shippingFee": 3000,
       "fulfillmentType": "SHIPPING",
       "items": [
-        { "productId": 1, "productName": "시그니처 캔들", "productType": "READY_STOCK", "qty": 2, "unitPrice": 39000 },
-        { "productId": 3, "productName": "우드 트레이", "productType": "MADE_TO_ORDER", "qty": 1, "unitPrice": 40000 }
+        {
+          "productId": 1,
+          "productName": "시그니처 캔들",
+          "productType": "READY_STOCK",
+          "qty": 2,
+          "unitPrice": 39000,
+          "productVariantId": null,
+          "basePrice": 39000,
+          "variantPriceAdjustment": 0,
+          "textOptionPriceAdjustment": 0,
+          "options": [],
+          "specification": null,
+          "careInstructions": null,
+          "productionLeadDays": null
+        },
+        {
+          "productId": 3,
+          "productName": "우드 트레이",
+          "productType": "READY_STOCK",
+          "qty": 1,
+          "unitPrice": 40000,
+          "productVariantId": null,
+          "basePrice": 40000,
+          "variantPriceAdjustment": 0,
+          "textOptionPriceAdjustment": 0,
+          "options": [],
+          "productionLeadDays": null,
+          "specification": null,
+          "careInstructions": null
+        }
       ],
       "paidAt": "2026-03-24T11:32:10",
-      "createdAt": "2026-03-24T02:32:10Z"
+      "createdAt": "2026-03-24T02:32:10Z",
+      "approvalDeadlineAt": "2026-03-25T11:32:10"
     }
   ],
   "nextCursor": "MjAyNi0wMy0yNFQxMTozMjoxMHwxMjM",
@@ -1704,7 +1761,13 @@ Authorization: Bearer {token}
   "expectedShipDate": null,
   "pickupDeadlineAt": null,
   "carrier": null,
-  "trackingNumber": null
+  "trackingNumber": null,
+  "carrierCode": null,
+  "trackingRegistrationStatus": null,
+  "trackingStatus": null,
+  "trackingStatusText": null,
+  "trackingUpdatedAt": null,
+  "trackingEvents": []
 }
 ```
 
@@ -1911,13 +1974,29 @@ Authorization: Bearer {token}
 
 #### 2.7.6 배송 흐름
 
+**배송 준비**
+
 ```http
 POST /api/v1/admin/orders/{id}/prepare-shipping
-POST /api/v1/admin/orders/{id}/mark-delivered
 Authorization: Bearer {token}
 ```
 
-배송 출발은 지원 택배사 코드와 운송장 번호를 함께 받는다.
+```json
+{
+  "orderId": 5,
+  "status": "SHIPPING_PREPARING",
+  "expectedShipDate": "2026-04-15",
+  "carrier": null,
+  "trackingNumber": null,
+  "carrierCode": null,
+  "trackingRegistrationStatus": null,
+  "trackingStatus": null,
+  "trackingStatusText": null,
+  "trackingUpdatedAt": null
+}
+```
+
+**배송 출발**
 
 ```http
 POST /api/v1/admin/orders/{id}/mark-shipped
@@ -1928,22 +2007,49 @@ Content-Type: application/json
 ```
 
 ```json
-{ "orderId": 5, "status": "SHIPPING_PREPARING", "expectedShipDate": "2026-04-15" }
+{
+  "orderId": 5,
+  "status": "SHIPPED",
+  "expectedShipDate": "2026-04-15",
+  "carrier": "CJ대한통운",
+  "carrierCode": "CJ_LOGISTICS",
+  "trackingNumber": "123456789012",
+  "trackingRegistrationStatus": "PENDING",
+  "trackingStatus": "PENDING",
+  "trackingStatusText": "배송조회 등록 대기",
+  "trackingUpdatedAt": null
+}
+```
+
+**배송 완료**
+
+관리자가 배송 완료를 확정해도 외부 배송조회 상태는 그대로 반환한다. 아래는 운송장 등록 전에 관리자가 배송 완료를 처리한 예시다.
+
+```http
+POST /api/v1/admin/orders/{id}/mark-delivered
+Authorization: Bearer {token}
 ```
 
 ```json
-{ "orderId": 5, "status": "SHIPPED", "expectedShipDate": "2026-04-15", "carrier": "CJ대한통운", "carrierCode": "CJ_LOGISTICS", "trackingNumber": "123456789012", "trackingRegistrationStatus": "PENDING", "trackingStatus": "PENDING", "trackingStatusText": "배송조회 등록 대기", "trackingUpdatedAt": null }
-```
-
-```json
-{ "orderId": 5, "status": "DELIVERED", "expectedShipDate": "2026-04-15" }
+{
+  "orderId": 5,
+  "status": "DELIVERED",
+  "expectedShipDate": "2026-04-15",
+  "carrier": "CJ대한통운",
+  "carrierCode": "CJ_LOGISTICS",
+  "trackingNumber": "123456789012",
+  "trackingRegistrationStatus": "PENDING",
+  "trackingStatus": "PENDING",
+  "trackingStatusText": "배송조회 등록 대기",
+  "trackingUpdatedAt": null
+}
 ```
 
 - 정책:
   - `APPROVED_FULFILLMENT_PENDING` → `SHIPPING_PREPARING` → `SHIPPED` → `DELIVERED` 순서만 허용한다.
   - 결제 시 고객이 `SHIPPING`을 선택한 주문만 배송 흐름을 시작할 수 있다. 픽업 주문은 상태 변경 전에 거절한다.
   - `mark-shipped`의 `carrierCode`는 지원 택배사 enum 필수값이고 `trackingNumber`는 공백일 수 없으며 최대 100자다. 응답의 `carrier` 표시명은 `carrierCode`에서 파생하며 자유 문자열 택배사는 받지 않는다.
-  - 출고는 배송조회 등록 대기 상태가 된다. 매분 25초 배치가 외부 서비스에 등록하고 일시 실패는 최대 10회 재시도한다. 연동 설정이 꺼져 있으면 출고 자체는 정상 처리하고 등록 대기를 유지한다.
+  - 출고는 배송조회 등록 대기 상태가 된다. 매분 25초 배치가 외부 서비스에 등록하고 일시 실패 시 1분부터 두 배씩 최대 60분까지 대기한다. 첫 등록을 포함해 10번째 시도도 실패하거나 재시도할 수 없는 오류가 발생하면 등록 상태를 `FAILED`로 변경한다. 연동 설정이 꺼져 있으면 출고 자체는 정상 처리하고 등록 대기를 유지한다.
   - 택배사 배송 완료 웹훅은 배송조회 상태와 이력만 갱신한다. 주문 `DELIVERED` 전이는 적립금과 후기 요청을 발생시키므로 관리자가 별도 API로 확정한다.
   - 각 전이는 `order_approvals` 이력에 `PREPARE_SHIPPING`, `SHIP`, `DELIVER`로 기록한다.
   - 이력의 adminId는 Bearer 세션이면 관리자 ID, 로컬 API key면 `null`이다.
@@ -2406,28 +2512,49 @@ GET /api/v1/admin/bookings/cancellation-tasks
 Authorization: Bearer {token}
 ```
 
+```json
+[
+  {
+    "taskId": 501,
+    "bookingId": 15,
+    "bookingNumber": "BK-00000015",
+    "type": "MANUAL_COMPENSATION",
+    "status": "PENDING",
+    "className": "가죽공예 원데이",
+    "startAt": "2026-08-10T14:00:00",
+    "balanceAmount": 0,
+    "compensationAmount": 0,
+    "reason": "공방 일정 변경",
+    "createdAt": "2026-08-01T10:00:00",
+    "completedByAdminId": null,
+    "completedAt": null
+  }
+]
+```
+
 ```http
 POST /api/v1/admin/bookings/cancellation-tasks/{taskId}/complete
 Authorization: Bearer {token}
 ```
 
-GET 응답 항목:
-
 ```json
 {
-  "taskId": 501,
-  "bookingId": 15,
-  "bookingNumber": "BK-00000015",
-  "type": "MANUAL_COMPENSATION",
-  "status": "PENDING",
-  "className": "가죽공예 원데이",
-  "startAt": "2026-08-10T14:00:00",
-  "balanceAmount": 0,
-  "compensationAmount": 15000,
-  "reason": "공방 일정 변경",
-  "createdAt": "2026-08-01T10:00:00",
-  "completedByAdminId": null,
-  "completedAt": null
+  "task": {
+    "taskId": 501,
+    "bookingId": 15,
+    "bookingNumber": "BK-00000015",
+    "type": "MANUAL_COMPENSATION",
+    "status": "COMPLETED",
+    "className": "가죽공예 원데이",
+    "startAt": "2026-08-10T14:00:00",
+    "balanceAmount": 0,
+    "compensationAmount": 0,
+    "reason": "공방 일정 변경",
+    "createdAt": "2026-08-01T10:00:00",
+    "completedByAdminId": 3,
+    "completedAt": "2026-08-01T11:00:00"
+  },
+  "changed": true
 }
 ```
 
@@ -2579,9 +2706,10 @@ Authorization: Bearer {token}
   - `400 INVALID_INPUT` — 조치 필요 상태가 아닌 환불 재시도
 - 정책:
   - `FAILED`, `RETRYABLE`, `RECONCILIATION_REQUIRED` 상태를 재처리할 수 있다.
-  - 성공 시 `SUCCEEDED`, 명시적 거절 시 `FAILED`, 실행 전 일시 실패 시 `RETRYABLE`, 결과 불명 시 `RECONCILIATION_REQUIRED`가 된다.
+  - `200 OK`는 재처리 요청을 처리했다는 뜻이다. 환불 완료 여부는 응답의 `status`로 확인한다. PG 호출 용량을 확보하지 못하면 외부 요청 없이 현재 상태를 반환한다.
+  - 환불 성공 시 `SUCCEEDED`, 명시적 거절 시 `FAILED`, 실행 전 일시 실패 시 `RETRYABLE`, 결과 불명 시 `RECONCILIATION_REQUIRED`가 된다.
   - `RECONCILIATION_REQUIRED`는 Toss cancel을 바로 다시 호출하지 않는다. `paymentKey`로 결제와 취소 내역을 조회해 취소 사유에 포함한 최초 멱등 키, 요청 금액, `DONE` 상태, `transactionKey`, 결제 상태 `CANCELED|PARTIAL_CANCELED`가 모두 일치하면 `SUCCEEDED`로 변경한다.
-  - 해당 멱등 키의 취소 내역이 없고 결제 상태가 미취소로 명확하면 `RETRYABLE`로 바꾼다. 다음 실행부터 최초 멱등 키로 cancel을 호출한다. 식별자·금액·상태 모순이나 조회 실패는 `RECONCILIATION_REQUIRED`를 유지해 중복 취소를 피한다.
+  - 미환불이 확실하고 재호출이 가능한 경우에만 `RETRYABLE`로 변경한다. 다음 실행에서도 같은 멱등 키를 사용한다. 재호출 제한과 수동 확인 기준은 [환불 처리 정책](../../ADR/0018_환불_이력_트랜잭션_분리/adr.md)을 따른다. 식별자·금액·상태 모순이나 조회 실패는 `RECONCILIATION_REQUIRED`를 유지해 중복 취소를 피한다.
   - PG 조회 응답의 `paymentKey`, 취소 사유 멱등 키, 취소 금액, `transactionKey`가 저장 요청과 일치하는지 결과 저장 전에 다시 확인한다.
   - PG 호출 전 선점과 호출 후 결과 저장은 부모 주문/예약 트랜잭션 및 PG 네트워크 구간과 분리된 짧은 `REQUIRES_NEW` 트랜잭션으로 처리한다.
   - `paymentAttemptId`가 있으면 PG 승인 후 주문·예약·이용권 생성에 실패한 결제의 보상 환불이다.
@@ -2590,7 +2718,7 @@ Authorization: Bearer {token}
 #### 2.11.4 실패 알림 목록과 재처리
 
 - `GET /api/v1/admin/notifications/failed`
-  - 자동 재시도를 모두 소진한 `FAILED` outbox를 오래된 순서로 최대 100건 반환한다.
+  - `FAILED` 상태의 알림을 생성 시각과 ID 오름차순으로 최대 100건 반환한다. 재시도 한도에 도달한 건과 영구 실패·발송 결과 불명으로 즉시 종료된 건을 모두 포함한다.
   - 현재 도메인 상태와 맞지 않아 발송 없이 종결된 `OBSOLETE` 리마인드는 실패 목록에 포함하지 않는다.
   - `aggregateType`·`aggregateId`는 회원 알림함(2.12.7)과 같은 대상 종류·ID이며 대상이 없는 알림은 null이다.
   - `createdAt`은 UTC 오프셋을 포함한 ISO-8601 시각으로 반환한다.
@@ -2598,7 +2726,7 @@ Authorization: Bearer {token}
   - 성공: `200 OK`, 기존 outbox를 `PENDING`으로 다시 연 결과를 반환한다.
   - 오류: `404 NOT_FOUND`, `400 INVALID_INPUT`(최종 실패가 아닌 outbox)
 
-재처리는 새 알림 요청을 만들지 않고 기존 outbox와 멱등 키를 그대로 사용한다. 다음 scheduler 주기 또는 dispatcher가 발송을 다시 시도한다.
+재처리는 새 알림 요청을 만들지 않고 기존 outbox와 멱등 키를 그대로 사용한다. 실패 횟수를 0으로 초기화하고 다음 발송 대상에 포함한다. 결과 불명 건은 중복 발송을 피하기 위해 제공자의 발송 이력을 먼저 확인한다.
 `OBSOLETE`는 재처리할 수 없고 기존과 동일하게 `400 INVALID_INPUT`으로 거절한다.
 다만 일정 재변경·마감 연장으로 같은 시간 의존 리마인드가 미래 유효 구간에 다시 들어온 경우에는 정기 배치가
 같은 outbox와 멱등 키를 자동으로 `PENDING`으로 재활성화하며, 이는 관리자 API 동작이 아니다.
@@ -4072,13 +4200,12 @@ file={JPEG|PNG|WebP binary}
 
 ```json
 {
-  "fileName": "21ad89d4-73ca-43af-a11e-d7953851acb0.jpg",
   "url": "/api/v1/media/images/21ad89d4-73ca-43af-a11e-d7953851acb0.jpg"
 }
 ```
 
 - 비어 있지 않은 JPEG, PNG, WebP 파일만 허용하며 요청 MIME과 파일 시그니처를 함께 확인한다. 파일 상한은 5MiB다.
-- UUID 파일명으로 원자 저장하고 상품·클래스 `imageUrl`에는 반환된 경로를 사용한다.
+- 서버는 UUID로 파일명을 정하고 응답에 `url`만 반환한다. 상품·클래스의 `imageUrl`에 이 경로를 그대로 사용한다.
 - `GET /api/v1/admin/media/images/{fileName}`은 계정 기반 Bearer 관리자 인증 뒤 업로드 직후 아직 참조되지 않은 파일과 비활성·미게시 자산의 파일을 미리보기 위해 실제 이미지 MIME으로 반환한다. local API key는 후기 사진 보호 경계를 우회하지 못하게 `403 FORBIDDEN`이고, 응답은 `Cache-Control: no-store`다.
 - `GET /api/v1/media/images/{fileName}`은 현재 `ACTIVE` 상품·클래스, 게시 상태이고 종료 전인 이벤트 또는 공개 후기에서 참조하는 파일만 인증 없이 실제 이미지 MIME으로 반환한다. 기존 로컬 저장값에 query나 fragment가 남아 있어도 URI path가 같으면 같은 공개 참조로 인정한다. 참조가 없거나 비활성 상품·클래스, 미게시·종료 이벤트, 숨김·삭제 후기, 보존 증거에만 남은 파일은 `404 NOT_FOUND`이며 응답은 `Cache-Control: no-store`다.
 - 허용된 UUID 파일명 형식이 아니거나 파일이 없으면 `404 NOT_FOUND`다.
