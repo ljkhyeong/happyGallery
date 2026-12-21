@@ -16,6 +16,8 @@ GitOps 게시 시 [허용 목록](scripts/sync_host_tools.py)의 상대 경로�
 
 ## 최초 설치
 
+기존 Ubuntu 서버는 아래 선행 조건을 확인한 후 [Ansible 초기 전환](../ansible/README.md#기존-서버의-백업-도구-최초-전환)으로 설치 단계 2~4를 실행할 수 있다. IndexNow나 서버별 변경이 있으면 수동 전환 절차로 확인한다.
+
 기존 [호스트 실행기](cicd.md#3-호스트-실행기-설치)가 동작하는 Ubuntu 서버에서 진행한다. 예시 계정은 ronaldo다. root 서비스가 이 코드를 실행하므로 main·gitops-production과 **happygallery 네임스페이스의 app Deployment 변경 권한**을 운영 관리자와 승인된 자동화로 제한한다. root 소유 설치 경로, sudoers, systemd unit은 자동 교체하지 않는다.
 
 1. 먼저 이 변경이 포함된 버전을 기존 설정으로 정상 배포한다. 배포와 백업이 끝나면 검토한 소스 루트에서 아래 작업을 한다. Worktree를 쓴다면 `cd ~/.local/state/happygallery/cd/gitops-source` 후 `git status --short`와 `git rev-parse HEAD`로 변경이 없고 배포한 SHA가 맞는지 확인한다. 초기 설정 도중에는 다른 배포를 시작하지 않는다.

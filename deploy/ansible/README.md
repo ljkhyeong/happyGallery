@@ -41,3 +41,23 @@ ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --check
 일반 애플리케이션 릴리스에는 Ansible 실행이나 코드 수정이 필요 없다. 같은 경로의 스크립트와 서비스 예시를 그대로 사용한다. 설치 대상, 권한, 경로, 실행 주기가 바뀔 때만 작업 정의를 조정한다. 새 파일을 추가하면 verify.sh의 빌드 입력과 워크플로 경로도 확인한다.
 
 관련 PR에서는 [Host configuration](../../.github/workflows/ansible.yml)이 `bash deploy/ansible/verify.sh`를 실행한다. 이미지 빌드에는 인터넷이 필요하다. 검증 컨테이너는 네트워크 없이 가짜 설정으로 초기 설치, 기존 예약 인수, 반복 적용, 중복 거절을 확인한다. 실제 systemd 기동과 운영 인증은 검증 범위 밖이다. GitHub에는 운영 SSH 키를 등록하지 않는다.
+
+## 기존 서버의 백업 도구 최초 전환
+
+`site.yml`의 audit에서 과거 버전 4개가 확인된 운영 서버만 대상으로 한다. [권한과 선행 조건](../k3s/host-tools.md#최초-설치)을 확인한다. 배포·백업·복구가 없는 시간대를 확보한다. 기존에 별도 drop-in을 사용하거나 IndexNow가 운영 중이면 해당 서비스는 별도로 검토한다. 훈련에서 사용하는 가짜 k3s와 인증 파일은 운영에 설치하지 않는다.
+
+```bash
+source ~/.codex/venvs/hg-ansible/bin/activate
+ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/postsync.yml --check
+ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/postsync.yml -K
+ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --check
+```
+
+첫 명령의 점검 범위는 계정과 설치된 제어기·복구 모듈·백업 서비스의 파일 버전이다. 실제 적용 시 전용 sudo 규칙이 설치기 한 개의 실행을 허용한다. 현재 release의 complete 단계를 재실행해 앱과 공개 HTTPS 및 도구 해시를 확인한다. 백업과 실패 알림의 실행 경로만 current로 전환한다. 초기 전환 후에도 관리자용 설치기, sudoers, systemd 파일 및 복구 모듈은 PostSync에서 자동 갱신되지 않는다.
+
+명령 실패 시 최초 전환 스크립트가 새 sudo 규칙과 설치기, 서비스 drop-in을 제거하고 이전 파일을 복원하도록 시도한다. 강제 종료나 서버 장애가 발생하면 출력된 `/root/hg-before-postsync.*` 경로에서 이전 Python 모듈 두 개와 서비스 두 개를 확인한다. 서버에서 `systemctl show happygallery-backup.service -p WorkingDirectory -p DropInPaths`, `sudo visudo -c`와 [전환 확인](../k3s/host-tools.md)을 따른다. 실패 시 남은 도구 버전 디렉터리를 확인 없이 삭제하지 않는다.
+
+## 격리 훈련
+
+- `bash deploy/ansible/verify.sh`는 기존 호스트 구성 검사에 이어 다른 일회용 Ubuntu에서 해시 불일치 거부, 이전 설정 복구, 정상 전환과 재실행을 점검한다. k3s와 systemd의 응답 및 외부 HTTPS는 모의 처리한다. 실제 서비스 정의는 systemd-analyze로 검사한다.
+- `bash deploy/ansible/restore-drill.sh`는 Mac의 Docker, age, age-keygen, mysqlbinlog와 로컬에 준비된 운영 버전의 MySQL 이미지를 사용한다. 네트워크가 차단된 원본 DB와 복원 DB에서 합성 주문을 사용한다. 전체 덤프와 변경 로그를 임시 키로 암호화하고 지정한 로그 위치까지만 재생한다. 운영 R2, 분할 로그 내려받기, 실제 스키마와 미디어 복구는 [별도 훈련](../k3s/r2-backups.md)으로 확인한다.
