@@ -239,7 +239,7 @@ CONFIRM_REDIS_CREDENTIAL_ROTATION=rotate-happygallery-redis \
 
 `deploy.sh`는 현재 Git SHA로 기존 빌드·테스트·취약점 검사·반입을 수행하고, containerd의 실제 app/frontend digest와 두 종류의 digest 별칭을 확인한다. `release.env`의 이미지 관련 다섯 값만 원자적으로 갱신하고 이전 내용은 `release.env.previous`에 보존한다. 도메인·OAuth·`VERIFIED_RECOVERY_BUNDLE`과 주석은 유지한다. 이어 기존 `rollout.sh`의 백업 검증·배포·공개 경로 검사를 실행한다. 기존 DB의 검증된 복구 묶음은 여전히 48시간 이내여야 하며, 자동으로 확인하지 않은 백업 경로를 선택하지 않는다.
 
-백업은 정기 timer로 실행하지 않는다. `deploy.sh`가 배포마다 현재 실행 중인 release의 `happygallery-backup.service`를 실행하고, 성공한 뒤 R2에서 최신 복구 묶음을 내려받아 검증한 경우에만 rollout을 진행한다. `CD_BACKUP_ENV`는 CD용 R2 조회 설정이며, 기본 경로는 `/etc/happygallery/cd-backup.env`다. `deploy.sh`는 백업 service가 끝날 때까지 최대 30분 기다리지만 timer나 watchdog을 시작·중지하지 않는다. rollout 실패 시 `release.env`는 배포를 시도한 이미지, `release.env.previous`는 직전 설정이며, `releases/current`는 기존 rollout의 성공 기록이다. 자동 image rollback은 하지 않는다. 배포 중 수동 DDL·키 변경을 함께 실행하지 않는다.
+배포 전 복구본 검증과 [매일 03시 정기 백업](r2-backups.md#정기-백업)을 함께 운영한다. `deploy.sh`는 진행 중인 백업을 기다리고 [DB·계약 변경이 없음을 확인한 경우](r2-backups.md#db-변경과-시점-복구)에만 30분 이내의 검증된 R2 복구본이 실행 버전·DB 스키마·키와 일치하면 재사용한다. 조건이 맞지 않으면 새 백업과 검증을 거친다. `CD_BACKUP_ENV`는 CD용 R2 조회 설정이며, 기본 경로는 `/etc/happygallery/cd-backup.env`다. `deploy.sh`는 백업 service가 끝날 때까지 최대 30분 기다리지만 timer나 watchdog을 시작·중지하지 않는다. rollout 실패 시 `release.env`는 배포를 시도한 이미지, `release.env.previous`는 직전 설정이며, `releases/current`는 기존 rollout의 성공 기록이다. GitOps 자동 복구 조건은 [배포 절차](cicd.md#실패한-이미지-배포-자동-복구)를 따른다. 배포 중 수동 DDL·키 변경을 함께 실행하지 않는다.
 
 이미 빌드와 반입을 마쳤다면 다음 명령으로 재빌드 없이 설정 갱신·배포한다. 마지막 인자를 생략하면 현재 HEAD를 사용하며, 빌드 후 코드가 바뀌었다면 빌드했던 Git SHA를 지정한다.
 
@@ -370,17 +370,9 @@ sudo systemctl daemon-reload
 
 [운영 도구 자동 갱신](host-tools.md)을 적용하면 백업과 실패 알림이 배포 성공 버전을 따라간다. 기본 unit은 저장소가 `/opt/happygallery`에 있다고 가정한다. 실제 checkout 경로와 `kubectl` 경로가 다르면 unit과 `/etc/happygallery/backup.env`를 함께 수정한다.
 
-기존 설치에서 정기 실행을 제거하려면 한 번만 실행한다. 이미 없는 unit은 무시해도 된다.
+기존 단순 타이머를 교체하고 [정기 백업](r2-backups.md#정기-백업) 설치와 검증을 마친다.
 
-```bash
-sudo systemctl disable --now happygallery-backup.timer happygallery-backup-watchdog.timer 2>/dev/null || true
-sudo rm -f /etc/systemd/system/happygallery-backup.timer \
-  /etc/systemd/system/happygallery-backup-watchdog.service \
-  /etc/systemd/system/happygallery-backup-watchdog.timer
-sudo systemctl daemon-reload
-```
-
-성공한 실행은 `/var/lib/happygallery/backup.last-success`를 갱신하고, 실패하거나 30분 실행 제한을 넘으면 별도 알림 unit을 호출한다. 실행 제한으로 종료할 때는 삭제 보호 해제와 임시 자원 정리에 10분 종료 유예를 둔다. 배포 백업은 앱을 중지하지 않으므로 `AppDown` 경보도 숨기지 않는다. 백업이나 삭제 보호 해제가 실패하면 `OnFailure` unit이 설정한 Telegram·SMTP·webhook으로 알린다. 강제 종료로 삭제 보호가 남은 경우에는 실행 종료를 확인한 뒤 [온라인 백업 운영](online-backups.md)에 따라 정리한다. 정기 timer와 로컬 heartbeat watchdog은 설치하지 않는다. 백업 성공 여부는 배포 로그·`Result=success`·R2에서 다시 내려받은 묶음 검증·외부 heartbeat로 확인하며, 서버 전체 중단은 [무료 외부 감시 설정](free-integrations.md#2-서버-밖에서-장애-감시)으로 확인한다. RPO는 배포 간격에 따라 달라지므로 배포마다 백업이 완료돼야 한다.
+성공한 실행은 `/var/lib/happygallery/backup.last-success`를 갱신하고, 실패하거나 30분 실행 제한을 넘으면 별도 알림 unit을 호출한다. 실행 제한으로 종료할 때는 삭제 보호 해제와 임시 자원 정리에 10분 종료 유예를 둔다. 배포 백업은 앱을 중지하지 않으므로 `AppDown` 경보도 숨기지 않는다. 백업이나 삭제 보호 해제가 실패하면 `OnFailure` unit이 설정한 Telegram·SMTP·webhook으로 알린다. 강제 종료로 삭제 보호가 남은 경우에는 실행 종료를 확인한 뒤 [온라인 백업 운영](online-backups.md)에 따라 정리한다. 로컬 heartbeat watchdog은 설치하지 않는다. 백업 성공 여부는 배포 로그·`Result=success`·R2에서 다시 내려받은 묶음 검증·외부 heartbeat로 확인하며, 서버 전체 중단은 [무료 외부 감시 설정](free-integrations.md#2-서버-밖에서-장애-감시)으로 확인한다. 매일 백업이 성공하면 배포가 없어도 하루 단위로 복구 시점이 생긴다. 실제 복구 가능 시점은 마지막 검증된 백업을 기준으로 판단한다.
 
 ## 8. 복원 훈련
 
@@ -435,6 +427,8 @@ export CONFIRM_RESTORED_PRIVACY_REQUEST_RECONCILIATION="$RESTORE_RECONCILIATION_
 
 ## 9. 롤백
 
+Argo CD 사용 시 [실패한 이미지 배포 자동 복구](cicd.md#실패한-이미지-배포-자동-복구)의 진행 여부를 먼저 확인한다. 아래는 수동 절차다.
+
 release 디렉터리에는 생성한 매니페스트·tag/digest 이미지 식별자·DB 전환 검증 계획을 저장하며 비밀값은 남기지 않는다. 이미지 롤백은 DB와 Flyway 적용 내역을 되돌리지 않으므로 아래 확인값이 있어야 실행된다. 단계별 DB 전환이 시작됐다면 확인값과 별도로 호환 commit 하한을 검사한다. 이전 스키마를 사용하는 이미지로의 롤백은 차단하며, 진행 중인 GitOps 동기화를 먼저 완료해야 한다. 전환 순서와 기록 대사는 [Flyway 이력을 이용한 확장·축소](rolling-deployments.md#flyway-이력을-이용한-확장축소)를 따른다.
 
 ```bash
@@ -465,7 +459,7 @@ V102 이후 DB는 V102 이전 애플리케이션과 호환되지 않는다. 이�
 - 기본 형식: Kustomize 렌더링, YAML 파싱, shell 구문, Prometheus 경보·Grafana 대시보드 원본과 배포본의 일치, 릴리스 매니페스트에서 실행 이미지 추출.
 - 배포·통신: probe·종료 유예, Retain PVC, 내부 Prometheus 접근, OAuth 콜백, app/frontend digest 고정, SSR 내부 API와 app 8080 수신 허용, Ingress의 CSP 비중복. Redis·Prometheus·Alertmanager·Grafana는 단일 인스턴스 `Recreate`인지 확인한다.
 - 운영 설정: 필수 환경 변수 고정, Secret의 우회 키 거부, 직접 공개 Service와 `latest` 금지, 데이터와 연결된 암호화 키·DB·Redis Secret의 단독 교체 방지.
-- 백업: 배포마다 service 실행, app replica 유지, 이미지 삭제 보호·잠금 확인·완료 파일 목록 고정, 구버전 앱 거부, 실패 후 보호 해제를 검사한다. DB·미디어·릴리스 부속 파일을 모두 완성한 뒤 `recovery.env`를 게시한다.
+- 백업: 최근 묶음 재사용 또는 새 백업 실행, app replica 유지, 이미지 삭제 보호·잠금 확인·완료 파일 목록 고정, 구버전 앱 거부, 실패 후 보호 해제를 검사한다. DB·미디어·릴리스 부속 파일을 모두 완성한 뒤 `recovery.env`를 게시한다.
 - 복원·재기동: 복원 전 Pod 종료, 복원 후 자동 기동 금지, PG·알림·개인정보 요청 내역 대조, 호환 digest 선반영. 재기동 중 명령 실패·명시적 오류·HUP/INT/TERM 종료 시 app을 중단하고 marker를 복구하는지, 상태 저장 리소스의 롤백을 막는지 확인한다.
 - 키 교체: app 중단 → 새 백업 → 동일 digest의 Job → 실행용 Secret → Redis → app 순서를 확인한다. finalize는 소셜 데이터 변환 완료, 비회원 토큰 보존기한, 실패 시 app 중단을 검사한다.
 

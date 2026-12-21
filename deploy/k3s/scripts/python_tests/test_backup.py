@@ -78,10 +78,10 @@ elif command == 'delete':
         result = self.run_script('rclone-backup.sh', 'upload', self.local / (name or self.name))
         self.assertEqual(0, result.returncode, result.stderr)
 
-    def prepare(self):
+    def prepare(self, *options):
         config = self.root / 'cd-backup.env'
         self.private(config, ''.join(f'{key}={self.env[key]}\n' for key in ('RCLONE_BIN', 'RCLONE_CONFIG', 'RCLONE_BACKUP_REMOTE')))
-        return self.run_script('prepare-cd-backup.sh', config, self.root / 'cache')
+        return self.run_script('prepare-cd-backup.sh', config, self.root / 'cache', *options)
 
     def test_복구본을_검증한_뒤_완료표식을_게시하고_전체를_복원한다(self):
         self.upload()
@@ -117,6 +117,40 @@ elif command == 'delete':
         result = self.run_script('rclone-backup.sh', 'upload', self.local / self.name)
         self.assertNotEqual(0, result.returncode)
         self.assertEqual('different existing backup', (self.remote / payload).read_text())
+
+    def test_배포는_현재_버전과_DB와_키가_일치하는_최근_묶음만_재사용한다(self):
+        meta = self.local / self.name
+        fields = 'FIELD_ENCRYPTION_KEY_ID=v1\nKEY_ROTATION_PHASE=none\nFLYWAY_SCHEMA_VERSION=42\n'
+        for key in ('ENCRYPT_KEY', 'HMAC_KEY', 'PREVIOUS_ENCRYPT_KEYS', 'PREVIOUS_HMAC_KEYS',
+                    'GUEST_TOKEN_HMAC_SECRET', 'GUEST_TOKEN_PREVIOUS_HMAC_SECRET'):
+            fields += key + '_SHA256=' + hashlib.sha256(b'fixture').hexdigest() + '\n'
+        self.checked(meta, meta.read_text() + fields)
+        self.upload()
+        current = self.local / 'releases' / TAG
+        self.env['KUBECTL_BIN'] = str(self.executable('kubectl', """import os, sys
+arg = sys.argv[-1]
+if 'SELECT version' in arg: print(os.environ.get('SCHEMA', '42'))
+elif 'FIELD_ENCRYPTION_KEY_ID' in arg: print('djE=')
+elif 'key-rotation-phase' in arg: print('none')
+elif 'GUEST_TOKEN_PREVIOUS_HMAC_SECRET' in arg and os.getenv('ROTATED'): print('bmV3')
+else: print('Zml4dHVyZQ==')
+"""))
+        result = self.prepare(current, 'recent')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotEqual(0, self.prepare(current, '9999999999').returncode)
+        self.env['SCHEMA'] = '43'
+        self.assertIn('스키마', self.prepare(current, 'recent').stderr)
+        self.env.update(SCHEMA='42', ROTATED='yes')
+        self.assertIn('GUEST_TOKEN_PREVIOUS_HMAC_SECRET', self.prepare(current, 'recent').stderr)
+        self.private(current / 'metadata.env', 'IMAGE_TAG=' + 'e' * 40 + '\n')
+        self.assertIn('IMAGE_TAG', self.prepare(current, 'recent').stderr)
+
+    def test_30분_초과_백업은_다운로드_전에_재사용을_거절한다(self):
+        self.upload(self.bundle(datetime.now(timezone.utc) - timedelta(minutes=31)))
+        self.log.write_text('')
+        result = self.prepare(self.local, 'recent')
+        self.assertNotEqual(0, result.returncode)
+        self.assertNotIn('copy', self.log.read_text())
 
     def test_CD는_최근_복구본을_받고_캐시도_매번_검증한다(self):
         self.upload()
@@ -168,3 +202,23 @@ elif command == 'delete':
         self.assertFalse((self.remote / old.replace('.recovery.env', '.sql.gz.age')).exists())
         self.assertTrue((self.remote / self.name).is_file())
         self.assertTrue((self.remote / 'releases' / TAG / 'images.tar').is_file())
+
+
+class DailyBackupTest(ShellTest):
+    def test_배포_중_정기_백업을_유예하고_종료_후_한번만_실행한다(self):
+        self.env['HOME'] = str(self.root)
+        state = self.root / '.local/state/happygallery/releases'
+        state.mkdir(parents=True)
+        active = state / 'gitops-active'
+        active.touch()
+        self.executable('sleep', f'from pathlib import Path\nPath({str(active)!r}).unlink()')
+        log = self.root / 'calls'
+        self.executable('sudo', f"""import sys
+from pathlib import Path
+assert not Path({str(active)!r}).exists()
+with open({str(log)!r}, 'a') as f:
+    print(' '.join(sys.argv[1:]), file=f)
+""")
+        result = self.run_script('daily-backup.sh')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(['-n /usr/bin/systemctl start --wait happygallery-backup.service'], log.read_text().splitlines())

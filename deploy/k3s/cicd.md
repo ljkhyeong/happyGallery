@@ -8,7 +8,7 @@
 | CI | 기존 백엔드·웹 계약·프런트·브라우저 smoke·운영 구성 검사 |
 | 이미지 | 동일 실행에서 만든 이미지를 취약점 검사 후 재빌드 없이 GHCR에 게시 |
 | GitOps 승격 | 최신 main만 app/frontend digest·manifest·훅을 같은 commit으로 `gitops-production`에 게시 |
-| PreSync | 실제 운영 manifest 기준 호환성, 단계별 DB 전환의 Flyway 이력·데이터·실행 버전, 새 백업·R2 복구 묶음, 이미지 출처·digest, 정적 파일 보존, 배치 일시정지 |
+| PreSync | 실제 운영 manifest 기준 호환성, 단계별 DB 전환의 Flyway 이력·데이터·실행 버전, [DB·계약 전환 시 신규 백업](r2-backups.md#db-변경과-시점-복구), 그 외 조건부 30분 이내 백업 재사용과 R2 검증, 이미지 출처·digest, 정적 파일 보존, 배치 일시정지 |
 | Sync | Argo CD가 공통 리소스 → app → 활성 Worker → frontend 순서로 적용하고 health 확인 |
 | PostSync | 실제 이미지·구 Pod 종료·온라인 백업 표식·인증서·공개 경로 확인, current 기록과 배치 재개 |
 | SyncFail | 진행 중 release와 혼합 상태의 배치 일시정지 표식을 보존 |
@@ -21,9 +21,18 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 
 ### 검사 범위와 캐시
 
-- PR은 base와 병합 후보를 비교한다. main push는 마지막 GitOps 승격부터의 누적 변경으로 판단한다. 직전 검증이 취소돼 미게시 코드가 남아 있으면 후속 문서 커밋에서도 배포한다.
-- 루트의 README·HANDOFF·AGENTS·CLAUDE·plan·simple-idea Markdown과 `docs/**/*.md`만 바뀌면 호환성·개발 도구·의존성 정책·PR Dependency Review·CI Gate를 유지하고 빌드·E2E·이미지 검사·배포를 생략한다. 이름 변경은 삭제와 추가 양쪽을 본다. OpenAPI JSON, 빈 차이, 수동 실행은 전체 검사한다. 정기 회귀 검사도 전체 실행한다.
-- Gradle 빌드 파일·속성·잠금 파일 또는 `gradle/` 변경 시 application 전체와 웹 검사를 한 실행기에서 수행한다(최대 45분). 그 외에는 application 두 그룹과 웹 검사를 분리한다(각 20분). 패키징은 별도로 실행한다. Gradle 설정이나 테스트 실행 전 컴파일 준비 중 Maven Central이 HTTP 429를 반환하면 60~75초 후 한 번만 재시도한다. 테스트 실패는 재시도하지 않는다.
+[변경 범위 검사](scripts/ci_compatibility.py)는 PR에서는 대상 브랜치와 병합 후보를, `main` 푸시에서는 마지막 GitOps 게시 소스와 현재 커밋을 비교한다. 파일 이름이 바뀌면 이전 경로와 새 경로를 모두 검사한다. 직전 검증이 취소돼 게시하지 못한 코드가 남아 있으면 후속 문서 커밋도 배포 대상이 된다.
+
+변경 파일이 모두 아래에 해당하면 호환성·개발 도구·의존성 정책·PR Dependency Review·CI Gate 검사는 유지하고 빌드·E2E·이미지 검사·운영 배포를 생략한다.
+
+- 저장소 루트의 `README.md`, `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `plan.md`, `simple-idea.md`
+- `docs/`, `deploy/`, `.agents/skills/` 아래의 Markdown 파일(`.md`)
+- 스킬별 메타데이터 `.agents/skills/<스킬명>/agents/openai.yaml`
+
+배포 설정, 실행 스크립트, OpenAPI JSON 등 목록 밖의 파일이 하나라도 있으면 전체 검사를 실행한다. 변경 파일이 없거나 수동 실행 또는 정기 회귀 검사인 경우에도 전체 검사를 실행한다.
+
+- Gradle 빌드 파일·속성·잠금 파일 또는 `gradle/` 변경 시 application 전체와 웹 검사를 한 실행기에서 수행한다(최대 45분). 그 외에는 application 두 그룹과 웹 검사를 분리한다(각 20분). 패키징은 별도로 실행한다.
+- 백엔드 병렬 작업 전에 `resolveCiDependencies`로 컴파일·테스트·실행 의존성을 받는다. 같은 실행의 `gradle-modules` 아티팩트(7일 보관)를 패키징과 테스트에서 복원해 Gradle을 `--offline`으로 실행한다. 아티팩트가 만료되면 준비 작업부터 다시 실행한다. 의존성 준비 중 Maven Central이 HTTP 429를 반환하면 60~75초 후 한 번만 재시도한다. 테스트 실패는 재시도하지 않는다.
 - Gradle, npm, pip와 BuildKit 캐시는 기존 방식으로 유지한다. Chromium은 Ubuntu 24.04·CPU 아키텍처·npm lockfile 해시로 Actions Cache를 분리한다. 캐시가 있어도 Playwright 설치 명령으로 필요한 브라우저와 OS 의존성을 확인한다. JAR·운영 이미지는 해당 실행의 artifact로 전달한다.
 - Deployment Configuration은 렌더링된 GitOps manifest와 배포 훅·DDNS의 Trivy 설정 검사 결과를 `k8s-trivy`로 7일 보관한다. HIGH·CRITICAL 발견은 초기 보고 대상이다. 도구 자체의 실행 오류는 CI를 차단한다. 예외 검토 후 차단할 때는 config 검사 exit-code를 1로 변경한다. 실패 시에도 생성된 보고서를 업로드한다.
 - 운영 빌드에서는 검사한 두 이미지의 CycloneDX 목록을 `sbom-<소스 SHA>`로 최대 90일 보관한다. GHCR digest는 동일 실행의 게시 요약에서 확인한다.
@@ -136,6 +145,52 @@ sudo -u ronaldo python3 -c 'import json; request = json.load(open("/home/ronaldo
 ```
 
 응답 `ok=true`와 실제 검증 성공을 확인하고 Application의 자동 동기화를 재개한다. 48시간이 지난 준비 상태나 적용되지 않은 서로 다른 이미지가 섞인 실패는 상태를 진단한 뒤 기존 복구 절차로 처리한다.
+
+### 실패한 이미지 배포 자동 복구
+
+PR과 main 검사는 MySQL·Redis·Prometheus·Alertmanager·Grafana의 기본 YAML에서 운영 검사와 동일한 보호 필드를 비교한다. 저장소·메이저·마이너·배포판이 같으면 SHA-256 digest 최초 고정과 갱신, digest를 지정한 패치 상승을 허용한다. 태그만 바꾸거나 digest를 제거하는 변경, 다운그레이드, 다른 보호 필드 변경은 별도 전환이 필요하다.
+
+운영 이미지 교체는 단일 인스턴스가 재시작되는 점검 배포다. 앱의 롤링 배포 중에도 DB 연결이 끊기거나 Redis 세션과 제한 상태가 초기화될 수 있다. 자동 병합은 한국 시간 00~04시, 기존 운영 환경의 이미지 교체 사전 검사는 00~06시에만 허용한다. 시간대를 넘기면 다음 점검 시간에 최신 main과 GitOps 상태를 확인하고 실패한 동기화를 다시 실행한다. 일반 앱 변경에는 이 제한을 적용하지 않는다.
+
+기존 백업·복구본 검사와 다섯 워크로드의 rollout 상태 검사를 유지한다. 인프라가 바뀌면 아래 앱 이미지 자동 복구의 동일 manifest 조건을 만족하지 않는다. 실패 시 서비스와 PVC 상태를 확인하고 MySQL 데이터 복구는 [복구 절차](r2-backups.md)를 따른다. 이전 DB 이미지를 기존 PVC에 강제로 적용하지 않는다.
+
+리소스와 기존 probe의 값 조정은 허용한다. 렌더링 결과에 대한 서버 검사도 유지한다.
+
+#### 설치와 활성화
+
+1. 이 버전이 먼저 정상 배포되어야 한다. 자동 복구는 다음 배포부터 사용할 수 있다. 기존 호스트 도구 자동 갱신에는 복구 실행기나 path unit 설치가 포함되지 않는다.
+2. 운영 계정 ronaldo의 읽기용 Git 접근을 유지한다. 복구 service에만 HTTPS 자격 증명 도우미를 연결하고 저장소 규칙으로 `gitops-production`의 일반 push만 허용한다. main·다른 브랜치 쓰기, 삭제, 강제 push를 허용하지 않는다. 해당 격리를 검증하기 전에는 timer를 활성화하지 않는다. 원격 URL에 토큰을 넣지 않는다.
+3. `/etc/happygallery/recovery-alert.env`는 ronaldo 소유 0600으로 준비한다. SMTP는 `ALERT_PROVIDER=smtp`, `ALERT_EMAIL_TO`를 지정하고 별도 0600 `recovery-smtp.env`에 EMAIL_VERIFICATION_SMTP_HOST, EMAIL_VERIFICATION_SMTP_PORT, EMAIL_VERIFICATION_FROM, EMAIL_VERIFICATION_SMTP_USERNAME, EMAIL_VERIFICATION_SMTP_PASSWORD만 둔다. Telegram은 ALERT_PROVIDER=telegram, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID만 알림 파일에 설정한다. 전체 app.env 접근 권한을 주지 않는다.
+4. 배포·복구가 없는 시간에 검토한 소스 루트에서 설치한다. 기본 계정 경로를 바꿨다면 path unit의 PathExists도 맞춘다. 감시를 켜기 전에 남은 recovery-request.json이 있는지 확인한다. 요청 파일이 있으면 즉시 처리가 시작된다. 기존 호스트 실행기를 보관하고 [호스트 도구](host-tools.md)의 설치본과 차이를 먼저 확인한다.
+
+```bash
+sudo install -m 644 deploy/k3s/scripts/{gitops_control,gitops_recovery,gitops_release,ops_common,schema_guard,alert_delivery}.py /usr/local/lib/happygallery/
+# 기존 실험용 timer를 사용 중이면 먼저 중지한다.
+sudo systemctl disable --now happygallery-recovery.timer 2>/dev/null || true
+for unit in happygallery-recovery.service happygallery-recovery.path; do
+  sudo install -m 644 "deploy/k3s/systemd/$unit.example" "/etc/systemd/system/$unit"
+done
+sudo systemctl daemon-reload
+sudo systemctl enable --now happygallery-recovery.path
+systemctl status happygallery-recovery.path
+journalctl -u happygallery-recovery.service -n 30
+```
+
+#### 판정과 검증
+
+- 평상시 복구 실행기는 동작하지 않는다. SyncFail 훅이 배포 요청과 대조한 뒤 `~/.local/state/happygallery/cd/recovery-request.json`을 기록한다. systemd path unit이 이 파일을 감지하면 별도 서비스가 시작된다. 훅은 복구 종료를 기다리지 않는다.
+- 요청이 있을 때만 15초 간격으로 Argo CD 상태를 확인한다. 재시도가 성공하거나 대상이 바뀌면 롤백하지 않는다. 1시간 내 결론을 내리지 못하면 지연을 알린다. 복구 중에는 PostSync 또는 SyncFail도 다시 확인을 요청한다. 훅이 아예 실행되지 못한 장애는 기존 Alertmanager 경보를 보고 수동 대응한다.
+- 자동 동기화가 활성화된 gitops-production의 실패가 확정되고 진행 중인 요청이 없어야 한다. 준비 단계에서 중단되어 적용 기록이 없으면 알림만 보낸다.
+- 직전 성공 이력과 PreSync 직전 서버의 매니페스트, 실패한 요청과 Git HEAD, 조상 관계와 DB 호환 하한을 검사한다. 48시간이 지난 준비 상태, DB migration·계약 폐기 기록 변경, 이미지와 Sentry 버전 이외의 매니페스트 변경은 운영자가 확인한다. DB와 미디어는 복원하지 않는다.
+- 직전 성공 GitOps 트리를 실패 커밋 위에 새 커밋으로 게시한다. 동시 게시 충돌은 강제로 덮어쓰지 않는다. Argo CD 전체 Sync와 기존 훅으로 복구하며 복구 중 다른 요청은 거부한다.
+- PostSync에서 앱·Worker·프런트·정적 파일 서버 각각 단일 Ready Pod와 고정 이미지, 공개 HTTPS를 확인한다. 해당 배포가 만든 잠금만 해제한다. 3분 동안 결제 확정·결제 만료·환불 복구의 성공 시각이 모두 해제 이후로 갱신되는지 검사한다. 검증 후 current, release.env, 요청 기록을 정상 버전으로 맞춘다. 새 버전은 별도 수정 PR로 다시 배포한다.
+- 기존 Alertmanager 장애·해소 알림은 유지한다. 복구 실행기는 별도로 복구 시작·보류·실패·지연을 알리고, 검증과 Argo CD Succeeded·Synced·Healthy가 모두 확인된 뒤 완료를 알린다. 동일한 마지막 알림은 반복하지 않는다.
+
+#### 중단과 수동 대응
+
+`sudo systemctl stop happygallery-recovery.path`로 신규 판단을 멈춘 뒤 실행 중인 서비스와 Argo CD 작업 종료를 확인한다. 이미 게시된 복구 커밋은 감시를 멈춰도 유지된다. `~/.local/state/happygallery/cd/recovery.json`의 failed·previous·commit, 원격 HEAD, 실제 Pod 이미지, GitOps 훅 로그를 대조한다. 게시 응답이 유실됐으면 먼저 원격 HEAD를 확인한다. 게시되지 않았고 실패한 SHA가 여전히 HEAD라면 권한 문제 해결 후 검토한 복구 커밋을 일반 push한다. 다른 SHA가 게시됐으면 자동 덮어쓰기를 중단하고 운영자가 전환 방향을 결정한다.
+
+복구 중 검증 실패는 같은 복구 revision으로 전체 Sync를 재시도한다. resumed가 기록됐다면 잠금은 이미 해제됐으므로 Worker와 Prometheus를 확인한다. 임의로 표식을 지우거나 반복 롤백하지 않는다. 성공 기록은 cd/recovered.json에 남는다. 설치 전 격리 환경에서 신규 앱 기동 실패, Git 쓰기 거절, 배치 미실행, 알림 수신을 훈련한다.
 
 ### Argo CD 경보와 GitHub 상태 연결
 

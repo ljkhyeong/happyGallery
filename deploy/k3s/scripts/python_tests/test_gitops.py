@@ -79,7 +79,10 @@ class GitopsFlowTest(unittest.TestCase):
             self.assertFalse(any(args[0] == 'fetch' for args in calls))
             with self.assertRaises(ValueError):
                 control.handle('prepare', {**self.release, 'source_sha': 'e' * 40})
+            request = state / 'cd/recovery-request.json'
+            self.assertFalse(request.exists())
             control.handle('failed', self.release)
+            self.assertEqual(self.release, json.loads(request.read_text()))
             self.assertTrue((state / 'releases/gitops-active').is_file())
             update.assert_not_called()
             with patch.object(control, 'execute', side_effect=ValueError('검증 실패')):

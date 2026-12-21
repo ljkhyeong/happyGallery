@@ -1,0 +1,8 @@
+[Unit]
+Description=Run happyGallery recovery on a GitOps hook request
+
+[Path]
+PathExists=/home/ronaldo/.local/state/happygallery/cd/recovery-request.json
+
+[Install]
+WantedBy=multi-user.target

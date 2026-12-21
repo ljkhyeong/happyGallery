@@ -199,7 +199,7 @@ rolling_finish() {
 rolling_cleanup() {
     # 실패한 혼합 상태에서는 legacy 배치가 남아 있을 수 있어 새 배치를 재개하지 않는다.
     if [ "${rolling_guard_created:-false}" = true ]; then
-        if [ "${rolling_apply_started:-false}" = false ] || [ "${rolling_old_gone:-false}" = true ]; then
+        if [ "${rolling_apply_started:-false}" = false ] || { [ "${rolling_old_gone:-false}" = true ] && [ "${phase:-}" = apply ]; }; then
             rolling_resume_schedulers || info "배치 일시정지 표식 해제 실패: 수동 확인이 필요합니다."
         else
             info "배포 실패: 배치 일시정지 표식을 유지합니다. 구버전 pod 종료를 확인한 뒤 해제하세요."

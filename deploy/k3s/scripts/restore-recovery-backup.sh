@@ -99,33 +99,7 @@ validate_env_file "$runtime_images_metadata"
 [ "$(require_env_value FRONTEND_IMAGE_DIGEST "$release_metadata")" = "$expected_frontend_digest" ] \
     || die "복구 메타데이터와 release frontend digest가 다릅니다."
 
-runtime_key_id_encoded=$(kube -n "$NAMESPACE" get secret happygallery-app \
-    -o 'jsonpath={.data.FIELD_ENCRYPTION_KEY_ID}')
-runtime_key_id=$(printf '%s' "$runtime_key_id_encoded" | decode_base64)
-[ "$runtime_key_id" = "$expected_key_id" ] \
-    || die "runtime FIELD_ENCRYPTION_KEY_ID가 백업과 다릅니다. 올바른 복구 키링을 먼저 구성하세요."
-runtime_rotation_phase=$(kube -n "$NAMESPACE" get secret happygallery-app \
-    -o 'jsonpath={.metadata.annotations.happygallery\.io/key-rotation-phase}' 2>/dev/null || true)
-[ -n "$runtime_rotation_phase" ] || runtime_rotation_phase=none
-[ "$runtime_rotation_phase" = "$expected_rotation_phase" ] \
-    || die "runtime 키 회전 단계가 백업과 다릅니다. 백업 시점 Secret annotation을 먼저 복구하세요."
-
-verify_secret_fingerprint() {
-    secret_key=$1
-    metadata_key=$2
-    expected_fingerprint=$(require_env_value "$metadata_key" "$recovery_metadata")
-    encoded=$(kube -n "$NAMESPACE" get secret happygallery-app \
-        -o "jsonpath={.data.$secret_key}")
-    actual_fingerprint=$(printf '%s' "$encoded" | decode_base64 | sha256_stream)
-    [ "$actual_fingerprint" = "$expected_fingerprint" ] \
-        || die "runtime $secret_key 값이 백업 keyring과 다릅니다. 올바른 복구 키를 먼저 구성하세요."
-}
-verify_secret_fingerprint ENCRYPT_KEY ENCRYPT_KEY_SHA256
-verify_secret_fingerprint HMAC_KEY HMAC_KEY_SHA256
-verify_secret_fingerprint PREVIOUS_ENCRYPT_KEYS PREVIOUS_ENCRYPT_KEYS_SHA256
-verify_secret_fingerprint PREVIOUS_HMAC_KEYS PREVIOUS_HMAC_KEYS_SHA256
-verify_secret_fingerprint GUEST_TOKEN_HMAC_SECRET GUEST_TOKEN_HMAC_SECRET_SHA256
-verify_secret_fingerprint GUEST_TOKEN_PREVIOUS_HMAC_SECRET GUEST_TOKEN_PREVIOUS_HMAC_SECRET_SHA256
+verify_runtime_keyring "$recovery_metadata" "$expected_key_id" "$expected_rotation_phase"
 
 if ! mkdir "$restore_lock_dir" 2>/dev/null; then
     die "다른 복원이 실행 중이거나 이전 비정상 종료의 실행 락이 남아 있습니다. 실행 프로세스와 DB·미디어 상태를 확인한 뒤에만 락을 정리하세요: $restore_lock_dir"

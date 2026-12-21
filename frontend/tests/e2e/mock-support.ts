@@ -3,6 +3,13 @@ import { expect, type BrowserContext, type Page, type Route } from "@playwright/
 import type { ProductDetailResponse } from "../../src/generated/api/product";
 import type { PublicReviewPageResponse } from "../../src/generated/api/review";
 
+/** SSR 본문이 먼저 보이므로 브라우저 세션 확인이 시작된 뒤 상호작용한다. */
+export async function openCustomerPage(page: Page, path: string) {
+  const session = page.waitForResponse("**/api/v1/me");
+  await page.goto(path);
+  await session;
+}
+
 /** 관리자 화면이 토큰을 읽는 sessionStorage 키. src/features/admin-product/useAdminKey.ts의 TOKEN_KEY와 같다. */
 export const ADMIN_TOKEN_KEY = "hg_admin_token";
 

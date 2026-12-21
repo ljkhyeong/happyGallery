@@ -22,7 +22,7 @@ state_root=${HAPPYGALLERY_RELEASE_DIR:-$HOME/.local/state/happygallery/releases}
 umask 077
 mkdir -p "$state_root"
 exec 8> "$state_root/.deploy.lock"
-flock -n 8 || die "다른 자동 배포가 진행 중입니다."
+flock -w 1800 8 || die "정기 백업 또는 배포 잠금 대기가 30분을 넘었습니다."
 if [ -f "$state_root/gitops-active" ] && [ "${HAPPYGALLERY_GITOPS_PHASE:-}" != prepare ]; then
     die "Argo CD 동기화가 진행 중입니다. 먼저 해당 동기화를 완료하세요."
 fi
@@ -121,8 +121,7 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# 배포마다 현재 실행 중인 release를 먼저 백업한다. 실행 중인 백업이 있으면
-# 끝날 때까지 기다린 뒤 새 백업을 시작해 백업과 rollout이 겹치지 않게 한다.
+# 진행 중인 백업이 완료된 뒤 재사용 가능 여부를 판단한다.
 for ((attempt = 0; ; attempt++)); do
     backup_state=$("$systemctl_bin" show happygallery-backup.service --property=ActiveState --value)
     case "$backup_state" in
@@ -136,7 +135,14 @@ for ((attempt = 0; ; attempt++)); do
     esac
 done
 
+unchanged_schema() {
+    local previous
+    previous=$(env_value IMAGE_TAG "$state_root/current/metadata.env") || return 1
+    python3 "$SCRIPT_DIR/ops_commands.py" unchanged-schema "$previous" "$image_tag"
+}
+
 if [ "$online_backup_bootstrap" = true ]; then
+    unchanged_schema || die "최초 온라인 백업 전환과 DB 변경은 분리하세요. 이전 배포 SHA도 확인하세요."
     recovery_bundle=${VERIFIED_RECOVERY_BUNDLE_OVERRIDE:-}
     [ -n "$recovery_bundle" ] || die "온라인 백업 최초 전환에는 검증된 R2 복구 묶음이 필요합니다."
     verify_recovery_bundle_files "$recovery_bundle"
@@ -145,14 +151,23 @@ if [ "$online_backup_bootstrap" = true ]; then
     info "기존 앱이 온라인 백업을 지원하지 않아 검증된 R2 복구 묶음으로 최초 전환합니다: $recovery_bundle"
 else
     align_current_release
-    if ! systemctl_write start --wait happygallery-backup.service; then
-        report_backup_failure
-        die "배포 전 백업이 실패해 rollout을 시작하지 않습니다. 위 백업 상태·기록을 확인하세요."
-    fi
     cd_backup_env=${CD_BACKUP_ENV:-/etc/happygallery/cd-backup.env}
-    cd_backup_root=${HAPPYGALLERY_CD_BACKUP_DIR:-${HAPPYGALLERY_RELEASE_DIR:-$HOME/.local/state/happygallery/releases}/../cd/backups}
-    [ -f "$cd_backup_env" ] || die "배포용 백업 검증 설정이 없습니다: $cd_backup_env"
-    recovery_bundle=$(bash "$SCRIPT_DIR/prepare-cd-backup.sh" "$cd_backup_env" "$cd_backup_root")
+    cd_backup_root=${HAPPYGALLERY_CD_BACKUP_DIR:-$state_root/../cd/backups}
+    prepare_backup=(bash "$SCRIPT_DIR/prepare-cd-backup.sh" "$cd_backup_env" "$cd_backup_root" "$state_root/current")
+    if live_app=$(live_container_image app) && live_frontend=$(live_container_image frontend) &&
+        release_runs_images "$state_root/current" "$live_app" "$live_frontend" &&
+        unchanged_schema &&
+        recovery_bundle=$("${prepare_backup[@]}" recent); then
+        info "30분 내 생성한 현재 release의 검증된 R2 백업을 재사용합니다."
+    else
+        info "재사용할 수 있는 백업이 없어 새 백업을 시작합니다."
+        started=$(date -u +%s)
+        if ! systemctl_write start --wait happygallery-backup.service; then
+            report_backup_failure
+            die "배포 전 백업이 실패해 rollout을 시작하지 않습니다. 위 백업 상태·기록을 확인하세요."
+        fi
+        recovery_bundle=$("${prepare_backup[@]}" "$started")
+    fi
     export VERIFIED_RECOVERY_BUNDLE_OVERRIDE="$recovery_bundle"
     info "배포 전 백업과 R2 복구 묶음 검증 완료: $recovery_bundle"
 fi

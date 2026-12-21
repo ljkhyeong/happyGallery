@@ -23,12 +23,13 @@
 
 ## 검토 주기와 자동병합
 
-[Renovate 설정](../../.github/renovate.json)의 일반 업데이트는 한국 시간 기준으로 아래 일정에 PR을 만든다. 기본 출시 대기 기간은 7일이다. 일정은 앱이 실행될 때 브랜치를 만들 수 있는 시간대다. 자동병합은 PR 생성 시간대와 무관하게 필수 CI를 통과한 뒤에만 진행된다.
+[Renovate 설정](../../.github/renovate.json)의 일반 업데이트는 한국 시간 기준으로 아래 일정에 PR을 만든다. 기본 출시 대기 기간은 7일이다. 일정은 앱이 실행될 때 브랜치를 만들 수 있는 시간대다. 자동병합은 필수 CI 통과 후에만 진행한다. 운영 인프라는 매일 한국 시간 00시 이상 04시 미만에만 자동 병합한다.
 
 | 대상 | PR 생성·검토 시점 | 병합 방식 |
 | --- | --- | --- |
 | 일반 Gradle·npm 정식 패치 | 매주 월요일 00~06시 | 1.0 이상이면 자동, 0.x는 별도 수동 검토 |
 | Docker 태그를 유지하는 digest 최초 고정·갱신 | 매주 월요일 00~06시 | 자동 |
+| MySQL·Redis·Prometheus·Alertmanager·Grafana, JDK·Node·Nginx 이미지 패치 | 매주 월요일 00~06시 | 자동 |
 | 일반 마이너 | 매월 1일 | 수동 |
 | Spring Boot 플러그인·BOM, Hibernate·Spring Data JPA·MyBatis | 패치는 매주 월요일 00~06시, 마이너는 1·4·7·10월 1일 | 수동 |
 | Springdoc·Swagger, Orval | 매월 1일 | Java 생성 도구와 npm 생성 도구를 별도 PR로 수동 검토 |
@@ -36,15 +37,24 @@
 
 패치와 마이너는 별도 PR로 나눈다. API 생성 도구는 같은 생태계의 패치와 마이너를 함께 검토한다. Springdoc과 Swagger를 갱신할 때는 `./gradlew --no-daemon :adapter-in-web:verifyOpenApi`로 명세 차이를 확인한다. Orval 갱신 시에는 `frontend`에서 `npm run api:generate`로 클라이언트를 재생성하고 변경 내용과 빌드를 확인한다. 호환성 검사가 실패하면 기존 API 동작과 변경된 제약을 대조한다.
 
+운영 이미지 다섯 종은 구성 요소별 브랜치로 분리한다. 기존 일괄 고정 PR은 정책 병합 후 Renovate가 다시 계산한 변경 범위를 확인한다. Docker 태그에 패치 번호가 없으면 패치 자동화를 기대할 수 없으며 digest 고정·갱신 규칙을 적용한다. [전환 시간과 복구 조건](cicd.md#실패한-이미지-배포-자동-복구)을 확인한다.
+
 ### 보안 갱신
 
 보안 알림은 정기 일정·7일 대기·Dashboard 승인을 생략하고 수정 가능한 최소 버전을 제안한다. 일반 패치 자동병합 규칙을 그대로 적용하지 않는다. 아래 조건을 모두 만족할 때만 자동병합한다.
 
-- HIGH 또는 CRITICAL 알림을 받은 Gradle·npm의 1.0 이상 정식 패치이며 위 표에서 수동 검토 대상으로 분류한 프레임워크나 API 생성 도구가 아니다.
+- HIGH 또는 CRITICAL 알림을 받은 Gradle·npm의 1.0 이상 정식 패치이며 위 표에서 수동 검토 대상으로 분류한 프레임워크나 API 생성 도구가 아니거나, 같은 심각도의 운영 인프라 이미지 패치다.
 - 공식 `renovate[bot]`이 같은 저장소에서 만든 보안 PR이며 버전·잠금 파일 외 실행 코드 변경이 없다.
 - 보안 PR 변경 범위 검사와 전체 CI Gate를 통과했다.
 
 심각도 누락, LOW/MODERATE, minor/major, 0.x는 수동 검토한다. 변경 범위 검사가 막으면 허용 범위를 넓히지 말고 별도 일반 PR로 수정·검증한다. Renovate가 받지 못한 Trivy·npm 감사 결과는 아래 자동 이슈로 추적한다.
+
+### Trivy와 Renovate 인프라 패치 연결
+
+- Security Scan은 [#215](https://github.com/ljkhyeong/happyGallery/issues/215)에 직전 유효 결과와 비교한 신규·증가·기존·해소 건수를 남긴다. 미해결 위험이 있으면 기존 실패 판정은 유지한다.
+- [#198](https://github.com/ljkhyeong/happyGallery/issues/198)의 공식 Renovate Dashboard에서 일정 대기 중인 다섯 인프라의 패치만 읽는다. 검사한 GitOps 이미지와 main의 참조가 같을 때 같은 저장소·버전 계열·변형의 후보를 Trivy로 검사한다. 위험 항목이 줄고 신규 CRITICAL·OS 지원 종료·비밀값 탐지가 없을 때만 해당 일정 앞당김 체크박스를 선택한다. 검사 중 main·GitOps·Dashboard가 바뀌면 다음 실행으로 미룬다.
+- 이 요청은 Renovate가 다음 실행에서 처리한다. 일반 패치의 7일 안정화와 00~04시 자동 병합, PR 개수 제한, 필수 검사를 유지한다. 보안 경보로 직접 분류된 갱신은 위 예외를 따른다. Dashboard 번호·제목·분기 이름 또는 목록 형식이 달라지면 [연동 코드](scripts/infra_security.py)도 함께 확인한다.
+- 인프라별 패치 PR은 기준 브랜치의 코드로 이미지 한 줄과 고정 digest를 확인하고 기존·후보 이미지를 다시 검사한다. 위험 항목 수 증가, 신규 CRITICAL, 신규 OS 지원 종료, 비밀값 탐지, 검사 실패는 CI 통과를 막는다. HIGH가 새로 생겨도 전체 건수가 늘지 않으면 통과할 수 있으므로 요약의 신규 건수를 확인한다. 다른 마이너 버전으로 올리거나 의존성을 직접 바꾸는 일은 이 단계에서 수행하지 않는다.
 
 ## 소스 분석
 
@@ -85,8 +95,8 @@ GitHub 기본 CodeQL 분석이 활성화돼 있으면 그대로 유지한다. �
 | --- | --- | --- |
 | Spring Boot·Security·JDBC·Gradle 의존성, npm | 버전 갱신·지원되는 보안 수정 PR | 위 검토 주기와 보안 갱신 기준 적용 |
 | Gradle Wrapper·GitHub Actions·Python 도구 | 버전·SHA 갱신 PR | 수동 검토 |
-| Dockerfile의 JDK·Node·OS 기반 이미지 | 다단계 이미지 태그·digest PR | 태그 변경 수동 검토, digest만 자동병합 |
-| 저장소의 DB·모니터링·Kubernetes 이미지 | manifest 태그·digest PR | 태그 변경 수동 검토, digest만 자동병합. DB 업그레이드·백업 확인 |
+| Dockerfile의 JDK·Node·OS 기반 이미지 | 다단계 이미지 태그·digest PR | JDK·Node·Nginx 패치와 digest 자동병합 |
+| 저장소의 DB·모니터링·Kubernetes 이미지 | manifest 태그·digest PR | 운영 5종의 패치와 digest 자동병합. 다른 태그 변경은 별도 전환 |
 | 실행 중인 k3s·Ingress·호스트 커널·SSH·OS 패키지 | 현재 저장소에 설치 버전 선언이 없어 Renovate가 직접 갱신하지 않음 | OS 보안 업데이트·노드 점검과 재부팅은 별도 운영 |
 | DB 내부 pgvector 확장 | JDBC/컨테이너 버전 갱신과 별개 | 확장 호환성·SQL upgrade 절차 별도 검토 |
 
