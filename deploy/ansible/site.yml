@@ -2,6 +2,7 @@
 - name: happyGallery 단일 서버 실행 환경
   hosts: home-server
   gather_facts: false
+  vars_files: [../k3s/host-settings.yml]
   vars:
     k3s_dir: "{{ playbook_dir }}/../k3s"
     state_dir: /home/ronaldo/.local/state/happygallery
@@ -22,6 +23,8 @@
     - name: 호스트와 적용 범위 확인
       ansible.builtin.assert:
         that:
+          - binlog_interval_minutes is integer and binlog_interval_minutes in [5, 6, 10, 12, 15, 20, 30]
+          - daily_backup_time is string and daily_backup_time is match('^([01][0-9]|2[0-3]):[0-5][0-9]$')
           - ansible_facts.user_id == 'ronaldo'
           - ansible_facts.user_dir == '/home/ronaldo'
           - ansible_facts.distribution == 'Ubuntu'
@@ -110,6 +113,24 @@
           loop: "{{ units }}"
           notify: 서비스 정의 다시 읽기
 
+        - name: 복구 시 전체 백업 타이머 설정 디렉터리 준비
+          ansible.builtin.file:
+            path: /etc/systemd/system/happygallery-daily-backup.timer.d
+            state: directory
+            mode: '0755'
+
+        - name: 복구 시 배포와 같은 한국 시간으로 전체 백업 설정
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/happygallery-daily-backup.timer.d/40-schedule.conf
+            mode: '0644'
+            content: |
+              [Timer]
+              OnCalendar=
+              OnCalendar=*-*-* {{ daily_backup_time }}:00 Asia/Seoul
+          notify:
+            - 서비스 정의 다시 읽기
+            - 가동 중인 백업 타이머 갱신
+
     - name: 관리자 설정 반영 후에만 예약 작업 확인
       ansible.builtin.meta: flush_handlers
       tags: host
@@ -150,3 +171,8 @@
       when: not ansible_check_mode and ansible_facts.service_mgr == "systemd"
       ansible.builtin.systemd_service:
         daemon_reload: true
+
+    - name: 가동 중인 백업 타이머 갱신
+      become: true
+      when: not ansible_check_mode and ansible_facts.service_mgr == "systemd"
+      ansible.builtin.command: systemctl try-restart happygallery-daily-backup.timer

@@ -25,6 +25,12 @@
     - "{{ lib_dir }}/ops_common.py"
     - "{{ lib_dir }}/alert_delivery.py"
 
+- name: 배포된 변경 로그 도구 확인
+  ansible.builtin.stat:
+    path: /opt/happygallery-ops/current/deploy/k3s/scripts/binlog_archive.py
+    get_checksum: false
+  register: published
+
 - name: 기존 예약 작업 확인
   ansible.builtin.command: crontab -l
   environment:
@@ -38,8 +44,9 @@
 - name: 변경 로그 보관 예약
   vars:
     label: happygallery-binlog
+    archive_path: "{{ published.stat.path if published.stat.isreg | default(false) else '$HOME/.local/state/happygallery/binlogs/binlog_archive.py' }}"
     command_line: >-
-      /usr/bin/timeout 270 /usr/bin/python3 -I "$HOME/.local/state/happygallery/binlogs/binlog_archive.py"
+      /usr/bin/timeout 270 /usr/bin/python3 -I "{{ archive_path }}"
       archive --notify 2>&1 | /usr/bin/logger -t happygallery-binlog
     jobs: "{{ schedule.stdout_lines | select('match', '^(?! *#).*binlog_archive[.]py') | list }}"
     marker: "#Ansible: {{ label }}"
@@ -51,7 +58,7 @@
           - schedule.stdout_lines.count(marker) <= 1
           - >-
             (marker not in schedule.stdout_lines and
-             (not jobs or jobs[0] == '*/5 * * * * ' + command_line)) or
+             (not jobs or jobs[0] == '*/' + (binlog_interval_minutes | string) + ' * * * * ' + command_line)) or
             (marker in schedule.stdout_lines and jobs and marker + '\n' + jobs[0] in schedule.stdout)
         fail_msg: 기존 binlog_archive.py 예약 또는 관리 주석을 확인하세요.
 
@@ -68,10 +75,10 @@
         mode: '0600'
         backup: true
 
-    - name: 배포 계정의 5분 주기 작업 관리
+    - name: 배포 계정의 변경 로그 주기 관리
       ansible.builtin.cron:
         name: "{{ label }}"
-        minute: '*/5'
+        minute: "*/{{ binlog_interval_minutes }}"
         job: "{{ command_line }}"
       diff: false
       no_log: true

@@ -63,8 +63,11 @@ def generate(output, environment=None):
     for doc in docs:
         annotations = doc['metadata'].setdefault('annotations', {})
         if doc['kind'] == 'Deployment' and doc['metadata']['name'] == 'app':
-            from sync_host_tools import ANNOTATION, collect, digest
-            annotations[ANNOTATION] = digest(collect(Path(__file__).resolve().parents[1]))
+            from sync_host_tools import ANNOTATION, SETTINGS, collect, digest
+            files = collect(Path(__file__).resolve().parents[1])
+            if SETTINGS not in files:
+                raise ValueError('백업 예약 설정 누락')
+            annotations[ANNOTATION] = digest(files)
         if doc['kind'] in ('Namespace', 'PersistentVolumeClaim', 'StorageClass', 'ClusterIssuer', 'StatefulSet'):
             annotations['argocd.argoproj.io/sync-options'] = 'Prune=false,Delete=false'
         wave = {'app': 0, 'frontend': 5}.get(doc['metadata']['name'], -10)
