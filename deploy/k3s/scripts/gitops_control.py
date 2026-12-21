@@ -11,6 +11,7 @@ from gitops_release import BRANCH, validate
 from schema_guard import barrier_check
 
 REPOSITORY = '/opt/happygallery'
+TOOLS = Path('/usr/local/lib/happygallery/sync_host_tools.py')
 
 
 def git(*args):
@@ -35,6 +36,29 @@ def execute(script, *args, environment, log):
         raise ValueError(f'배포 단계 실패. 서버 로그를 확인하세요: {log.name}')
 
 
+def update_tools(checkout, release, log):
+    # 설치하지 않은 호스트는 기존 systemd 경로를 유지한다.
+    if not TOOLS.is_file():
+        return
+    from sync_host_tools import collect, digest, ROOT
+    files = collect(checkout / 'deploy/k3s')
+    version = digest(files)
+    current = ROOT / 'current'
+    if current.resolve() == ROOT / 'releases' / version and current.is_dir():
+        if digest(collect(current / 'deploy/k3s')) != version:
+            raise ValueError('현재 운영 도구 파일이 변경됐습니다.')
+        print(f'운영 도구 변경 없음: {version}', file=log)
+        return
+    image = f"ghcr.io/ljkhyeong/happygallery-app:{release['source_sha']}@{release['app_digest']}"
+    result = run('sudo', '-n', '--', '/usr/bin/python3', '-I', str(TOOLS),
+                 input=json_text({'image': image, 'files': files}), check=False)
+    if result.stderr:
+        print(result.stderr.strip(), file=log)
+    if result.returncode:
+        raise ValueError(f'운영 도구 전환 실패. 서버 로그를 확인하세요: {log.name}')
+    print(f'운영 도구 전환 완료: {version}', file=log)
+
+
 def handle(phase, release):
     state = Path(os.environ['HOME']) / '.local/state/happygallery'
     cd_state, releases = state / 'cd', state / 'releases'
@@ -45,6 +69,13 @@ def handle(phase, release):
     with locked(cd_state / '.lock'):
         record, active = cd_state / 'gitops-request.json', (releases / 'gitops-active').is_file()
         previous = json.loads(record.read_text()) if record.is_file() and (active or phase != 'prepare') else None
+        if (cd_state / 'recovery.json').exists():
+            from gitops_recovery import recover_phase
+            with locked(releases / '.deploy.lock'):
+                recover_phase(state, phase, release)
+            if phase in ('complete', 'failed'):
+                atomic_write(cd_state / 'recovery-request.json', json_text(release))
+            return
         if active and previous != release:
             raise ValueError('진행 중인 다른 release를 먼저 완료하세요.')
         checkout = cd_state / 'gitops-source'
@@ -65,6 +96,9 @@ def handle(phase, release):
             atomic_write(record, json_text(release))
         elif previous != release:
             raise ValueError('준비한 요청 기록이 없습니다.')
+        if phase == 'failed':
+            # 훅이 끝나야 Argo CD가 최종 실패와 재시도 여부를 확정한다.
+            atomic_write(cd_state / 'recovery-request.json', json_text(release))
         if git('-C', str(checkout), 'rev-parse', 'HEAD') != release['source_sha']:
             raise ValueError('배포 소스가 요청과 다릅니다.')
         if git('-C', str(checkout), 'status', '--porcelain'):
@@ -96,6 +130,8 @@ def handle(phase, release):
                     if image != expected_image:
                         raise ValueError(f'{component} 실제 이미지가 완료한 release와 다릅니다.')
                 execute(scripts / 'verify.sh', 'happy-gallery.com', environment=environment, log=log)
+            if phase == 'complete':
+                update_tools(checkout, release, log)
 
 
 def main():

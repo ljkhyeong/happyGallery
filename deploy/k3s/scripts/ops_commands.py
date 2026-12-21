@@ -61,6 +61,14 @@ def command(name, args):
             raise ValueError('이미지 commit/source label이 다릅니다.')
         if args[2] not in image.get('RepoDigests', []):
             raise ValueError('다운로드한 registry digest가 다릅니다.')
+    elif name == 'unchanged-schema':
+        from schema_guard import require_unchanged_schema
+        require_unchanged_schema('.', *args)
+    elif name == 'backup-window':
+        created, earliest = stamp(args[0]), int(args[1])
+        now = datetime.now(timezone.utc)
+        if not earliest <= created.timestamp() <= now.timestamp():
+            raise ValueError('배포용 백업 생성 시각이 허용 범위를 벗어났습니다.')
     elif name == 'backup-latest':
         names = re.findall(r'^happygallery-\d{8}T\d{6}Z\.recovery\.env$', Path(args[0]).read_text(), re.M)
         if not names:

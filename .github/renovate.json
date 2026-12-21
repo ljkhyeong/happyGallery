@@ -12,12 +12,13 @@
     "before 6am on monday"
   ],
   "minimumReleaseAge": "7 days",
+  "separateMinorPatch": true,
   "dependencyDashboard": {
     "enabled": true
   },
   "prConcurrentLimit": 3,
   "prHourlyLimit": 2,
-  "rebaseWhen": "behind-base-branch",
+  "rebaseWhen": "auto",
   "automerge": false,
   "automergeType": "pr",
   "platformAutomerge": false,
@@ -52,6 +53,7 @@
       "security"
     ],
     "schedule": [],
+    "dependencyDashboardApproval": false,
     "minimumReleaseAge": null,
     "groupName": null,
     "branchTopic": "security-{{{datasource}}}-{{{depNameSanitized}}}",
@@ -59,6 +61,12 @@
     "vulnerabilityFixStrategy": "lowest"
   },
   "packageRules": [
+    {
+      "description": "npm override를 직접 설치하지 않도록 버전 범위와 잠금 파일을 함께 갱신한다.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["overrides"],
+      "rangeStrategy": "bump"
+    },
     {
       "matchManagers": [
         "gradle"
@@ -91,7 +99,7 @@
         "digest"
       ],
       "groupName": "GitHub Actions",
-      "groupSlug": "github-actions"
+      "groupSlug": "github-actions-{{updateType}}"
     },
     {
       "matchDatasources": [
@@ -109,14 +117,55 @@
       "allowedVersions": "/^(22|24|26|28|30)(?:[.-]|$)/"
     },
     {
+      "description": "일반 Java·npm 정식 패치는 매주 CI 통과 후 병합한다.",
+      "matchManagers": ["gradle", "npm"],
+      "matchUpdateTypes": ["patch"],
+      "matchCurrentVersion": "/^[1-9][0-9]*[.][0-9]+[.][0-9]+([.]Final)?$/",
+      "automerge": true
+    },
+    {
+      "description": "Docker 태그를 유지하는 digest 고정과 갱신은 매주 CI 통과 후 병합한다.",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "automerge": true
+    },
+    {
+      "description": "빌드·테스트와 운영 이미지의 패치는 전체 CI 후 자동 병합한다.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["eclipse-temurin", "node", "nginx", "mysql", "redis", "prom/prometheus", "prom/alertmanager", "grafana/grafana"],
+      "matchUpdateTypes": ["patch"],
+      "automerge": true
+    },
+    {
+      "description": "운영 인프라는 구성 요소별로 분리하고 한국 시간 00~04시에만 병합한다.",
+      "matchDatasources": ["docker"],
+      "matchFileNames": ["deploy/k3s/base/{mysql,redis,prometheus,alertmanager,grafana}.yaml"],
+      "matchUpdateTypes": ["pinDigest", "digest", "patch"],
+      "groupName": null,
+      "branchTopic": "infra-{{{depNameSanitized}}}-{{updateType}}",
+      "automergeSchedule": ["* 0-3 * * *"]
+    },
+    {
+      "description": "보안 갱신에는 일반 자동병합 규칙을 적용하지 않는다.",
+      "matchJsonata": ["$exists(vulnerabilityFixVersion) or isVulnerabilityAlert = true"],
+      "automerge": false
+    },
+    {
+      "description": "심각도와 수정 버전이 확인된 운영 이미지 보안 패치는 출시 대기를 생략한다.",
+      "matchDatasources": ["docker"],
+      "matchFileNames": ["deploy/k3s/base/{mysql,redis,prometheus,alertmanager,grafana}.yaml"],
+      "matchUpdateTypes": ["patch"],
+      "matchJsonata": ["($exists(vulnerabilityFixVersion) or isVulnerabilityAlert = true) and $uppercase(vulnerabilitySeverity) in ['HIGH', 'CRITICAL']"],
+      "branchTopic": "security-infra-{{{depNameSanitized}}}",
+      "minimumReleaseAge": null,
+      "schedule": [],
+      "automerge": true
+    },
+    {
       "description": "확인된 취약점의 Java/npm 패치만 CI와 변경 범위 검사 후 자동 병합한다.",
-      "matchManagers": [
-        "gradle",
-        "npm"
-      ],
-      "matchUpdateTypes": [
-        "patch"
-      ],
+      "matchManagers": ["gradle", "npm"],
+      "matchUpdateTypes": ["patch"],
+      "matchCurrentVersion": "/^[1-9][0-9]*[.][0-9]+[.][0-9]+([.]Final)?$/",
       "matchJsonata": [
         "($exists(vulnerabilityFixVersion) or isVulnerabilityAlert = true) and $uppercase(vulnerabilitySeverity) in ['HIGH', 'CRITICAL']"
       ],
@@ -124,21 +173,55 @@
       "automerge": true
     },
     {
-      "description": "배포 기반 구성·워크플로·빌드 도구·Python 도구는 검토 후 병합한다.",
-      "matchManagers": [
-        "dockerfile",
-        "docker-compose",
-        "kubernetes",
-        "kustomize",
-        "github-actions",
-        "gradle-wrapper",
-        "pip_requirements"
-      ],
+      "description": "0.x 패치는 자동병합할 정식 패치 PR과 섞지 않는다.",
+      "matchManagers": ["gradle", "npm"],
+      "matchUpdateTypes": ["patch"],
+      "matchCurrentVersion": "/^v?0[.]/",
+      "groupName": null,
       "automerge": false
     },
     {
-      "description": "0.x 버전은 패치도 호환성을 보장하지 않으므로 검토한다.",
-      "matchCurrentVersion": "<1.0.0",
+      "description": "마이너는 매월 1일에 제안한다.",
+      "matchUpdateTypes": ["minor"],
+      "schedule": ["* * 1 * *"],
+      "automerge": false
+    },
+    {
+      "description": "Spring Boot 플러그인과 BOM, 영속성 프레임워크는 주간 패치도 수동 병합한다.",
+      "matchManagers": ["gradle"],
+      "matchPackageNames": [
+        "org.springframework.boot",
+        "org.springframework.boot:**",
+        "org.hibernate:**",
+        "org.hibernate.orm:**",
+        "org.springframework.data:spring-data-jpa",
+        "org.mybatis:**",
+        "org.mybatis.spring.boot:**"
+      ],
+      "groupName": "Spring Boot 및 영속성",
+      "groupSlug": "spring-persistence",
+      "automerge": false
+    },
+    {
+      "description": "Spring Boot와 영속성 프레임워크의 마이너는 분기 첫날에 제안한다.",
+      "matchUpdateTypes": ["minor"],
+      "matchJsonata": ["groupSlug = 'spring-persistence'"],
+      "schedule": ["* * 1 1,4,7,10 *"]
+    },
+    {
+      "description": "Springdoc과 Swagger는 함께 검토하고 Orval은 별도 PR에서 생성 결과를 확인한다.",
+      "matchPackageNames": ["org.springdoc:**", "io.swagger.core.v3:**", "orval", "@orval/**"],
+      "groupName": "API 생성 도구 {{manager}}",
+      "groupSlug": "api-tools-{{manager}}",
+      "separateMinorPatch": false,
+      "schedule": ["* * 1 * *"],
+      "automerge": false
+    },
+    {
+      "description": "메이저는 분기별로 Dashboard에서 승인한 뒤 PR을 생성한다.",
+      "matchUpdateTypes": ["major"],
+      "schedule": ["* * 1 1,4,7,10 *"],
+      "dependencyDashboardApproval": true,
       "automerge": false
     }
   ],

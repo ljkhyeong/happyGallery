@@ -82,11 +82,35 @@ export interface UpdateEventRequest {
 }
 
 export type DeleteAdminEventParams = {
-/**
- * @minimum 0
- */
-expectedVersion: number;
+  /** @minimum 0 */
+  expectedVersion: number;
 };
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export const getListAdminEventsUrl = () => {
 
@@ -96,7 +120,7 @@ export const getListAdminEventsUrl = () => {
   return `/api/v1/admin/events`
 }
 
-export const listAdminEvents = async ( options?: RequestInit): Promise<EventResponse[]> => {
+export const listAdminEvents = async ( options?: Parameters<typeof generatedApiClient>[1]): Promise<EventResponse[]> => {
 
   return generatedApiClient<EventResponse[]>(getListAdminEventsUrl(),
   {
@@ -117,14 +141,12 @@ export const getCreateAdminEventUrl = () => {
   return `/api/v1/admin/events`
 }
 
-export const createAdminEvent = async (createEventRequest: CreateEventRequest, options?: RequestInit): Promise<EventResponse> => {
+export const createAdminEvent = async (createEventRequest: CreateEventRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<EventResponse> => {
 
   return generatedApiClient<EventResponse>(getCreateAdminEventUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(createEventRequest)
+    ...jsonRequestOptions('POST', createEventRequest, options?.headers)
   }
 );}
 
@@ -147,7 +169,7 @@ export const getDeleteAdminEventUrl = (id: number,
 }
 
 export const deleteAdminEvent = async (id: number,
-    params: DeleteAdminEventParams, options?: RequestInit): Promise<void> => {
+    params: DeleteAdminEventParams, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getDeleteAdminEventUrl(id,params),
   {
@@ -168,7 +190,7 @@ export const getGetAdminEventUrl = (id: number,) => {
   return `/api/v1/admin/events/${id}`
 }
 
-export const getAdminEvent = async (id: number, options?: RequestInit): Promise<EventResponse> => {
+export const getAdminEvent = async (id: number, options?: Parameters<typeof generatedApiClient>[1]): Promise<EventResponse> => {
 
   return generatedApiClient<EventResponse>(getGetAdminEventUrl(id),
   {
@@ -190,13 +212,11 @@ export const getUpdateAdminEventUrl = (id: number,) => {
 }
 
 export const updateAdminEvent = async (id: number,
-    updateEventRequest: UpdateEventRequest, options?: RequestInit): Promise<EventResponse> => {
+    updateEventRequest: UpdateEventRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<EventResponse> => {
 
   return generatedApiClient<EventResponse>(getUpdateAdminEventUrl(id),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateEventRequest)
+    ...jsonRequestOptions('PUT', updateEventRequest, options?.headers)
   }
 );}

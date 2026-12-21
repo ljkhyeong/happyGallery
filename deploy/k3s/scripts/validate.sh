@@ -22,6 +22,15 @@ FRONTEND_IMAGE_DIGEST=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 IMAGE_TAG=0123456789abcdef0123456789abcdef01234567 \
     "$SCRIPT_DIR/render-manifests.sh" "$rendered"
 
+if [ -n "${CI_MANIFEST_DIR:-}" ]; then
+    # GitOps 전용 PreSync·PostSync·SyncFail Job까지 동일한 렌더러로 검사한다.
+    GITHUB_SHA=0123456789abcdef0123456789abcdef01234567 \
+    ACME_EMAIL=ops@example.com \
+    APP_REGISTRY_DIGEST=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+    FRONTEND_REGISTRY_DIGEST=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \
+        python3 "$SCRIPT_DIR/gitops_release.py" "$CI_MANIFEST_DIR"
+fi
+
 runtime_references="$tmp_dir/runtime-image-references.tsv"
 runtime_metadata="$tmp_dir/runtime-images.env"
 runtime_inventory="$tmp_dir/runtime-image-inventory.tsv"
@@ -197,9 +206,12 @@ if grep -Eq 'CONFIRM_RESTORED_(PAYMENT|NOTIFICATION|PRIVACY_REQUEST)_RECONCILIAT
     "$SCRIPT_DIR/activate-restored-release.sh"; then
     die "복원 대사 확인이 backup이 아닌 IMAGE_TAG에만 결합되어 있습니다."
 fi
-grep -q 'runtime_key_id.*expected_key_id' "$SCRIPT_DIR/restore-recovery-backup.sh" \
+for consumer in restore-recovery-backup.sh prepare-cd-backup.sh; do
+    grep -q 'verify_runtime_keyring ' "$SCRIPT_DIR/$consumer" || die "$consumer 키 검증이 없습니다."
+done
+grep -q 'runtime_key_id.*expected_key_id' "$SCRIPT_DIR/common.sh" \
     || die "복구 진입점이 runtime 암호화 키 ID를 확인하지 않습니다."
-grep -q 'runtime_rotation_phase.*expected_rotation_phase' "$SCRIPT_DIR/restore-recovery-backup.sh" \
+grep -q 'runtime_rotation_phase.*expected_rotation_phase' "$SCRIPT_DIR/common.sh" \
     || die "복구 진입점이 키 회전 단계를 확인하지 않습니다."
 grep -q 'verify_checksum.*images_archive' "$SCRIPT_DIR/restore-recovery-backup.sh" \
     || die "복구 진입점이 이미지 archive 무결성을 선검증하지 않습니다."
@@ -233,5 +245,9 @@ bash "$SCRIPT_DIR/tests/create-secrets-allowlist-test.sh"
 ddns_rendered="$tmp_dir/ddns.yaml"
 kube kustomize "$DEPLOY_DIR/addons/cloudflare-ddns" > "$ddns_rendered"
 python3 "$SCRIPT_DIR/validate_manifests.py" ddns "$ddns_rendered"
+
+if [ -n "${CI_MANIFEST_DIR:-}" ]; then
+    cp "$ddns_rendered" "$CI_MANIFEST_DIR/ddns.yaml"
+fi
 
 info "k3s manifest와 운영 스크립트 검증 완료"

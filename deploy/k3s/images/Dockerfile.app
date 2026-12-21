@@ -1,7 +1,4 @@
-FROM eclipse-temurin:25-jre-alpine AS os-updates
-RUN apk upgrade --no-cache
-
-FROM os-updates
+FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
 
 ARG APP_JAR
@@ -11,5 +8,8 @@ COPY --chown=10001:10001 --chmod=0440 ${APP_JAR} /app/app.jar
 
 ENV HOME=/tmp
 EXPOSE 8080 8081
+
+FROM runtime AS os-updates
+RUN apk upgrade --no-cache
 USER 10001:10001
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

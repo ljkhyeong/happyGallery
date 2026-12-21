@@ -37,6 +37,7 @@ const sharedWebServer = {
   command: `npm run dev -- --host 127.0.0.1 --port ${frontendPort}`,
   env: {
     ...process.env,
+    PLAYWRIGHT_VITE_CACHE: `node_modules/.vite-playwright-${frontendPort}`,
     INTERNAL_API_ORIGIN: ssrUpstreamOrigin,
     VITE_API_TARGET: ssrUpstreamOrigin,
     VITE_TOSS_CLIENT_KEY: process.env.VITE_TOSS_CLIENT_KEY ?? "test_ck_e2e",
@@ -52,6 +53,7 @@ const mfaWebServer = {
   command: `npm run dev -- --host 127.0.0.1 --port ${mfaFrontendPort}`,
   env: {
     ...process.env,
+    PLAYWRIGHT_VITE_CACHE: `node_modules/.vite-playwright-${mfaFrontendPort}`,
     INTERNAL_API_ORIGIN: ssrUpstreamOrigin,
     VITE_API_TARGET: ssrUpstreamOrigin,
     VITE_TOSS_CLIENT_KEY: process.env.VITE_TOSS_CLIENT_KEY ?? "test_ck_e2e",

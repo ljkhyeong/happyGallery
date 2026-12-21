@@ -12,6 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gitops_control as control
 import gitops_release as release
+import sync_host_tools as tools
 import publish_gitops as publication
 from ops_common import documents, git
 
@@ -70,16 +71,26 @@ class GitopsFlowTest(unittest.TestCase):
             if args[0] == 'show':
                 return json.dumps(self.release)
             return SHA if 'rev-parse' in args else ''
-        with patch.dict(os.environ, {'HOME': str(self.root)}), patch.object(control, 'git', command):
+        with patch.dict(os.environ, {'HOME': str(self.root)}), patch.object(control, 'git', command), \
+             patch.object(control, 'update_tools') as update:
             control.handle('prepare', self.release)
             calls.clear()
             control.handle('prepare', self.release)
             self.assertFalse(any(args[0] == 'fetch' for args in calls))
             with self.assertRaises(ValueError):
                 control.handle('prepare', {**self.release, 'source_sha': 'e' * 40})
+            request = state / 'cd/recovery-request.json'
+            self.assertFalse(request.exists())
             control.handle('failed', self.release)
+            self.assertEqual(self.release, json.loads(request.read_text()))
             self.assertTrue((state / 'releases/gitops-active').is_file())
+            update.assert_not_called()
+            with patch.object(control, 'execute', side_effect=ValueError('검증 실패')):
+                with self.assertRaisesRegex(ValueError, '검증 실패'):
+                    control.handle('complete', self.release)
+            update.assert_not_called()
             control.handle('complete', self.release)
+            update.assert_called_once()
             self.assertFalse((state / 'releases/gitops-active').exists())
             self.assertEqual(['resume', 'failed', 'complete'], (state / 'releases/phases').read_text().splitlines())
 
@@ -118,6 +129,9 @@ class GitopsFlowTest(unittest.TestCase):
         generated = release.generate(self.root, env)
         docs = documents(self.root / 'manifests.yaml')
         self.assertFalse(any(doc['kind'] == 'Secret' for doc in docs))
+        app = next(doc for doc in docs if doc['kind'] == 'Deployment' and doc['metadata']['name'] == 'app')
+        self.assertEqual(tools.digest(tools.collect(Path(__file__).resolve().parents[2])),
+                         app['metadata']['annotations'].pop(tools.ANNOTATION))
         for doc in docs:
             annotations = doc['metadata'].get('annotations', {})
             if doc['kind'] in ('Namespace', 'PersistentVolumeClaim', 'StorageClass', 'ClusterIssuer', 'StatefulSet'):

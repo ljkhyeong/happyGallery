@@ -1,0 +1,2 @@
+# root 소유 설치기만 허용한다. 배포 계정이 쓸 수 있는 경로는 지정하지 않는다.
+ronaldo ALL=(root) NOPASSWD: /usr/bin/python3 -I /usr/local/lib/happygallery/sync_host_tools.py

@@ -225,6 +225,32 @@ export interface PreparePaymentResponse {
   statusToken: string | null;
 }
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
+
 export const getConfirmPaymentUrl = () => {
 
 
@@ -233,14 +259,12 @@ export const getConfirmPaymentUrl = () => {
   return `/api/v1/payments/confirm`
 }
 
-export const confirmPayment = async (confirmPaymentRequest: ConfirmPaymentRequest, options?: RequestInit): Promise<ConfirmPaymentResponse> => {
+export const confirmPayment = async (confirmPaymentRequest: ConfirmPaymentRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<ConfirmPaymentResponse> => {
 
   return generatedApiClient<ConfirmPaymentResponse>(getConfirmPaymentUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(confirmPaymentRequest)
+    ...jsonRequestOptions('POST', confirmPaymentRequest, options?.headers)
   }
 );}
 
@@ -254,14 +278,12 @@ export const getPreparePaymentUrl = () => {
   return `/api/v1/payments/prepare`
 }
 
-export const preparePayment = async (preparePaymentRequest: PreparePaymentRequest, options?: RequestInit): Promise<PreparePaymentResponse> => {
+export const preparePayment = async (preparePaymentRequest: PreparePaymentRequest, options?: Parameters<typeof generatedApiClient>[1]): Promise<PreparePaymentResponse> => {
 
   return generatedApiClient<PreparePaymentResponse>(getPreparePaymentUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(preparePaymentRequest)
+    ...jsonRequestOptions('POST', preparePaymentRequest, options?.headers)
   }
 );}
 
@@ -275,7 +297,7 @@ export const getAbandonPaymentUrl = (orderId: string,) => {
   return `/api/v1/payments/${orderId}/abandon`
 }
 
-export const abandonPayment = async (orderId: string, options?: RequestInit): Promise<void> => {
+export const abandonPayment = async (orderId: string, options?: Parameters<typeof generatedApiClient>[1]): Promise<void> => {
 
   return generatedApiClient<void>(getAbandonPaymentUrl(orderId),
   {

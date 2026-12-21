@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { clearSsrUpstreamFixtures, replaceSsrUpstreamFixtures, ssrApiFixture } from "./ssr-upstream-fixture";
-import { fulfillJson, installCsrfCookie, seedAdminSession } from "./mock-support";
+import { openCustomerPage, fulfillJson, installCsrfCookie, seedAdminSession } from "./mock-support";
 
 const details = { organization: "단체 수업 기관", contactName: "김담당", phone: "01012345678", email: null,
   headcount: 20, preferredSchedule: "10월 평일 오전", location: "기관 강당", classInterest: "레진아트", message: null };
@@ -46,7 +46,7 @@ for (const member of [false, true]) {
       if (path.endsWith("/page")) return fulfillJson(route, { content: [], hasMore: false, nextCursor: null });
       return fulfillJson(route, []);
     });
-    await page.goto("/group-classes");
+    await openCustomerPage(page, "/group-classes");
     await page.getByRole("button", { name: "단체 수업 문의 접수", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     const form = page.locator("#group-inquiry-form");

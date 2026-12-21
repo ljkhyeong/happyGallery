@@ -1,5 +1,5 @@
 plugins {
-	id 'org.springframework.boot' version '4.1.2' apply false
+	id 'org.springframework.boot' version '4.2.0' apply false
 	id 'io.spring.dependency-management' version '1.1.7' apply false
 }
 
@@ -23,8 +23,6 @@ subprojects {
 	ext['httpcore5.version'] = '5.4.3'
 	ext['tomcat.version'] = '11.0.25'
 	ext['netty.version'] = '4.2.17.Final'
-	// CVE-2026-47884: spring-webmvc 수정판이 들어간 Spring Framework 패치 버전으로 맞춘다.
-	ext['spring-framework.version'] = '7.0.9'
 	// CVE-2026-68497·89407·89425·91776·91777: Jackson 2·3의 관련 모듈을 수정 버전으로 함께 맞춘다.
 	ext['jackson-2-bom.version'] = '2.21.7'
 	ext['jackson-bom.version'] = '3.1.7'
@@ -39,7 +37,7 @@ subprojects {
 	// 스프링 부트 족보 가져오기
 	dependencyManagement {
 		imports {
-			mavenBom "org.springframework.boot:spring-boot-dependencies:4.1.2"
+			mavenBom "org.springframework.boot:spring-boot-dependencies:4.2.0"
 		}
 	}
 
@@ -47,6 +45,17 @@ subprojects {
 	// boot 플러그인이 없는 모듈에도 -parameters 를 명시적으로 켠다.
 	tasks.withType(JavaCompile).configureEach {
 		options.compilerArgs << '-parameters'
+	}
+
+	// CI에서 빌드·테스트를 시작하기 전에 테스트 픽스처와 애노테이션 처리기까지 준비한다.
+	tasks.register('resolveCiDependencies') {
+		doLast {
+			sourceSets.each { source ->
+				configurations[source.compileClasspathConfigurationName].resolve()
+				configurations[source.runtimeClasspathConfigurationName].resolve()
+				configurations[source.annotationProcessorConfigurationName].resolve()
+			}
+		}
 	}
 
 	tasks.named('test') {

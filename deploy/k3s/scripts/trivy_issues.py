@@ -1,4 +1,4 @@
-"""정기 이미지 검사의 미해결 발견사항과 검사 장애를 GitHub 이슈로 추적한다."""
+"""정기 이미지·npm 검사의 미해결 발견사항과 검사 장애를 GitHub 이슈로 추적한다."""
 import argparse
 import base64
 import hashlib
@@ -9,13 +9,18 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import zlib
+from collections import Counter
 
 
 REPOSITORY = 'ljkhyeong/happyGallery'
 COMPONENTS = {'backend': 'app', 'frontend': 'frontend'}
-RANK = {'HIGH': 1, 'CRITICAL': 2}
+IMAGE_LEVELS = ('HIGH', 'CRITICAL')
+RANK = {level: rank for rank, level in enumerate(('INFO', 'LOW', 'MODERATE', *IMAGE_LEVELS))}
+STATE_CHUNK = 40000
 PREFIX = '<!-- happygallery-trivy-'
-TITLES = {'findings': '[보안 검사] 운영 후보 이미지의 미해결 취약점',
+TITLES = {'audit': '[보안 검사] 프론트엔드 npm 의존성 취약점',
+          'findings': '[보안 검사] GitOps·후보 이미지의 미해결 취약점',
           'errors': '[보안 검사] 정기 이미지 검사 미완료'}
 
 
@@ -28,35 +33,55 @@ def key(*values):
     return hashlib.sha256(json.dumps(values, ensure_ascii=True).encode()).hexdigest()
 
 
+def redact(report):
+    # 원문이나 해당 소스 줄이 artifact에 포함되지 않도록 탐지 규칙과 등급만 보관한다.
+    if report.exists():
+        raw = report.read_text()
+        report.unlink()
+        data = json.loads(raw)
+        # 이미지 환경 변수와 빌드 이력은 검사 결과 요약에 필요하지 않다.
+        if isinstance(data.get('Metadata'), dict):
+            data['Metadata'] = {'OS': data['Metadata'].get('OS')}
+        for result in data.get('Results') or []:
+            if result.get('Secrets'):
+                result['Secrets'] = [{'Severity': item['Severity'], 'RuleID': item['RuleID']}
+                                     for item in result['Secrets']]
+        report.write_text(json.dumps(data))
+
+
 def record(folder, env):
+    for name in COMPONENTS:
+        redact(Path(folder) / f'trivy-{name}.json')
     status = {name: env.get(name.upper() + '_OUTCOME', 'skipped') for name in COMPONENTS}
     data = {'schema': 1, 'source_sha': env['GITHUB_SHA'], 'run_id': env['GITHUB_RUN_ID'],
             'outcomes': status}
     (Path(folder) / 'trivy-scan-status.json').write_text(json.dumps(data))
 
 
-def inspect_reports(folder, env):
+def inspect_reports(folder, env, expected=None, revision=None):
+    if expected is None:
+        expected = {name: f'happygallery-{image}:candidate' for name, image in COMPONENTS.items()}
     findings, errors = {}, {}
     try:
         status = json.loads((folder / 'trivy-scan-status.json').read_text())
         if (status.get('schema') != 1 or status.get('source_sha') != env['GITHUB_SHA'] or
-                status.get('run_id') != env['GITHUB_RUN_ID']):
+                status.get('run_id') != env['GITHUB_RUN_ID'] or status.get('revision') != revision):
             raise ValueError('검사 출처 불일치')
     except (OSError, ValueError, AttributeError):
         return {}, {'status': '이번 실행의 검사 상태 기록이 없거나 유효하지 않습니다.'}
 
-    for name, image in COMPONENTS.items():
+    for name, image in expected.items():
         try:
             report = json.loads((folder / f'trivy-{name}.json').read_text())
             if (report.get('SchemaVersion') != 2 or report.get('ArtifactType') != 'container_image' or
-                    report.get('ArtifactName') != f'happygallery-{image}:candidate' or
+                    report.get('ArtifactName') != image or
                     not isinstance(report.get('Metadata'), dict) or not isinstance(report.get('Results'), list)):
                 raise ValueError('보고서 형식 오류')
             entries = {}
             for result in report['Results']:
                 for finding in result.get('Vulnerabilities') or []:
                     severity = finding['Severity']
-                    if severity not in RANK:
+                    if severity not in IMAGE_LEVELS:
                         continue
                     package, cve = finding['PkgName'], finding['VulnerabilityID']
                     identity = key(name, 'vulnerability', result.get('Type', ''), package, cve)
@@ -73,7 +98,7 @@ def inspect_reports(folder, env):
                     entries[identity] = item
                 for finding in result.get('Secrets') or []:
                     severity = finding['Severity']
-                    if severity not in RANK:
+                    if severity not in IMAGE_LEVELS:
                         continue
                     rule = finding['RuleID']
                     identity = key(name, 'secret', rule)
@@ -90,11 +115,11 @@ def inspect_reports(folder, env):
             outcome = status['outcomes'].get(name)
             if outcome not in ('success', 'failure') or (outcome == 'failure' and not entries):
                 errors[name] = f'{name}: 검사 실행이 실패했거나 완료되지 않았습니다.'
+            for entry in entries.values():
+                entry['image'] = name
             findings.update(entries)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             errors[name] = f'{name}: 보고서가 없거나 형식이 유효하지 않습니다.'
-    if len(findings) > 200:
-        errors['size'] = '발견사항이 200개를 넘어 자동 이슈 요약을 중단합니다. 원본 보고서에서 확인하세요.'
     return findings, errors
 
 
@@ -118,12 +143,36 @@ class GitHub:
                 issue.get('user', {}).get('login') == 'github-actions[bot]']
 
 
-def previous(issue):
-    match = re.search(r'<!-- happygallery-trivy-state:([A-Za-z0-9+/=]+) -->', issue.get('body') or '')
+def encode_state(state):
+    raw = json.dumps(state, sort_keys=True, separators=(',', ':')).encode()
+    return base64.b64encode(zlib.compress(raw)).decode()
+
+
+def previous(issue, api=None):
+    match = re.search(r'<!-- happygallery-trivy-state:(z:)?([A-Za-z0-9+/=]+) -->', issue.get('body') or '')
     if not match:
         raise ValueError('기존 자동 이슈의 상태 기록이 없어 갱신·종료를 중단합니다.')
-    state = json.loads(base64.b64decode(match[1], validate=True))
-    if (not isinstance(state, dict) or state.get('schema') != 1 or not isinstance(state.get('items'), dict) or
+    raw = base64.b64decode(match[2], validate=True)
+    try:
+        # 기존 이슈는 압축하지 않은 JSON을 사용한다.
+        state = json.loads(zlib.decompress(raw) if match[1] else raw)
+        if isinstance(state, dict) and state.get('schema') == 2:
+            chunks = []
+            for number in state['comments']:
+                if type(number) is not int:
+                    raise ValueError('상태 댓글 번호가 유효하지 않습니다.')
+                comment = api.api(f'issues/comments/{number}')
+                part = re.search(r'<!-- happygallery-trivy-part:([A-Za-z0-9+/=]+) -->', comment['body'])
+                if not part or comment['issue_url'].split('/')[-1] != str(issue['number']):
+                    raise ValueError('상태 댓글이 유효하지 않습니다.')
+                chunks.append(part[1])
+            encoded = ''.join(chunks)
+            if hashlib.sha256(encoded.encode()).hexdigest() != state['digest']:
+                raise ValueError('상태 댓글의 내용이 변경됐습니다.')
+            state['items'] = json.loads(zlib.decompress(base64.b64decode(encoded, validate=True)))
+    except (zlib.error, KeyError, TypeError) as error:
+        raise ValueError('자동 이슈의 상태 기록을 읽을 수 없습니다.') from error
+    if (not isinstance(state, dict) or state.get('schema') not in (1, 2) or not isinstance(state.get('items'), dict) or
             not isinstance(state.get('run_number'), int)):
         raise ValueError('기존 자동 이슈의 상태 기록이 유효하지 않습니다.')
     for identity, item in state['items'].items():
@@ -134,21 +183,51 @@ def previous(issue):
 
 
 def update_issue(api, issue, kind, items, observation, details):
-    old = previous(issue)['items'] if issue else {}
+    prior = observation['prior'].get(kind, {})
+    old = prior.get('items', {})
     new = {identity: {'severity': item['severity'], 'count': item['count']} for identity, item in items.items()}
-    notify = any(identity not in old or RANK[item['severity']] > RANK[old[identity]['severity']] or
-                 item['count'] > old[identity]['count'] for identity, item in new.items())
+    added = new.keys() - old.keys()
+    increased = {key for key in new.keys() & old.keys()
+                 if RANK[new[key]['severity']] > RANK[old[key]['severity']] or new[key]['count'] > old[key]['count']}
+    notify = bool(added or increased)
+    if kind == 'findings' and items:
+        details = (f"직전 유효 검사 대비 신규 {len(added)}건 · 증가 {len(increased)}건 · "
+                   f"기존 유지 {len(new) - len(added) - len(increased)}건 · 해소 {len(old.keys() - new.keys())}건\n\n"
+                   + details)
     state = {'schema': 1, 'run_number': observation['run_number'], 'items': new}
-    encoded = base64.b64encode(json.dumps(state).encode()).decode()
+    encoded = encode_state(state)
+    scope = ('frontend/package-lock.json 기준입니다.' if kind == 'audit' else
+             'GitOps 선언과 후보 이미지 기준입니다. 실행 중인 Pod는 별도로 확인하세요.')
     body = (f'{PREFIX}{kind}:v1 -->\n'
-            '이 이슈는 정기 Security Scan이 관리합니다. 후보 이미지 기준이며 운영 이미지의 안전 여부를 보증하지 않습니다.\n\n'
+            f'이 이슈는 정기 Security Scan이 관리합니다. {scope}\n\n'
             + (details if items else '최신 검사에서 이 항목이 해소됐습니다.')
-            + '\n\n' + observation['text'] + f'\n\n<!-- happygallery-trivy-state:{encoded} -->')
+            + '\n\n' + observation['text'])
+    created = False
+    if len(encoded) > STATE_CHUNK:
+        # 댓글을 모두 저장한 뒤에만 본문의 참조를 교체한다.
+        if not issue:
+            initial = encode_state({**state, 'items': {}})
+            issue = api.api('issues', 'POST', {'title': TITLES[kind], 'body':
+                            body + f'\n\n상태 저장 중입니다.\n<!-- happygallery-trivy-state:z:{initial} -->'})
+            created = True
+        payload = encode_state(new)
+        digest = hashlib.sha256(payload.encode()).hexdigest()
+        comments = prior.get('comments', []) if prior.get('digest') == digest else []
+        if not comments:
+            for start in range(0, len(payload), STATE_CHUNK):
+                chunk = payload[start:start + STATE_CHUNK]
+                comment = api.api(f'issues/{issue["number"]}/comments', 'POST',
+                                  {'body': f'자동 비교용 상태 {len(comments) + 1} (수정·삭제 금지)\n'
+                                           f'<!-- happygallery-trivy-part:{chunk} -->'})
+                comments.append(comment['id'])
+        encoded = encode_state({'schema': 2, 'run_number': state['run_number'],
+                                'comments': comments, 'digest': digest})
+    body += f'\n\n<!-- happygallery-trivy-state:z:{encoded} -->'
     if not items:
         if issue:
             if issue['state'] == 'open':
                 api.api(f'issues/{issue["number"]}/comments', 'POST',
-                        {'body': '두 후보 이미지의 검사가 정상 완료되어 이 항목을 종료합니다. 운영 배포 완료를 의미하지 않습니다.\n\n' + observation['text']})
+                        {'body': '해당 검사가 정상 완료되어 이 항목을 종료합니다. 운영 배포 완료를 의미하지 않습니다.\n\n' + observation['text']})
             # 종료 시에도 최신 실행 번호를 보존해 이전 검사 재시도의 재개방을 막는다.
             api.api(f'issues/{issue["number"]}', 'PATCH', {'body': body, 'state': 'closed', 'state_reason': 'completed'})
         return
@@ -156,12 +235,78 @@ def update_issue(api, issue, kind, items, observation, details):
         api.api('issues', 'POST', {'title': TITLES[kind], 'body': body})
     else:
         api.api(f'issues/{issue["number"]}', 'PATCH', {'body': body, 'state': 'open'})
-        if notify or issue['state'] == 'closed':
+        if not created and (notify or issue['state'] == 'closed'):
             api.api(f'issues/{issue["number"]}/comments', 'POST',
                     {'body': '새 발견사항·심각도 상승·재발을 확인했습니다. 최신 내용은 이슈 본문을 확인하세요.\n\n' + observation['text']})
 
 
-def synchronize(api, folder, env):
+def summarize(findings):
+    counts = Counter((item['image'], item['severity']) for item in findings.values())
+    totals = Counter(item['severity'] for item in findings.values())
+    lines = [f"전체 {len(findings)}개 (OS 지원 종료 포함)", '',
+             '| 이미지 | CRITICAL | HIGH |', '| --- | ---: | ---: |']
+    for image in sorted({item['image'] for item in findings.values()}):
+        lines.append(f"| {cell(image)} | {counts[image, 'CRITICAL']} | {counts[image, 'HIGH']} |")
+    lines.extend([f"| 합계 | {totals['CRITICAL']} | {totals['HIGH']} |", '',
+                  '| 이미지 | 발견 항목 | 패키지·규칙 | 설치 버전 | 수정 버전·조치 | 심각도 | 건수 |',
+                  '| --- | --- | --- | --- | --- | --- | --- |'])
+    size = 0
+    ordered = sorted(findings.values(), key=lambda item: (-RANK[item['severity']], item['detail']))
+    for index, item in enumerate(ordered):
+        row = f"| {item['detail']} | {item['severity']} | {item['count']} |"
+        size += len(row.encode()) + 1
+        if index == 100 or size > 18000:
+            lines.append('\n일부 항목만 표시합니다. 전체 결과는 실행 보고서에서 확인하세요.')
+            break
+        lines.append(row)
+    return '\n'.join(lines)
+
+
+def audit_findings(folder, result):
+    report = json.loads((folder / 'npm-audit.json').read_text())
+    if not isinstance(report, dict):
+        raise ValueError('npm 감사 보고서가 유효하지 않습니다.')
+    packages = report.get('vulnerabilities')
+    if report.get('auditReportVersion') != 2 or 'error' in report or not isinstance(packages, dict):
+        raise ValueError('npm 감사 보고서가 유효하지 않습니다.')
+    counts = Counter()
+    items = {}
+    for name, package in packages.items():
+        severity = package['severity'].upper()
+        if (severity not in RANK or package['name'] != name
+                or not isinstance(package['via'], list) or not package['via']):
+            raise ValueError('npm 패키지 정보가 유효하지 않습니다.')
+        counts[severity] += 1
+        # 간접 영향은 패키지 합계에 포함하고, 알림은 실제 권고별로 비교한다.
+        for advisory in package['via']:
+            if isinstance(advisory, str):
+                continue
+            level = advisory['severity'].upper()
+            if level not in RANK:
+                raise ValueError('npm 보안 권고의 심각도가 유효하지 않습니다.')
+            identity = key('npm', name, advisory['source'])
+            items[identity] = {'severity': level, 'count': 1,
+                               'detail': f"| {level} | {cell(name)} | {cell(advisory['range'])} | {cell(advisory['url'])} |"}
+    summary = report['metadata']['vulnerabilities']
+    expected = 'failure' if counts['HIGH'] or counts['CRITICAL'] else 'success'
+    if (result != expected or summary['total'] != len(packages) or (packages and not items)
+            or any(summary[level.lower()] != counts[level] for level in RANK)):
+        raise ValueError('npm 감사 결과와 집계가 일치하지 않아 기존 이슈를 보존합니다.')
+    totals = ' · '.join(f'{level} {counts[level]}' for level in reversed(RANK))
+    lines = [f'간접 영향 포함 {len(packages)}개 패키지 ({totals})', '',
+             '| 심각도 | 패키지 | 영향 버전 | 보안 권고 |', '| --- | --- | --- | --- |']
+    ordered = sorted(items.values(), key=lambda item: (-RANK[item['severity']], item['detail']))
+    size = 0
+    for item in ordered:
+        size += len(item['detail'].encode()) + 1
+        if size > 18000:
+            lines.append('\n전체 권고는 실행 보고서에서 확인하세요.')
+            break
+        lines.append(item['detail'])
+    return items, '\n'.join(lines)
+
+
+def synchronize(api, folder, env, audit=False):
     if (env.get('GITHUB_REPOSITORY') != REPOSITORY or env.get('GITHUB_REF') != 'refs/heads/main' or
             env.get('GITHUB_EVENT_NAME') not in ('schedule', 'workflow_dispatch')):
         raise ValueError('정식 저장소 main의 정기·수동 Security Scan에서만 이슈를 갱신합니다.')
@@ -174,19 +319,33 @@ def synchronize(api, folder, env):
         return
     managed = {}
     issues = api.issues()
-    for kind in TITLES:
+    for kind in (('audit',) if audit else ('findings', 'errors')):
         matches = [issue for issue in issues if f'{PREFIX}{kind}:v1 -->' in (issue.get('body') or '')]
         if len(matches) > 1:
             raise ValueError('같은 종류의 자동 이슈가 중복되어 수동 확인이 필요합니다.')
         managed[kind] = matches[0] if matches else None
     # 이전 실행 재시도가 최신 실행의 해결·발견 상태를 덮어쓰지 않게 한다.
-    for issue in managed.values():
-        if issue and previous(issue)['run_number'] > run_number:
+    prior = {kind: previous(issue, api) for kind, issue in managed.items() if issue}
+    for state in prior.values():
+        if state['run_number'] > run_number:
             print('더 최신 정기 검사 결과가 있어 이슈를 갱신하지 않습니다.')
             return
-    findings, errors = inspect_reports(folder, env)
-    observation = {'run_number': run_number,
+    observation = {'run_number': run_number, 'prior': prior,
                    'text': f'검사 소스: `{sha}`\n\n[검사 실행·원본 보고서](https://github.com/{REPOSITORY}/actions/runs/{run_id})'}
+    if audit:
+        items, details = audit_findings(folder, env['AUDIT_RESULT'])
+        update_issue(api, managed['audit'], 'audit', items, observation, details)
+        return
+    findings, errors = inspect_reports(folder, env)
+    revision = None
+    if env.get('CHECK_DESIRED') == 'true':
+        from scan_desired import targets
+        revision, expected = targets()
+        deployed, missing = inspect_reports(folder / 'desired', env, expected, revision)
+        findings.update(deployed)
+        errors.update({'desired-' + name: message for name, message in missing.items()})
+    if revision:
+        observation['text'] += f'\n\nGitOps 기준: `{revision}`'
     if errors:
         items = {key(name, message): {'severity': 'HIGH', 'count': 1} for name, message in errors.items()}
         details = '\n'.join('- ' + message for message in errors.values())
@@ -194,29 +353,19 @@ def synchronize(api, folder, env):
         update_issue(api, managed['errors'], 'errors', items, observation, details)
     else:
         update_issue(api, managed['errors'], 'errors', {}, observation, '')
-        rows = [f'| {item["detail"]} | {item["severity"]} | {item["count"]} |' for _, item in sorted(findings.items())]
-        visible, size = [], 0
-        for row in rows:
-            if len(visible) == 100 or size + len(row) > 18000:
-                break
-            visible.append(row)
-            size += len(row)
-        details = ('| 이미지 | 발견 항목 | 패키지·규칙 | 설치 버전 | 수정 버전·조치 | 심각도 | 건수 |\n'
-                   '| --- | --- | --- | --- | --- | --- | --- |\n' + '\n'.join(visible))
-        if len(rows) > len(visible):
-            details += '\n\n본문 크기 제한으로 일부 항목만 표시합니다. 전체 결과는 실행 보고서에서 확인하세요.'
+        details = summarize(findings)
         update_issue(api, managed['findings'], 'findings', findings, observation, details)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('record', 'sync'))
+    parser.add_argument('operation', choices=('record', 'sync', 'sync-audit'))
     parser.add_argument('folder', type=Path)
     arguments = parser.parse_args()
     try:
         if arguments.operation == 'record':
             record(arguments.folder, os.environ)
         else:
-            synchronize(GitHub(), arguments.folder, os.environ)
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
+            synchronize(GitHub(), arguments.folder, os.environ, audit=arguments.operation == 'sync-audit')
+    except (ValueError, OSError, subprocess.SubprocessError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f'보안 검사 이슈 처리 실패: {error}')

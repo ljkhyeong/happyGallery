@@ -62,6 +62,9 @@ def generate(output, environment=None):
     docs = documents(manifest)
     for doc in docs:
         annotations = doc['metadata'].setdefault('annotations', {})
+        if doc['kind'] == 'Deployment' and doc['metadata']['name'] == 'app':
+            from sync_host_tools import ANNOTATION, collect, digest
+            annotations[ANNOTATION] = digest(collect(Path(__file__).resolve().parents[1]))
         if doc['kind'] in ('Namespace', 'PersistentVolumeClaim', 'StorageClass', 'ClusterIssuer', 'StatefulSet'):
             annotations['argocd.argoproj.io/sync-options'] = 'Prune=false,Delete=false'
         wave = {'app': 0, 'frontend': 5}.get(doc['metadata']['name'], -10)

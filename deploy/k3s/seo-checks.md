@@ -1,6 +1,6 @@
 # SEO 검사 운영
 
-PR의 `SEO Contract Checks`는 CI Gate에 포함되는 필수 검사다. production SSR 빌드를 실행하고 고정된 공개 API 응답으로 첫 HTML을 확인한다. Java·DB·Chromium 설치와 운영 사이트 접속은 필요 없다. 일반 브라우저 smoke는 `@seo`를 제외해 같은 검사를 반복하지 않는다.
+전체 CI의 `Frontend Build` 잡에서 `SEO Contract Checks` 단계가 실패하면 CI Gate가 차단된다. 같은 잡의 production SSR 빌드를 재사용하고 고정된 공개 API 응답으로 첫 HTML을 확인한다. Java·DB·Chromium 설치와 운영 사이트 접속은 필요 없다. 일반 브라우저 smoke는 `@seo`를 제외해 같은 검사를 반복하지 않는다.
 
 ```bash
 cd frontend
