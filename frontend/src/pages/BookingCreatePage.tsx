@@ -133,6 +133,8 @@ function BookingCreateContent({
   const [passFallbackAccepted, setPassFallbackAccepted] = useState(
     () => resumeDraft?.passFallbackAccepted ?? false,
   );
+  const [availabilityReady, setAvailabilityReady] = useState(false);
+  const [selectionNotice, setSelectionNotice] = useState("");
   const [showGate, setShowGate] = useState(false);
   const [guestVerificationReset, setGuestVerificationReset] = useState({ version: 0, message: "" });
   const resetGuestVerification = (message: string) => setGuestVerificationReset((previous) => ({
@@ -255,16 +257,34 @@ function BookingCreateContent({
     && participantCount >= 1
     && participantCount <= selectedSlot.remainingCapacity
     && (paymentPath !== "pass" || participantCount === 1);
-  const formReady = selectedSlot !== null
-    && passValid
+  const formReady = availabilityReady && !isResumeRevalidating && selectedSlot !== null
+    && selectedClass !== null && selectedClass.id === selectedSlot.classId
+    && passValid && (paymentPath !== "pass" || passAccepted)
     && participantCountValid
     && !requestedPassIntentBlocked;
   const classPrice = selectedClass?.price ?? 0;
   const totalAmount = classPrice * participantCount;
   const { depositAmount, balanceAmount } = splitBookingAmount(totalAmount);
 
+  const gateDraft = showGate ? memberResume?.draft : null;
+  const selectionChanged = gateDraft != null && (
+    gateDraft.selectedSlot.id !== selectedSlot?.id
+    || gateDraft.selectedSlot.startAt !== selectedSlot?.startAt
+    || gateDraft.selectedClass?.price !== selectedClass?.price
+    || gateDraft.participantCount !== participantCount
+  );
+  useEffect(() => {
+    if (!selectionChanged) return;
+    setShowGate(false);
+    onMemberResumeHandled();
+    setSelectionNotice("예약 조건이 변경되었습니다. 시간과 인원, 결제 금액을 다시 확인해 주세요.");
+  }, [selectionChanged, onMemberResumeHandled]);
+
   const startPayment = useMutation({
     mutationFn: async (actor?: PaymentActor) => {
+      if (!formReady || !selectedSlot || selectionChanged) {
+        throw new Error("수업과 예약 가능 시간을 다시 확인해 주세요.");
+      }
       const guest = actor?.guest;
       const member = user;
       if (!guest && !member) {
@@ -278,14 +298,14 @@ function BookingCreateContent({
               verificationCode: guest.verificationCode,
               name: guest.name,
               policyAcceptance: guest.policyAcceptance,
-              slotId: selectedSlot!.id,
+              slotId: selectedSlot.id,
               participantCount,
               paymentMethod,
             }
           : {
               type: "BOOKING",
               userId: member!.id,
-              slotId: selectedSlot!.id,
+              slotId: selectedSlot.id,
               participantCount,
               passId: paymentPath === "pass" ? parsedPassId : undefined,
               paymentMethod: paymentPath === "pass" ? undefined : paymentMethod,
@@ -298,7 +318,7 @@ function BookingCreateContent({
         onPrepared: guest ? () => resetGuestVerification(
           "이미 사용한 인증번호입니다. 다시 결제하려면 새 인증번호를 받아 주세요.",
         ) : undefined,
-        orderName: `${selectedClass?.name ?? "클래스"} 예약 ${selectedSlot!.startAt.slice(0, 16).replace("T", " ")}`,
+        orderName: `${selectedClass?.name ?? "클래스"} 예약 ${selectedSlot.startAt.slice(0, 16).replace("T", " ")}`,
         customerKey: member ? `member_${member.id}` : undefined,
         customerName: guest?.name ?? member?.name,
         customerPhone: guest?.phone ?? member?.phone ?? undefined,
@@ -306,7 +326,7 @@ function BookingCreateContent({
           customerName: guest?.name ?? member?.name,
           customerPhone: guest?.phone ?? member?.phone ?? undefined,
           // 결제를 마치지 못하고 돌아오면 고른 일정을 다시 선택해 둔다.
-          returnPath: bookingCreateHref(selectedSlot!.classId, selectedSlot!.id, { selectSlot: true }),
+          returnPath: bookingCreateHref(selectedSlot.classId, selectedSlot.id, { selectSlot: true }),
         },
       });
     },
@@ -332,12 +352,13 @@ function BookingCreateContent({
   const submitButton = (
     <Button
       variant="primary" size="lg" className="w-100"
-      disabled={!formReady || isResumeRevalidating || startPayment.isPending}
+      disabled={!formReady || startPayment.isPending}
       onClick={() => {
         if (isAuthenticated) {
           onMemberResumeHandled();
           startPayment.mutate(undefined);
         } else {
+          setSelectionNotice("");
           const draft = captureBookingDraft();
           if (!draft) return;
           onMemberAuthenticationStarted(draft);
@@ -419,6 +440,7 @@ function BookingCreateContent({
           </CheckoutSummary>
         )}
       >
+        {selectionNotice && <Alert variant="info">{selectionNotice}</Alert>}
         <SlotSelectionStep
           initialClassId={initialClassId}
           initialSlotId={requestedClassId !== null && initialClassId === requestedClassId
@@ -427,6 +449,7 @@ function BookingCreateContent({
           passOnly={hasRequestedPass}
           selectedSlot={selectedSlot}
           onSelect={(slot) => setSelectedSlot(slot)}
+          onAvailabilityChange={setAvailabilityReady}
           onDeselect={() => setSelectedSlot(null)}
           onClassChange={setSelectedClass}
         />
@@ -558,6 +581,7 @@ function BookingCreateContent({
 
       <AuthGateModal
         show={showGate}
+        guestConfirmDisabled={!formReady || selectionChanged}
         guestVerificationReset={guestVerificationReset}
         onClose={() => {
           onMemberResumeHandled();

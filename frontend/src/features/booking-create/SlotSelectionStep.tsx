@@ -32,6 +32,7 @@ interface Props {
   selectedSlot: PublicSlotResponse | null;
   onSelect: (slot: PublicSlotResponse) => void;
   onDeselect?: () => void;
+  onAvailabilityChange: (ready: boolean) => void;
   onClassChange?: (bookingClass: ClassResponse | null) => void;
 }
 
@@ -44,6 +45,7 @@ export function SlotSelectionStep({
   selectedSlot,
   onSelect,
   onDeselect,
+  onAvailabilityChange,
   onClassChange,
 }: Props) {
   // "알림 신청한 일정" 표시는 빈자리 알림 링크로 들어온 경우만이다. 상세에서 고른 시간은 선택 상태로 보인다.
@@ -102,6 +104,12 @@ export function SlotSelectionStep({
     enabled: selectedClass !== null,
     refetchOnMount: initialSlotId != null ? "always" : true,
   });
+
+  const availabilityReady = selectedClass !== null && upcomingSlots !== undefined
+    && !classesFetching && !slotsFetching && !classesError && !slotsError;
+  useEffect(() => {
+    onAvailabilityChange(availabilityReady);
+  }, [availabilityReady, onAvailabilityChange]);
 
   const availableDates = useMemo(
     () => Array.from(
