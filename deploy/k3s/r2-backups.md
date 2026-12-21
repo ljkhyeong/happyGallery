@@ -8,9 +8,9 @@ R2에 암호화 테스트 파일을 올리고 다시 내려받아 Mac의 age ide
 - 서버에서 `systemctl show happygallery-backup.service -p ExecStart`로 실제 도구를 확인한다. 기존 /opt/happygallery 고정 경로에서는 배포로 백업 도구가 자동 갱신되지 않는다. 실제 backup-data-online.sh에 `--source-data=2`가 있는지 확인한다. [운영 도구 전환](host-tools.md) 후 다음 신규 백업부터 좌표를 확인한다. 기존 백업에 좌표가 소급 추가되지는 않는다.
 - MySQL 8.4의 바이너리 로그가 필요하다. 새 덤프는 로그 파일명과 시작 위치를 SQL 주석으로 남긴다. 복원만 해서는 이후 거래가 적용되지 않는다. 전체 백업과 별도로 아래 작업이 암호화한 로그를 R2에 전송한다. 이 서버의 로그 보존 설정이 30일이어도 실제 파일이 남았는지 별도로 확인한다.
 
-### 5분 단위 변경 로그 보관
+### 변경 로그 보관 (기본 5분)
 
-전체 백업 서비스와 별도로 서버의 배포 계정이 [binlog_archive.py](scripts/binlog_archive.py)를 실행한다. 5분은 정상 실행 주기다. 서버·디스크가 사라지면 마지막 R2 검증 이후의 거래가 빠질 수 있다. 로그 보관만으로 무손실을 보장하지 않는다.
+전체 백업 서비스와 별도로 서버의 배포 계정이 [binlog_archive.py](scripts/binlog_archive.py)를 실행한다. 실행 간격과 전체 백업 시각은 [서버 설정](host-settings.yml)에서 정한다. 기본 간격은 5분이다. 서버·디스크가 사라지면 마지막 R2 검증 이후의 거래가 빠질 수 있다. 로그 보관만으로 무손실을 보장하지 않는다.
 
 - 선행 조건은 MySQL 8.4의 `/var/lib/mysql/binlog`, `binlog_encryption=OFF`, GNU dd, 서버의 기존 k3s 접근 권한, `/etc/happygallery/cd-backup.env`와 `backup-recipient.txt`, 전용 경로에 대한 R2 목록·읽기·쓰기 권한이다. 원본이 암호화된 DB에서는 이 절차를 적용하기 위해 암호화를 끄지 않는다.
 - MySQL이 알려 준 확정 위치까지 읽고 16 MiB 이하로 나눠 압축·age 암호화한다. R2의 `binlogs/<서버 UUID>/binlog.번호/`에 구간별 암호문을 올리고 다시 읽어 SHA-256을 대조한다. 첫 실행은 보존 중인 로그 전체를 전송한다. 이후 미전송 구간만 추가한다. 수동 로그 회전·삭제는 필요 없다.
@@ -33,7 +33,7 @@ crontab -e
 */5 * * * * /usr/bin/timeout 270 /usr/bin/python3 -I "$HOME/.local/state/happygallery/binlogs/binlog_archive.py" archive --notify 2>&1 | /usr/bin/logger -t happygallery-binlog
 ```
 
-`journalctl -t happygallery-binlog -n 10`과 `stat "$HOME/.local/state/happygallery/binlogs/cursor.json"`로 최근 성공을 확인한다. 10분 넘게 갱신이 없으면 cron, Pod, R2 권한, 로그 만료와 실행 제한을 확인한다. `--notify`는 기존 자동 복구용 `/usr/local/lib/happygallery/{ops_common,alert_delivery}.py`와 배포 계정이 읽을 수 있는 `/etc/happygallery/recovery-{smtp,alert}.env`를 사용한다. 연속 실패 시 첫 실패와 정상화 때 한 번씩 메일을 보내며 즉시 복구한 경우 정상화만 알린다. cron 자체 중단이나 강제 종료는 이 메일로 감지할 수 없다. 중지 시 위 예약 한 줄만 제거한다.
+`journalctl -t happygallery-binlog -n 10`과 `stat "$HOME/.local/state/happygallery/binlogs/cursor.json"`로 최근 성공을 확인한다. 설정한 간격의 두 배가 지나도 갱신이 없으면 cron, Pod, R2 권한, 로그 만료와 실행 제한을 확인한다. `--notify`는 기존 자동 복구용 `/usr/local/lib/happygallery/{ops_common,alert_delivery}.py`와 배포 계정이 읽을 수 있는 `/etc/happygallery/recovery-{smtp,alert}.env`를 사용한다. 연속 실패 시 첫 실패와 정상화 때 한 번씩 메일을 보내며 즉시 복구한 경우 정상화만 알린다. cron 자체 중단이나 강제 종료는 이 메일로 감지할 수 없다. 중지 시 위 예약 한 줄만 제거한다.
 
 ### 변경 로그 받기
 
