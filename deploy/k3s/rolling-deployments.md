@@ -74,7 +74,7 @@ DB 구조가 바뀌는 release는 호환 컬럼 추가 → 새 코드 전환 →
 | 기반 서비스 spec | 컨테이너 리소스·기존 probe 조정, Pod 주석 변경 | 이미지·볼륨·연결·실행 명령·selector 변경, probe 삭제 |
 | Spring 설정·빌드 | 일반 업무 값·로그 설정·주석 변경, 빌드 파일 변경 | DB 연결·세션·암호화·보안 관련 Spring 설정 변경은 별도 전환 필요 |
 
-기반 서비스의 리소스·probe·Pod 주석 변경은 단일 인스턴스 재시작으로 일시 중단이 생길 수 있어 안내를 출력한다. 이 허용이 해당 서비스의 무중단을 보장하지는 않는다. app-config의 보호 항목은 `rolling_release.py`의 `PROTECTED_CONFIG_KEYS`와 자격증명 키 검사에 정의한다. 일반 값 변경은 별도의 허용 목록을 늘리지 않아도 배포할 수 있다. 토큰 유효시간은 기존 숫자와 같은지가 아니라 양의 정수인지 검사한다.
+기반 서비스의 리소스·probe·Pod 주석 변경은 단일 인스턴스 재시작으로 일시 중단이 생길 수 있어 안내를 출력한다. 이 허용이 해당 서비스의 무중단을 보장하지는 않는다. app-config의 보호 항목은 `rolling_release.py`의 `PROTECTED_CONFIG_KEYS`와 자격 증명 키 검사에 정의한다. 일반 값 변경은 별도의 허용 목록을 늘리지 않아도 배포할 수 있다. 토큰 유효시간은 기존 숫자와 같은지가 아니라 양의 정수인지 검사한다.
 
 OpenAPI는 실제 속성 이름과 문서 키를 구분한다. `properties.description`은 실제 필드이므로 삭제·타입 변경을 허용하지 않는다. 요청·응답에서 참조하는 schema는 각각의 방향으로 검사하며, 요청에 사용하는 schema의 필수 항목 추가를 응답 확장으로 잘못 허용하지 않는다. 순환 참조도 검사한다. 오류에는 변경된 계약 경로를 표시하고, 계약·migration·ConfigMap·기반 서비스에서 발견한 차단 사유를 함께 출력한다. 값 원문은 출력하지 않는다.
 
@@ -93,7 +93,7 @@ OpenAPI는 실제 속성 이름과 문서 키를 구분한다. `properties.descr
 1. API·설정과 관련 테스트·사용처를 수정하고 `codex/work-*` 브랜치에 커밋·푸시한다. IDE의 Git 화면을 사용해도 된다. 최신 `main`을 작업 브랜치에 merge 또는 rebase하고, 같은 저장소에서 `main`을 대상으로 PR을 연다.
 2. GitHub **Actions → 계약 폐기 기록 생성 → Run workflow**를 연다. 실행 브랜치 드롭다운은 `main`으로 두고 `target_branch`에 PR의 작업 브랜치를 입력한다.
 3. 전환 이름과 이유·호출자/구버전 영향·복구 방법·검증 결과를 입력하고 실행한다. 이 입력은 의도된 폐기 전환을 준비할 때만 필요하다.
-4. 워크플로가 고정한 PR head에서 OpenAPI·TypeScript client를 재생성하고 타입 검사, 폐기 기록 생성을 수행한다. 게시 전에는 main의 실행 로직으로 산출물과 기존 소스 호환성을 재검증한다. 성공하면 기록·OpenAPI·생성 client만 같은 작업 브랜치에 한 커밋으로 추가한다.
+4. 워크플로가 고정한 PR head에서 OpenAPI·TypeScript 클라이언트를 재생성하고 타입 검사, 폐기 기록 생성을 수행한다. 게시 전에는 main의 실행 로직으로 산출물과 기존 소스 호환성을 재검증한다. 성공하면 기록·OpenAPI·생성 client만 같은 작업 브랜치에 한 커밋으로 추가한다.
 5. PR의 생성 diff와 기존 CI 결과를 확인한다. 생성 작업 성공은 PR CI 통과나 사람의 검토를 대신하지 않으며 자동 병합·배포하지 않는다. 로컬 작업을 이어가기 전에 IDE에서 원격 커밋을 pull한다.
 
 원격에 푸시한 코드만 처리한다. main/fork/태그·열린 PR이 없는 브랜치는 받지 않는다. 최신 main이 작업 브랜치에 반영되지 않았거나 게시 전 확인에서 main 또는 PR head가 바뀌었으면 중단하며, 마지막 push도 예상 head와 일치할 때만 수행해 다른 작업자의 커밋을 보존한다. 폐기 대상 없음·빈 근거·검증 실패이면 원격 커밋을 만들지 않는다. 실패한 실행의 원인을 고친 뒤 다시 실행한다.
@@ -177,7 +177,7 @@ API·Worker 분리 모드의 구 Pod 종료와 유지보수 중지 조건은 [Wo
 }
 ```
 
-`compatible_source`는 예시 SHA를 실제 40자리 commit SHA로 바꾼다. 백필에서는 동시 저장을 완료한 버전, 축소에서는 기존 컬럼을 사용하지 않는 버전이다. 해당 commit이 비교 기준의 조상이어야 하므로 같은 PR에서 호환 코드와 축소를 함께 추가할 수 없다. `requires`는 이전 소스에 존재하는 SQL migration 경로이며, 운영에서는 각 파일의 Flyway 정규화 버전·파일명·signed CRC32·성공 상태를 대조한다. 더 높은 버전 하나가 성공했다는 이유로 선행 SQL 누락을 허용하지 않는다. 실패한 Flyway 이력이 있으면 배포를 중단한다.
+`compatible_source`는 예시 SHA를 실제 40자리 commit SHA로 바꾼다. 백필에서는 동시 저장을 완료한 버전, 축소에서는 기존 컬럼을 사용하지 않는 버전이다. 해당 커밋이 비교 기준의 조상이어야 하므로 같은 PR에서 호환 코드와 축소를 함께 추가할 수 없다. `requires`는 이전 소스에 존재하는 SQL migration 경로이며, 운영에서는 각 파일의 Flyway 정규화 버전·파일명·signed CRC32·성공 상태를 대조한다. 더 높은 버전 하나가 성공했다는 이유로 선행 SQL 누락을 허용하지 않는다. 실패한 Flyway 이력이 있으면 배포를 중단한다.
 
 `phase=backfill`은 `UPDATE <table> SET <target>=<source> WHERE <target> IS NULL` 형태만 지원한다. 기존 값을 덮지 않으며 완료 시 원본·대상 전체 값의 일치를 검사한다. 대량·변환 백필은 앱 기동 migration 대신 진행 위치를 저장하는 별도 배치로 설계한다.
 
@@ -185,7 +185,7 @@ API·Worker 분리 모드의 구 Pod 종료와 유지보수 중지 조건은 [Wo
 
 검증 조건은 `no_nulls`(table·column), `columns_equal`(table·left·right), `empty_table`(table) 중 하나이며 결과 COUNT가 0이어야 한다. 값 비교는 NULL을 구분하고 대소문자를 포함해 바이트 단위로 검사한다. 임의 검증 SQL·함수·식별자 삽입은 받지 않는다. DB 조회는 읽기 전용 transaction과 SELECT 실행 제한 10초를 사용한다. 원문 SQL 해시는 CRLF를 포함하고, Flyway CRC32는 공식 계산처럼 UTF-8 BOM과 줄바꿈만 제외한다.
 
-운영 준비 단계는 Deployment·StatefulSet·DaemonSet·Job·CronJob·Pod의 앱 이미지와 공유 DB 설정을 확인한다. 종료 중인 구 Pod, 재개할 수 있는 구 배치 템플릿, source SHA/digest가 없는 DB 작업도 차단한다. 클러스터 밖의 직접 DB 접속과 코드의 업무 의미는 자동 증명할 수 없으므로 PR 검토에 포함한다. 모든 writer가 동시 저장·필수값 저장 조건을 지켜야 배포 전후에도 데이터 검증 결과가 유지된다.
+운영 준비 단계는 Deployment·StatefulSet·DaemonSet·Job·CronJob·Pod의 앱 이미지와 공유 DB 설정을 확인한다. 종료 중인 구 Pod, 재개할 수 있는 구 배치 템플릿, 소스 커밋 SHA/digest가 없는 DB 작업도 차단한다. 클러스터 밖의 직접 DB 접속과 코드의 업무 의미는 자동 증명할 수 없으므로 PR 검토에 포함한다. 모든 writer가 동시 저장·필수값 저장 조건을 지켜야 배포 전후에도 데이터 검증 결과가 유지된다.
 
 app Deployment가 없는 첫 설치에서 전환 기록이 포함된 전체 migration을 실행할 때는 DB가 비어 있어야 한다. 기존 DB가 있으면 앱 부재를 첫 설치로 간주하지 않고 current release와 실행 기준을 복원하도록 중단한다.
 

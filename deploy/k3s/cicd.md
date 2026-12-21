@@ -111,7 +111,7 @@ GitOps manifest와 release 메타데이터는 `ghcr.io/ljkhyeong/happygallery-<�
 - 공개 경로 검사 실패 뒤에는 실행 이미지에 맞게 current가 갱신되며 완료 재시도로 검사를 다시 수행한다. 구 Pod가 남은 혼합 상태에서는 배치 일시정지를 유지한다.
 - 새 revision이 이전 동기화 도중 도착하면 먼저 진행 중 release를 완료한다. 이전 요청의 PostSync가 끝나기 전에 다른 release가 그 상태를 덮지 못하게 한다.
 - 훅은 전체 sync에서 실행한다. 운영 Application은 리소스를 선택한 selective sync로 배포하지 않는다. Argo CD 공식 동작상 selective sync에서는 훅이 실행되지 않는다.
-- GitOps 도입 후 수동 배포·복원·이미지 rollback·Secret 회전은 먼저 Application 자동 동기화를 중지하고 진행한다. 재개 전 Git의 희망 상태를 실제 복구 상태와 일치시킨다. DB 복구는 기존 별도 절차를 따른다.
+- GitOps 도입 후 수동 배포·복원·이미지 롤백·Secret 회전은 먼저 Application 자동 동기화를 중지하고 진행한다. 재개 전 Git의 희망 상태를 실제 복구 상태와 일치시킨다. DB 복구는 기존 별도 절차를 따른다.
 
 진행 중 요청을 완료해야 할 때는 먼저 Argo CD의 현재 작업을 종료하고 자동 동기화를 끈다. 준비한 이미지가 아직 적용되지 않았거나 혼합 상태라면 Application의 targetRevision을 해당 요청이 담긴 이전 GitOps commit으로 고정하고 전체 Sync를 실행한다. 같은 요청의 PreSync가 준비 상태를 이어받아 적용·완료한다. 성공 후 targetRevision을 `gitops-production`으로 복구해 다음 release를 동기화한다.
 
@@ -142,4 +142,4 @@ actionlint .github/workflows/ci.yml .github/workflows/production.yml
 - [Argo CD 설치](https://argo-cd.readthedocs.io/en/stable/operator-manual/installation/)
 - [Argo CD v3.6.1](https://github.com/argoproj/argo-cd/releases/tag/v3.6.1)
 
-API·Worker 전환은 [worker.md](worker.md)를 따른다. 비활성화할 Worker는 app보다 먼저 축소한다. 실행 역할이 다른 release 간 image-only rollback은 사용하지 않는다.
+API·Worker 전환은 [worker.md](worker.md)를 따른다. 비활성화할 Worker는 app보다 먼저 축소한다. 실행 역할이 다른 release 간 이미지 롤백은 사용하지 않는다.
