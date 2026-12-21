@@ -19,6 +19,10 @@ crontab -u ronaldo -l > /tmp/new-cron
 grep -Fxq "$other" /tmp/new-cron
 [[ $(grep -c 'binlog_archive.py' /tmp/new-cron) == 1 ]]
 grep -Fxq '#Ansible: happygallery-binlog' /tmp/new-cron
+minutes=$(python3 -c 'import yaml; print(yaml.safe_load(open("deploy/k3s/host-settings.yml"))["binlog_interval_minutes"])')
+clock=$(python3 -c 'import yaml; print(yaml.safe_load(open("deploy/k3s/host-settings.yml"))["daily_backup_time"])')
+grep -Fq "*/$minutes * * * * " /tmp/new-cron
+grep -Fq "$clock:00 Asia/Seoul" /etc/systemd/system/happygallery-daily-backup.timer.d/40-schedule.conf
 "${play[@]}" --tags host,binlog | tee /tmp/repeat.log
 grep -Eq 'changed=0 +unreachable=0 +failed=0' /tmp/repeat.log
 cat /tmp/old-cron /tmp/new-cron | crontab -u ronaldo -

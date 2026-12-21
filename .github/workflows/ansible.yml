@@ -7,6 +7,7 @@ on:
       - '.github/workflows/ansible.yml'
       - 'deploy/ansible/**'
       - 'deploy/k3s/systemd/**'
+      - 'deploy/k3s/host-settings.yml'
       - 'deploy/k3s/scripts/*.py'
       - 'deploy/k3s/scripts/*.sh'
       - 'deploy/k3s/base/app-media-pvc.yaml'
