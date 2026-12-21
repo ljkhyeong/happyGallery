@@ -1,4 +1,4 @@
-# ADR-0028: 1차 배포 준비 — 알림 실 연동, 로그 마스킹, 배포 인프라
+# ADR-0028: 1차 배포 준비 — 알림 실제 연동, 로그 마스킹, 배포 인프라
 
 ## 상태
 
@@ -24,7 +24,7 @@
 - 기존 `NotificationSenderPort` + `@Order` fallback 체인을 그대로 활용해 서비스 계층 변경 없음.
 - `RestClient` + Apache HttpClient 5 연결 풀을 사용한다. 서비스별 풀 기준은 `ADR-0029`를 따른다.
 - 알림톡은 NHN Cloud Alimtalk v2.2 계약을 사용한다. `POST /alimtalk/v2.2/appkeys/{appKey}/messages`에 `X-Secret-Key`를 보내고, 본문의 `senderKey`, `templateCode`, `recipientList[].recipientNo`, `templateParameter`로 한 명씩 요청한다.
-- 일반 알림은 outbox의 멱등키를 `X-NC-API-IDEMPOTENCY-KEY`로 보낸다. NHN 공식 계약은 같은 키를 10분간 중복 요청으로 거절하며 키 길이 상한은 별도로 명시하지 않는다. 휴대폰 인증 SMS는 outbox 경로가 아니므로 이 헤더를 사용하지 않는다.
+- 일반 알림은 outbox의 멱등 키를 `X-NC-API-IDEMPOTENCY-KEY`로 보낸다. NHN 공식 계약은 같은 키를 10분간 중복 요청으로 거절하며 키 길이 상한은 별도로 명시하지 않는다. 휴대폰 인증 SMS는 outbox 경로가 아니므로 이 헤더를 사용하지 않는다.
 - 알림톡 `templateCode`는 NHN 계약의 최대 20자를 지키며, SMS v3.0 기본 주소는 `https://sms.api.nhncloudservice.com`을 사용한다.
 - 치환 발송은 NHN 계약의 `senderKey` 40자, `recipientNo` 최대 15자, 수신자 목록 최대 1,000건을 기준으로 하며 현재 어댑터는 정규화된 휴대폰 한 건만 요청한다.
 - HTTP 2xx만으로 성공 처리하지 않는다. 응답 `header.isSuccessful=true`, `header.resultCode=0`, 단일 `message.sendResults[].resultCode=0`을 모두 만족해야 성공으로 수용한다.
@@ -37,7 +37,7 @@
 
 - `NotificationEventType.PICKUP_DEADLINE_REMINDER` 추가.
 - `FulfillmentPort.findPickupsApproachingDeadline(from, to)`: `PICKUP_READY` 상태이고 `pickupDeadlineAt`이 `now~now+2h` 범위인 fulfillment를 조회.
-- `DefaultPickupDeadlineReminderBatchService`: 주문의 guest/user 분기 발송, `ORDER + orderId` outbox 멱등키로 주문별 중복 방지.
+- `DefaultPickupDeadlineReminderBatchService`: 주문의 guest/user 분기 발송, `ORDER + orderId` outbox 멱등 키로 주문별 중복 방지.
 - `BatchScheduler`에 매시간 정각 cron 등록.
 - outbox dispatch 직전 주문 상태와 현재 마감 구간을 다시 확인하며, 이미 픽업 완료·만료됐거나 마감이 지난 요청은
   외부 발송 없이 `OBSOLETE`로 종결한다.
@@ -85,28 +85,28 @@
 - **실환경 개통**: k3s 산출물은 구현됐지만 실제 운영 호스트의 DNS·방화벽·TLS, 외부 암호화 백업 mount·중단 시간, 복원 훈련과 핵심 사용자 흐름 검증은 운영 개시 전에 수행해야 한다([노트북 설치 준비](../../../deploy/laptop/README.md), [서비스 배포·복구](../../../deploy/k3s/README.md)).
 - **신뢰 프록시 경계**: 공유기, 터널 또는 별도 프록시를 ingress 앞에 추가하면 신뢰 가능한 홉과 전달 헤더 정규화 규칙을 명시하고 실제 IP 기반 처리율 제한을 다시 검증해야 한다.
 
-## Update (2026-04-26)
+## 변경 이력 (2026-04-26)
 
-- PG 실 연동 제외 항목은 해소됐다. 운영(`prod`)은 `TossPaymentsProvider`, 비운영(`!prod`)은 `FakePaymentProvider`를 사용한다.
+- PG 실제 연동 제외 항목은 해소됐다. 운영(`prod`)은 `TossPaymentsProvider`, 비운영(`!prod`)은 `FakePaymentProvider`를 사용한다.
 - Toss confirm/cancel도 `ResilientPaymentProvider`와 전용 pooled `RestClient` 경계를 통과한다.
 
-## Update (2026-07-17)
+## 변경 이력 (2026-07-17)
 
 - 휴대폰 인증 발급 로그에서 전화번호와 인증 코드를 제거했다.
 - 알림 sender와 Toss 결제·환불 로그에서 수신자 정보, 결제 키와 외부 예외 원문을 제거했다.
 - 저장 개인정보와 Redis 키 보호 기준은 ADR-0036으로 분리한다.
 
-## Update (2026-07-18)
+## 변경 이력 (2026-07-18)
 
 - AWS 배포 기준을 폐기하고 단일 노트북 k3s를 운영 목표로 채택했다.
 - 이 ADR의 Nginx·Docker Compose 구성은 로컬 통합 검증과 복구 진단 범위로 한정하며, 운영 토폴로지와 미구현 항목은 ADR-0037을 따른다.
 
-## Update (2026-07-19)
+## 변경 이력 (2026-07-19)
 
 - 인증 SMS를 `PhoneVerificationSender`로 분리하고 인증 코드 저장 커밋 후 트랜잭션 밖에서 발송하도록 정했다.
 - `deploy/k3s`에 단일 노드 manifest, TLS ingress, 비공개 관리 포트, secret·이미지·rollout·rollback, off-device 암호화 백업과 복원 절차를 구현했다.
 
-## Update (2026-07-28)
+## 변경 이력 (2026-07-28)
 
 - 운영 프런트 access log를 비활성화해 query string과 Referer를 기록하지 않는다.
 - Toss와 결제 resilience 경계는 결제 키가 포함될 수 있는 throwable 원문을 로그 호출에 전달하지 않고 예외 타입과 안전한 내부 식별자만 남긴다.

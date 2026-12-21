@@ -2,11 +2,11 @@
 
 **날짜**: 2026-03-06  
 **최종 갱신**: 2026-08-08
-**상태**: Accepted
+**상태**: 채택
 
 ---
 
-## 컨텍스트
+## 배경
 
 환불 처리 흐름은 외부 PG 호출에 의존한다.
 외부 장애/지연 시 애플리케이션 스레드가 장시간 대기하면
@@ -37,13 +37,13 @@
 - PG 명시적 거절: `FINAL_FAILURE`
 - 실행기 큐 거절·서킷 오픈·명시적 일시 오류: `RETRYABLE_FAILURE`
 - 타임아웃·통신 단절·응답 해석 불가: `RECONCILIATION_REQUIRED`
-- 결과 불명 상태는 실패로 확정하지 않고 최초 멱등키를 재사용해 원응답을 확인한다.
+- 결과 불명 상태는 실패로 확정하지 않고 최초 멱등 키를 재사용해 원응답을 확인한다.
 - 서킷 브레이커는 예외뿐 아니라 `RETRYABLE_FAILURE`와 `RECONCILIATION_REQUIRED` 결과도 장애 호출로 집계하고, 최종 업무 거절은 집계하지 않는다.
 
 ### 4. 결제 confirm도 같은 보호 경계를 통과한다
 
 - `ResilientPaymentProvider.confirm(paymentKey, orderId, amount, idempotencyKey)`를 추가한다.
-- 서킷 오픈, 타임아웃, 예외는 같은 멱등키로 재시도할 수 있도록
+- 서킷 오픈, 타임아웃, 예외는 같은 멱등 키로 재시도할 수 있도록
   `PaymentConfirmResult.retryableFailure`로 표준화한다.
 - 애플리케이션은 최종 거절을 `PAYMENT_FAILED`, 같은 결제 정보로 재확인할 수 있는 일시 실패를
   `PAYMENT_CONFIRM_RETRYABLE`로 매핑하고 도메인 저장을 진행하지 않는다.
@@ -73,7 +73,7 @@
 
 ---
 
-## 결과 (트레이드오프)
+## 장단점
 
 | 항목 | 내용 |
 |------|------|
@@ -95,7 +95,7 @@
 - `adapter-out-external/.../payment/ResilientPaymentProvider`에서 보호된 PG 호출과 결과 표준화 수행
 - `adapter-out-external/.../payment/FakePaymentProvider` 빈 이름 분리 (`paymentProviderDelegate`)
 - `PaymentPort.confirm` 경로도 `CircuitBreaker + TimeLimiter` 보호 적용
-- PG timeout executor에 `ArrayBlockingQueue + AbortPolicy` 적용
+- PG 타임아웃 전용 실행기에 `ArrayBlockingQueue + AbortPolicy` 적용
 - 실행기 대기열·거절 메트릭과 Prometheus 알림 추가
 - 결제·알림 CircuitBreaker를 공용 Registry에 등록하고 Resilience4j Micrometer 상태·호출 결과 메트릭, Grafana 패널, `OPEN` 경보 추가
 - Toss transport 제한 합과 결제 TimeLimiter의 시작 검증 추가

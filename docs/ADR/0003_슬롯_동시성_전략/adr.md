@@ -1,21 +1,21 @@
-# ADR-0003: 슬롯 정원 동시성 전략 — 비관적 락(SELECT FOR UPDATE) 선택
+# ADR-0003: 슬롯 정원 동시성 전략 — 비관적 잠금(SELECT FOR UPDATE) 선택
 
-- **상태**: 확정
+- **상태**: 채택
 - **날짜**: 2026-02-22
 - **관련 파일**:
   - `adapter-out-persistence/src/main/java/com/personal/happygallery/adapter/out/persistence/booking/JpaSlotLockAdapter.java` — `lockAllById()`
   - `application/src/main/java/com/personal/happygallery/application/booking/SlotCapacitySupport.java` — `reserveCapacity()`
   - `application/src/main/java/com/personal/happygallery/application/booking/BookingVacancyAlertPublisher.java` — 빈자리 전환 알림 발행
-  - `domain/booking/Slot.java` — `incrementBookedCount()`
-  - `domain/booking/SlotCapacity.java` — `checkAvailable(int)`
+  - [`Slot.java`](../../../domain/src/main/java/com/personal/happygallery/domain/booking/Slot.java) — `incrementBookedCount()`
+  - [`SlotCapacity.java`](../../../domain/src/main/java/com/personal/happygallery/domain/booking/SlotCapacity.java) — `checkAvailable(int)`
 
 ---
 
 ## 배경
 
 `slots.booked_count` 증가는 동시성 핵심 구간이다(spec.md §8.2).
-ADR-0001에서 낙관적 락용 `bookings.version` 컬럼을 스키마에 확보했지만,
-슬롯 정원 강제에 **낙관적 락 vs 비관적 락** 중 어느 쪽을 쓸지는 "추후 확정"으로 남겨뒀었다.
+ADR-0001에서 낙관적 잠금용 `bookings.version` 컬럼을 스키마에 확보했지만,
+슬롯 정원 강제에 **낙관적 잠금 vs 비관적 잠금** 중 어느 쪽을 쓸지는 "추후 확정"으로 남겨뒀었다.
 
 결정 배경:
 - 클래스별 회차 정원이 다르더라도 예약 피크 시간에는 동일 슬롯 경쟁이 발생한다.
@@ -102,19 +102,19 @@ native `FOR UPDATE`는 현재 읽기로 실행되므로 클래스 락 대기 중
 
 | 락 전략 | 대상 | 이유 |
 |---------|------|------|
-| **비관적 락 (SELECT FOR UPDATE)** | 클래스 행 | 같은 클래스의 자동 회차 구체화·예약·반납 순서를 직렬화해 phantom 방지 |
-| **비관적 락 (SELECT FOR UPDATE)** | 원인 슬롯과 양방향 충돌 슬롯 | 정원과 수업·정리 시간 충돌을 같은 경계에서 직렬화 |
-| **비관적 락 (SELECT FOR UPDATE)** | 빈자리 알림 대기 행 | 같은 빈자리 전환의 중복 알림 방지 |
-| **비관적 락 (SELECT FOR UPDATE)** | 크레딧을 변경하는 이용권 행 | 서로 다른 클래스의 동시 예약과 예약·환불·만료 경합을 직렬화 |
-| **낙관적 락 (`@Version`)** | `bookings` 예약 행 | 동시 변경 드물고 재시도 허용 가능 (§5.3 구현 시) |
+| **비관적 잠금 (SELECT FOR UPDATE)** | 클래스 행 | 같은 클래스의 회차 자동 생성·예약·반납 순서를 직렬화해 phantom 방지 |
+| **비관적 잠금 (SELECT FOR UPDATE)** | 원인 슬롯과 양방향 충돌 슬롯 | 정원과 수업·정리 시간 충돌을 같은 경계에서 직렬화 |
+| **비관적 잠금 (SELECT FOR UPDATE)** | 빈자리 알림 대기 행 | 같은 빈자리 전환의 중복 알림 방지 |
+| **비관적 잠금 (SELECT FOR UPDATE)** | 크레딧을 변경하는 이용권 행 | 서로 다른 클래스의 동시 예약과 예약·환불·만료 경합을 직렬화 |
+| **낙관적 잠금 (`@Version`)** | `bookings` 예약 행 | 동시 변경 드물고 재시도 허용 가능 (§5.3 구현 시) |
 
 ---
 
-## Alternatives
+## 검토한 대안
 
 | 대안 | 기각 이유 |
 |------|-----------|
-| 낙관적 락(`@Version` on slots) | 충돌 빈번 시 `OptimisticLockException` → 재시도 → 또 충돌. 서비스 레이어에 재시도 루프 필요. |
+| 낙관적 잠금(`@Version` on slots) | 충돌 빈번 시 `OptimisticLockException` → 재시도 → 또 충돌. 서비스 레이어에 재시도 루프 필요. |
 | DB COUNT 쿼리 + 제약 | `FOR UPDATE` 없이 COUNT 후 INSERT 시 TOCTOU(Time-of-Check-Time-of-Use) 경쟁 조건 그대로 잔존. |
 | 분산 락(Redis) | DB 행이 정원과 버퍼 상태의 원본이므로 별도 잠금 저장소를 두면 장애 지점과 정합성 경계만 늘어난다. |
 
@@ -138,8 +138,8 @@ native `FOR UPDATE`는 현재 읽기로 실행되므로 클래스 락 대기 중
 
 ---
 
-## References
+## 참고 자료
 
 - `docs/PRD/0001_기준_스펙/spec.md` §4.1 (클래스별 슬롯 정원), §8.2 (동시성 전략 방향)
-- ADR-0001 (핵심 스키마 — `bookings.version` 낙관적 락 컬럼)
+- ADR-0001 (핵심 스키마 — `bookings.version` 낙관적 잠금 컬럼)
 - ADR-0002 (상태 전이 가드 — `SlotCapacity.checkAvailable()`)

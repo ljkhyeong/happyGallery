@@ -1,13 +1,13 @@
 # ADR-0022: 시스템 구성, 상태 모델, DB 스키마
 
 **날짜**: 2026-03-17  
-**상태**: Accepted
+**상태**: 채택
 
 **갱신**: 2026-10-07
 
 ---
 
-## 왜 이 문서가 필요한가
+## 작성 배경
 
 핵심 PRD에는 제품 요구사항과 함께 시스템 구조, 상태 모델, 데이터 모델까지 섞여 있었다.  
 이 문서는 백엔드 모듈의 책임, 상태 전이와 DB 테이블 구조를 정리한다.
@@ -44,10 +44,10 @@
 - 슬롯 정원: `SELECT ... FOR UPDATE` + `booked_count`
 - 재입고 알림: `product_restock_alerts`에 회원·상품·옵션별 신청과 WAITING/QUEUED/NOTIFIED/CANCELED 상태를 저장한다. 대기 중 키는 UNIQUE이고 상품·회원·옵션 삭제 시 신청도 삭제한다.
 - 재고 부족 안내 기준: `inventory.minimum_stock`, `product_variants.minimum_stock`에 null 또는 0 이상 정수를 저장한다.
-- 단일 작품 재고: row lock 또는 version 기반 낙관적 락
-- 주문 승인, 자동 환불, 픽업 만료, 이용권 만료/환불: version 기반 낙관적 락 + 제한된 재시도
+- 단일 작품 재고: row lock 또는 version 기반 낙관적 잠금
+- 주문 승인, 자동 환불, 픽업 만료, 이용권 만료/환불: version 기반 낙관적 잠금 + 제한된 재시도
 - 공지 관리자 수정·삭제와 공방 프로필 수정: 조회 응답 `version`과 변경 요청 `expectedVersion`의
-  명시적 비교 + version 기반 낙관적 락
+  명시적 비교 + version 기반 낙관적 잠금
 - 공지 조회수: `view_count = view_count + 1` 원자 갱신. 조회수는 관리자 편집 충돌을
   만들지 않도록 version 갱신과 일반 엔티티 UPDATE에서 제외한다.
 
@@ -112,7 +112,7 @@
   - 이메일·이름·전화번호 평문 컬럼은 두지 않는다. 복호화가 필요한 값은 `*_enc`, 정확 일치 조회는 `*_hmac`를 사용한다.
   - 로컬 비밀번호 해시는 식별자 없는 BCrypt 형식으로 저장·검증한다. 웹 입력은 UTF-8 72바이트 이하로 제한한다.
   - `credential_version`은 실제 비밀번호·로그인 수단 변경마다 증가하며 이전 버전으로 발급한 회원 세션을 거절한다. 로그인 중 BCrypt 강도만 높여 다시 해시할 때는 버전을 유지한다.
-  - `version`은 로그인 시각·휴대폰 확인·비밀번호처럼 같은 회원 행을 갱신하는 경로의 stale update를 막는 JPA 낙관적 락 버전이다.
+  - `version`은 로그인 시각·휴대폰 확인·비밀번호처럼 같은 회원 행을 갱신하는 경로의 stale update를 막는 JPA 낙관적 잠금 버전이다.
   - `phone_hmac`은 null을 허용하되 값이 있으면 회원 전체에서 유일하다. 전화번호 변경은 새 번호 SMS 인증 뒤 이 제약과 애플리케이션 조회로 중복을 거절한다.
   - 탈퇴는 미종결 결제 시도·주문·주문 클레임, `BOOKED` 예약, 미완료 예약 취소 후속 작업, 사용 가능한 미만료 이용권, 미완료 환불이 없을 때만 허용한다. 이메일·이름을 탈퇴 식별값으로 바꾸고 전화번호·비밀번호·소셜 연결을 제거한 뒤 `withdrawn_at`과 자격 버전을 갱신한다. 이후 일반 회원 조회와 로그인에서 제외하고 기존 세션을 폐기한다.
   - 종결 주문·예약의 `user_id`와 운영 이력은 유지한다. 관리자 과거 이력은 활성 회원 조회와 분리된 명시적 조회를 사용해 탈퇴 회원도 `MEMBER`로 반환하되, 익명화된 이름과 제거된 전화번호만 노출한다.
@@ -134,12 +134,12 @@
 - `products`
   - `id`, `name`, `type(READY_STOCK|MADE_TO_ORDER)`, `category nullable`, `price`, `description nullable`, `image_url nullable`, `specification nullable`, `care_instructions nullable`, `production_lead_days nullable`, `status(ACTIVE|INACTIVE)`, `version`
   - 주문제작은 `specification`과 1~180일 `production_lead_days`가 필수고, 기성품은 제작 기간을 두지 않는다.
-  - 관리자는 표시 정보와 대표 이미지를 수정하고 상태를 별도 변경한다. `version` 낙관적 락으로 동시에 먼저 읽은 관리자 수정이 앞선 변경을 덮지 못하게 하고 충돌은 409로 반환한다. 공개 목록·상세와 주문 prepare는 `ACTIVE` 상품만 대상으로 하며, 없거나 비활성인 공개 상세는 동일하게 404로 응답한다.
+  - 관리자는 표시 정보와 대표 이미지를 수정하고 상태를 별도 변경한다. `version` 낙관적 잠금으로 동시에 먼저 읽은 관리자 수정이 앞선 변경을 덮지 못하게 하고 충돌은 409로 반환한다. 공개 목록·상세와 주문 prepare는 `ACTIVE` 상품만 대상으로 하며, 없거나 비활성인 공개 상세는 동일하게 404로 응답한다.
 - `product_option_groups`, `product_option_values`
   - 주문제작 상품의 `SELECT | TEXT` 그룹과 선택값을 안정적인 option key, 표시 순서, 필수 여부로 저장한다.
   - 직접입력 그룹은 안내 문구, 최대 200자 입력 길이와 추가 금액을 가진다. 선택형 그룹에는 선택값을 별도 행으로 둔다.
 - `product_variants`, `product_variant_selections`
-  - 주문제작 상품의 선택형 옵션 조합마다 `combination_key`, 가격 추가금, 재고, 판매 여부와 낙관적 락 버전을 저장한다.
+  - 주문제작 상품의 선택형 옵션 조합마다 `combination_key`, 가격 추가금, 재고, 판매 여부와 낙관적 잠금 버전을 저장한다.
   - 선택형 옵션이 없으면 `DEFAULT` 조합 한 개를 사용하고, 조합 선택 행은 그룹·값 ID와 표시 순서를 보존한다.
   - V164부터 조합 키는 옵션 키 순으로 고정한다. 과거 중복 조합은 활성·최소 ID 우선으로 현재 조합을 정하고 나머지를 비활성 보존한다. 번호·재고·외부 참조는 변경하지 않으며 전환·롤백 조건은 ADR-0046을 따른다.
 - `inventory`
@@ -153,7 +153,7 @@
   - 내부 상품·옵션 조합과 네이버 원상품·옵션 ID를 연결하고, 로컬 최신 절대 재고를 외부에 보낼 요청 버전·처리 상태·재시도 시각을 저장한다.
   - V165의 `smartstore_stock_syncs.generation`은 기존 행에 `legacy`를 채우고 새 행은 Java UUID로 생성한다. 상품별 기존 행과 재등록 행을 구분하며, 같은 행의 재고 요청 버전이 증가할 때는 유지한다. 삭제·재등록 전 세대와 이전 요청 버전의 응답을 새 요청의 성공·실패로 기록하지 않는다. 늦은 외부 쓰기를 보정하기 위해 현재 전송 중·완료 요청은 요청 버전을 올려 최신 수량을 다시 요청하며, 기존 대기·최종 실패 정책은 유지한다.
   - `SYNCED` 상태가 24시간 지난 행은 최대 100개씩 다시 요청한다. V170의 `(status, synced_at, product_id)` 인덱스로 오래된 완료 행을 순서대로 조회하고 실제 외부 전송 성공 시각부터 다음 24시간을 계산한다.
-  - V166의 `smartstore_stock_mappings.retired`는 과거 원격 옵션에 재고 0개만 전송하는 연결을 구분한다. `internal_target_key`는 과거 연결일 때 NULL이므로 같은 SKU의 여러 과거 연결을 보존하면서 현재 연결은 SKU당 한 개만 허용한다. 원격 상품·옵션 유일 제약과 상품·SKU FK는 유지한다.
+  - V166의 `smartstore_stock_mappings.retired`는 과거 원격 옵션에 재고 0개만 전송하는 연결을 구분한다. `internal_target_key`는 과거 연결일 때 NULL이므로 같은 SKU의 여러 과거 연결을 보존하면서 현재 연결은 SKU당 한 개만 허용한다. 원격 상품·옵션 고유 제약과 상품·SKU FK는 유지한다.
 - `smartstore_order_mapping_history`, `smartstore_inventory_mapping_history`
   - V172의 주문 매핑 이력은 교체·해제 전 원상품·옵션과 내부 상품·SKU, 사용 여부, 종료 시각을 보존한다. 결제 시각이 종료 시각보다 이른 최근 연결을 주문 식별에만 사용하며 외부 재고 전송에는 포함하지 않는다.
   - 매핑 감사 이력은 변경 전후 원상품·사용 여부·옵션 연결 요약·개정, 기존 원상품 확인 여부, 관리자 ID·이름과 처리 시각을 저장한다. 상품별 `(product_id, changed_at DESC, id DESC)` 인덱스로 최근 20건을 조회한다.
@@ -181,7 +181,7 @@
 - `cart_merge_requests`
   - `user_id(FK)`, `idempotency_key`, `payload_hash`, `created_at`
   - `(user_id, idempotency_key)`가 기본 키이며 정규화한 상품·수량의 SHA-256 해시를 함께 저장한다.
-  - 비회원 장바구니 병합과 같은 트랜잭션에 삽입하며, 기존 키의 해시가 다르면 멱등키 재사용 충돌로 거절한다.
+  - 비회원 장바구니 병합과 같은 트랜잭션에 삽입하며, 기존 키의 해시가 다르면 멱등 키 재사용 충돌로 거절한다.
   - 생성 후 7일 동안 재시도 응답을 보장하고, 이후 보존 배치가 `created_at` 순으로 100건씩 삭제한다.
 - 주문제작 여부는 별도 보조 테이블 없이 `products.type=MADE_TO_ORDER`로 판정한다.
 
@@ -218,7 +218,7 @@
   - `V106`은 기존 0원 이하 환불 행을 자동 보정하지 않고 atomic `ALTER TABLE`을 실패시킨다. 배포 전 `refunds.amount <= 0` 데이터를 확인하고 근거에 따라 정리해야 한다.
   - 직접 주문 환불은 `direct_order_id`, 주문 클레임 환불은 `order_claim_id`, 나머지는 각 source FK의 UNIQUE로 원본당 한 건을 보장한다. 같은 주문 결제를 공유하는 여러 클레임 환불은 같은 `payment_key`를 가질 수 있다.
   - `status(REQUESTED|PROCESSING|RETRYABLE|RECONCILIATION_REQUIRED|SUCCEEDED|FAILED)`, `processing_at`, `processing_token`, `attempt_count`, `next_attempt_at`, `last_recovery_at`, `created_at`, `updated_at`, `version`
-  - `RECONCILIATION_REQUIRED` 재선점은 취소 재호출보다 PG 취소 내역 조회를 먼저 수행한다. 취소 사유에 포함한 멱등키·금액·상태·거래 식별자가 모두 일치하는 실제 완료 취소면 환불 성공으로 처리하고, 해당 멱등키의 취소가 없으며 미취소가 확정된 경우만 `RETRYABLE`로 전환한다.
+  - `RECONCILIATION_REQUIRED` 재선점은 취소 재호출보다 PG 취소 내역 조회를 먼저 수행한다. 취소 사유에 포함한 멱등 키·금액·상태·거래 식별자가 모두 일치하는 실제 완료 취소면 환불 성공으로 처리하고, 해당 멱등 키의 취소가 없으며 미취소가 확정된 경우만 `RETRYABLE`로 전환한다.
   - 자동 복구는 `last_recovery_at`, 생성 시각, ID 순으로 후보를 순환해 반복 실패 환불이 뒤 요청을 계속 막지 않게 한다.
 - `payment_attempt`
   - `id`, `order_id_external`, `context(ORDER|BOOKING|PASS)`, `amount`, `status`
@@ -244,20 +244,20 @@
 #### 이벤트, 쿠폰과 적립금
 
 - `events`
-  - 제목·설명·이미지·게시 시작/종료·게시 여부·홈 추천 여부·nullable `coupon_definition_id`와 낙관적 락 버전을 저장한다. 연결 쿠폰은 `coupon_definitions.id`를 FK로 참조하며 공개 조회는 게시되었고 종료되지 않은 이벤트만 반환한다.
+  - 제목·설명·이미지·게시 시작/종료·게시 여부·홈 추천 여부·nullable `coupon_definition_id`와 낙관적 잠금 버전을 저장한다. 연결 쿠폰은 `coupon_definitions.id`를 FK로 참조하며 공개 조회는 게시되었고 종료되지 않은 이벤트만 반환한다.
 - `event_products`
   - 이벤트와 연관 상품의 다대다 연결 및 표시 순서를 저장한다.
 - `coupon_definitions`
   - 쿠폰 이름, 정액/정률 할인 조건, 최소 주문 금액, 발급 시작/종료와 사용 기한, 활성·공개 발급 여부를 저장한다. 한 장이라도 발급된 뒤에는 경제 조건을 변경하지 않는다.
 - `issued_coupons`
-  - 회원별 발급 쿠폰의 `AVAILABLE | RESERVED | REDEEMED | EXPIRED | CANCELED` 상태, 예약 결제 시도, 사용 주문과 시각을 저장한다. `(user_id, coupon_definition_id)` 유일 제약으로 공개 쿠폰 중복 발급을 막는다.
+  - 회원별 발급 쿠폰의 `AVAILABLE | RESERVED | REDEEMED | EXPIRED | CANCELED` 상태, 예약 결제 시도, 사용 주문과 시각을 저장한다. `(user_id, coupon_definition_id)` 고유 제약으로 공개 쿠폰 중복 발급을 막는다.
 - `reward_accounts`, `reward_lots`
   - 계정은 사용 가능·예약·부채 합계를, 적립 단위는 원래/잔여 금액과 만료 시각을 저장한다. 만료가 가까운 lot부터 예약·사용한다.
 - `reward_reservations`, `reward_reservation_allocations`
   - 결제 시도별 적립금 예약과 lot별 배분을 저장해 prepare/confirm/만료/대사를 멱등 처리한다.
   - `RESERVED`는 주문·해결 시각이 없고 복원액이 0원이다. `USED`는 주문·해결 시각이 있고 복원액이 예약액 범위에 있으며, `RELEASED`는 주문이 없는 해결 상태이고 복원액이 0원이다. V121 `CHECK`가 이 상태별 조합을 강제한다.
 - `reward_ledger`
-  - 적립·예약·사용·복원·만료·부채 상환의 모든 증감을 멱등키와 함께 보존한다.
+  - 적립·예약·사용·복원·만료·부채 상환의 모든 증감을 멱등 키와 함께 보존한다.
 
 #### 클래스, 슬롯, 예약
 
@@ -348,7 +348,7 @@ WHERE (user_id IS NULL AND guest_id IS NULL)
   - 관리자 전체 작업함은 `(requested_at DESC, id DESC)`, 상태별 작업함은 `(status, requested_at DESC, id DESC)` 커서를 사용한다.
   - 두 조회 형태를 각각 같은 순서의 인덱스로 지원해 앞 페이지가 바뀌어도 중복·누락 없이 다음 작업을 조회한다.
 
-#### 회원 전화번호 유일 제약 배포
+#### 회원 전화번호 고유 제약 배포
 
 - `V73`은 `withdrawn_at` 추가, `phone_hmac` UNIQUE 추가와 기존 일반 인덱스 제거를 하나의 MySQL 8 atomic `ALTER TABLE` 문으로 실행한다. 중복 때문에 UNIQUE 생성이 실패해도 앞선 컬럼 추가만 남는 부분 적용을 허용하지 않는다.
 - 배포 전 아래 조회 결과가 0행인지 확인한다. 중복 회원을 자동 병합하거나 임의로 한 행을 선택하지 않는다.
@@ -361,7 +361,7 @@ GROUP BY phone_hmac
 HAVING COUNT(*) > 1;
 ```
 
-- 중복이 있으면 거래·본인 확인 이력을 기준으로 유지할 회원을 수동 결정한다. 나머지 회원은 `phone_enc`, `phone_hmac`를 `NULL`, `phone_verified`를 `FALSE`로 바꾸고 자격·낙관적 락 버전을 함께 갱신한 뒤 재검사한다. 서로 다른 회원의 주문·예약·결제 이력을 자동으로 합치지 않는다.
+- 중복이 있으면 거래·본인 확인 이력을 기준으로 유지할 회원을 수동 결정한다. 나머지 회원은 `phone_enc`, `phone_hmac`를 `NULL`, `phone_verified`를 `FALSE`로 바꾸고 자격·낙관적 잠금 버전을 함께 갱신한 뒤 재검사한다. 서로 다른 회원의 주문·예약·결제 이력을 자동으로 합치지 않는다.
 
 #### Q&A와 문의
 
@@ -422,7 +422,7 @@ moderation·종결 신고 보존 조회 인덱스를 각각 추가한다. 각 �
   - `id`, 수신자 식별자, `event_type`, `aggregate_type`, `aggregate_id`, `idempotency_key`, `status`, 재시도 시각과 횟수, `processed_at`, `read_at`, `provider_channel`, `provider_request_id`, `provider_recipient_seq`
   - 상태는 `PENDING → PROCESSING → DELIVERY_PENDING → DELIVERY_CHECKING → SENT|FAILED`를 외부 발송 결과 확인 흐름으로 사용한다. 외부 사업자가 최종 수신 결과를 즉시 확정하면 `PROCESSING → SENT|FAILED`로 바로 종결할 수 있다. `OBSOLETE`는 발송 직전 현재 도메인 상태·시간 구간과 맞지 않아 외부 채널 호출 없이 종결된 시간 의존 리마인드다. 같은 aggregate가 미래 유효 구간에 다시 들어오면 배치만 같은 행을 `OBSOLETE → PENDING`으로 재활성화할 수 있다.
   - `processing_token`, `locked_at`, `version`으로 재선점 전 실행의 오래된 결과 반영을 차단한다.
-  - 리마인드 후보는 `(event_type, aggregate_type, aggregate_id)`로 이미 접수된 도메인 이벤트를 제외한다. 멱등키 문자열 형식이 달라도 같은 이력으로 인식한다.
+  - 리마인드 후보는 `(event_type, aggregate_type, aggregate_id)`로 이미 접수된 도메인 이벤트를 제외한다. 멱등 키 문자열 형식이 달라도 같은 이력으로 인식한다.
   - `V108`은 영속 enum 확장에 맞춰 `status` 컬럼 comment에 `OBSOLETE`를 반영한다.
 
 #### 이용권
@@ -431,7 +431,7 @@ moderation·종결 신고 보존 조회 인덱스를 각각 추가한다. 각 �
   - `id`, `user_id NOT NULL`, `purchased_at`, `expires_at`, `plan_code`, `total_credits`, `remaining_credits`, `total_price`, `payment_key nullable`, `version`
   - `plan_code`는 구매 시점 이용권 계약 스냅샷이다. 신규 구매는 `REGULAR_CRAFT_4`를 사용하고 `total_credits`는 계획의 총 횟수를 저장한다.
   - `V105`는 기존 `fk_pass_user`를 내리고 `user_id NOT NULL` 변경과 `fk_pass_user_v105` 재생성을 하나의 atomic `ALTER TABLE`로 적용한다. MySQL은 같은 ALTER 안에서 제거한 FK 이름을 즉시 재사용할 수 없어 새 이름을 쓴다. 기존 소유자 없는 행은 자동 귀속하지 않고 migration을 실패시키며, 실패한 DDL의 부분 적용이나 FK 유실을 남기지 않는다.
-  - 서로 다른 테이블의 DDL은 하나의 Flyway migration 트랜잭션으로 묶이지 않으므로 환불 금액 제약은 별도 `V106`으로 분리한다. 각 migration은 단일 atomic DDL만 실행해 오염 데이터로 실패해도 다른 불변식이 부분 적용된 failed migration을 남기지 않는다.
+  - 서로 다른 테이블의 DDL은 하나의 Flyway 마이그레이션 트랜잭션으로 묶이지 않으므로 환불 금액 제약은 별도 `V106`으로 분리한다. 각 migration은 단일 atomic DDL만 실행해 오염 데이터로 실패해도 다른 불변식이 부분 적용된 failed migration을 남기지 않는다.
 - `pass_ledger`
   - `id`, `pass_purchase_id`, `type(EARN|USE|REFUND|EXPIRE)`, `amount`, `related_booking_id nullable`, `created_at`
 
@@ -535,11 +535,11 @@ moderation·종결 신고 보존 조회 인덱스를 각각 추가한다. 각 �
 
 ### 회원 기본 배송지
 
-`V179`는 `users.default_shipping_address_enc`와 `shipping_address_version`을 추가한다. 회원당 기본 배송지는 한 개이며 주문 배송지 스냅샷과 별도 보관한다. 회원 행 잠금과 주소 전용 변경 번호로 탈퇴·동시 수정 충돌을 처리한다. 주소는 기존 배송지 JSON 암호화를 재사용하고 사용자 키 회전에 함께 포함한다. 회원 탈퇴 시 암호문을 제거한다.
+`V179`는 `users.default_shipping_address_enc`와 `shipping_address_version`을 추가한다. 회원당 기본 배송지는 한 개이며 주문 배송지 스냅샷과 별도 보관한다. 회원 행 잠금과 주소 전용 버전 번호로 탈퇴·동시 수정 충돌을 처리한다. 주소는 기존 배송지 JSON 암호화를 재사용하고 사용자 키 회전에 함께 포함한다. 회원 탈퇴 시 암호문을 제거한다.
 
 ### 단체 문의 연락 예정일
 
-`V180`은 `group_inquiries.next_contact_on` 날짜와 조회 인덱스를 추가한다. 서울 업무 날짜를 저장하며 기존 문의 행 잠금·변경 번호로 상태 변경과 직렬화한다. 상태를 종료할 때 연락일을 해제한다. 운영자 변경 이력은 기존 암호화 활동 기록을 사용한다.
+`V180`은 `group_inquiries.next_contact_on` 날짜와 조회 인덱스를 추가한다. 서울 업무 날짜를 저장하며 기존 문의 행 잠금·버전 번호로 상태 변경과 직렬화한다. 상태를 종료할 때 연락일을 해제한다. 운영자 변경 이력은 기존 암호화 활동 기록을 사용한다.
 
 ### 회원 상품·클래스 찜
 

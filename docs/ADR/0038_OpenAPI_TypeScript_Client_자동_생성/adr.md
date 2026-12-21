@@ -1,12 +1,12 @@
-# ADR-0038: OpenAPI와 TypeScript API client 자동 생성
+# ADR-0038: OpenAPI와 TypeScript API 클라이언트 자동 생성
 
 **날짜**: 2026-07-21
 **최종 갱신**: 2026-07-30
-**상태**: Accepted
+**상태**: 채택
 
 ---
 
-## 컨텍스트
+## 배경
 
 백엔드 Controller와 웹 DTO, 프론트엔드의 요청 함수와 TypeScript DTO를 각각 수동으로 관리해 계약 변경이 한쪽에만 반영될 수 있었다. 기존 Spring REST Docs 테스트는 실제 요청·응답과 상태 코드를 잘 검증하지만 필드 descriptor가 없어, 그대로 OpenAPI 생성 원본으로 사용하면 응답 schema가 빈 객체가 된다.
 

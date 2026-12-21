@@ -1,11 +1,11 @@
 # ADR-0045: 공개 페이지 SSR과 검색 노출 정책
 
 **날짜**: 2026-08-22
-**상태**: Accepted
+**상태**: 채택
 
 ## 배경
 
-기존 프런트엔드는 모든 URL에 빈 React root와 공통 메타데이터만 있는
+기존 프론트엔드는 모든 URL에 빈 React root와 공통 메타데이터만 있는
 `index.html`을 반환했다. 상품·클래스·이벤트·공지 본문과 경로별 메타데이터는
 브라우저에서 JavaScript가 실행된 뒤에만 생성됐다. 존재하지 않는 경로도 SPA
 fallback으로 HTTP 200을 받았고, sitemap·canonical·`og:url`이 없었다.
@@ -21,7 +21,7 @@ fallback으로 HTTP 200을 받았고, sitemap·canonical·`og:url`이 없었다.
 - 홈, 상품, 클래스, 단체 수업, 이벤트, 공지, 약관·정책·사업자 정보를
   요청 시점 SSR로 렌더링한다.
 - 회원·결제·관리자 화면은 검색 노출 대상이 아니므로 기존 CSR 방식을 유지한다.
-- 공개 loader는 프런트엔드 Node 런타임에서 `INTERNAL_API_ORIGIN`의 백엔드 공개
+- 공개 loader는 프론트엔드 Node 런타임에서 `INTERNAL_API_ORIGIN`의 백엔드 공개
   API를 호출한다. 백엔드 404는 문서 404로, 일시적 장애는 검색 색인을
   허용하지 않는 장애 응답으로 반환한다.
 - 상품 목록은 URL의 `keyword`, `type`, `category`, `sort`를 공통 파서로 정제해 서버 loader와 브라우저에 같은 조건을 전달한다. loader 응답은 해당 조건의 query cache에만 반영하고 상품 목록 canonical과 sitemap 경로는 `/products`를 유지한다.

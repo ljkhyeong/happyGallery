@@ -2,7 +2,7 @@
 
 - **날짜**: 2026-02-22
 - **최종 갱신**: 2026-08-08
-- **상태**: 확정
+- **상태**: 채택
 
 ---
 
@@ -12,14 +12,14 @@
 
 ---
 
-## 결정 1 — Guest upsert by phone_hmac
+## 결정 1 — 휴대폰 번호 해시로 비회원 조회·등록
 
 **선택**: `phone_hmac` UNIQUE 제약과 원자적 get-or-create를 사용해 동일 전화번호의 기존 Guest를 재사용한다.
 
 **이유**:
 - 재예약 시 guest row 중복 생성 방지
 - 예약은 회원·비회원 모두 활성 예약 소유자의 현재 `owner_phone_hmac`을 저장하고
-  `(slot_id, owner_phone_hmac)` 유일 제약으로 같은 전화번호의 중복 예약을 차단함.
+  `(slot_id, owner_phone_hmac)` 고유 제약으로 같은 전화번호의 중복 예약을 차단함.
   회원 번호 변경 시 활성 예약 키를 같은 트랜잭션에서 갱신하고 예약 종결 시 제거함
 - 한 게스트의 예약 이력 조회가 단순해짐
 - `guests.phone` 평문 컬럼 없이도 동일 전화번호 동등 검색을 유지할 수 있음
@@ -31,7 +31,7 @@
 
 ## 결정 2 — PhoneVerification을 domain 모듈에 위치
 
-**선택**: `domain/booking/PhoneVerification.java`
+**선택**: [`PhoneVerification.java`](../../../domain/src/main/java/com/personal/happygallery/domain/booking/PhoneVerification.java)
 
 **이유**:
 - 프로젝트 관례상 JPA 엔티티는 domain 모듈에 위치
@@ -92,7 +92,7 @@
 
 ---
 
-## 새 에러 코드
+## 새 오류 코드
 
 | 코드 | HTTP | 발생 상황 |
 |------|------|-----------|

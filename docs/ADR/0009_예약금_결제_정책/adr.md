@@ -1,11 +1,11 @@
 # ADR-0009 예약금 결제 정책 반영 (§6.2)
 
 - **날짜**: 2026-02-26
-- **상태**: 결정됨
+- **상태**: 채택
 
 ---
 
-## 컨텍스트
+## 배경
 
 고객이 직접 만드는 `WEB` 예약금은 온라인 PG(카드/간편결제)만 허용하고 계좌이체는 차단해야 한다.
 클래스 가격은 10원 이상으로 제한해 10% 일반 예약금이 최소 1원이 되게 하며, 0원 내부 승인은 이용권 예약에만 허용한다.
@@ -82,15 +82,15 @@ D-1 환불 경계는 §5.4/§6.1에서 이미 강제된다.
 
 | 파일 | 역할 |
 |------|------|
-| `domain/booking/DepositPaymentMethod.java` | CARD / EASY_PAY / BANK_TRANSFER 열거형 |
-| `db/migration/V1__baseline_schema.sql` | bookings.payment_method 컬럼 (재작성 전 V4) |
-| `domain/booking/Booking.java` | paymentMethod 필드 + 생성자 파라미터 |
-| `domain/error/ErrorCode.java` | PAYMENT_METHOD_NOT_ALLOWED (422) 추가 |
-| `domain/error/PaymentMethodNotAllowedException.java` | 예외 클래스 |
-| `application/.../payment/context/booking/BookingPreparer.java` | 표준 결제 진입점에서 BANK_TRANSFER 차단, 예약금·잔금 확정 |
-| `application/.../payment/port/in/PaymentPayload.java` | 공개 `BookingPayload`와 내부 `PreparedBookingPayload` 분리 |
-| `adapter-in-web/.../payment/PaymentController.java` | 결제 prepare/confirm 단일 진입점 |
+| [`DepositPaymentMethod.java`](../../../domain/src/main/java/com/personal/happygallery/domain/booking/DepositPaymentMethod.java) | CARD / EASY_PAY / BANK_TRANSFER 열거형 |
+| `bootstrap/src/main/resources/db/migration/V1__baseline_schema.sql` | bookings.payment_method 컬럼 (재작성 전 V4) |
+| [`Booking.java`](../../../domain/src/main/java/com/personal/happygallery/domain/booking/Booking.java) | paymentMethod 필드 + 생성자 파라미터 |
+| [`ErrorCode.java`](../../../domain/src/main/java/com/personal/happygallery/domain/error/ErrorCode.java) | PAYMENT_METHOD_NOT_ALLOWED (422) 추가 |
+| [`PaymentMethodNotAllowedException.java`](../../../domain/src/main/java/com/personal/happygallery/domain/error/PaymentMethodNotAllowedException.java) | 예외 클래스 |
+| [`BookingPreparer.java`](../../../application/src/main/java/com/personal/happygallery/application/payment/context/booking/BookingPreparer.java) | 표준 결제 진입점에서 BANK_TRANSFER 차단, 예약금·잔금 확정 |
+| [`PaymentPayload.java`](../../../application/src/main/java/com/personal/happygallery/application/payment/port/in/PaymentPayload.java) | 공개 `BookingPayload`와 내부 `PreparedBookingPayload` 분리 |
+| [`PaymentController.java`](../../../adapter-in-web/src/main/java/com/personal/happygallery/adapter/in/web/payment/PaymentController.java) | 결제 prepare/confirm 단일 진입점 |
 | `GuestBookingUseCaseIT` | bankTransfer_returns422 Proof 테스트 |
 | `BookingRescheduleUseCaseIT` | depositAmount 불변 단언 추가 |
-| `db/migration/V1__baseline_schema.sql` (재작성 전 V57) | 잔금 결제 시각, 정합성 제약, 기간 조회 인덱스 추가 |
+| `bootstrap/src/main/resources/db/migration/V1__baseline_schema.sql` (재작성 전 V57) | 잔금 결제 시각, 정합성 제약, 기간 조회 인덱스 추가 |
 | `DefaultBookingSettlementService` | 잔금 결제·미수·수업 완료를 단일 트랜잭션으로 처리 |
