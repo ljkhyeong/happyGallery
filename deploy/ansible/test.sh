@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# 네트워크가 차단된 일회용 Ubuntu 컨테이너 전용이다.
+set -euo pipefail
+[[ -f /.dockerenv && "$PWD" == /test && ! -e /etc/happygallery ]]
+install -d -m 700 -o ronaldo -g ronaldo /etc/happygallery
+for f in backup-recipient.txt cd-backup.env recovery-alert.env recovery-smtp.env; do
+  install -m 600 -o ronaldo -g ronaldo /dev/null "/etc/happygallery/$f"
+done
+touch /usr/local/bin/{rclone,k3s}
+play=(sudo -u ronaldo -H /venv/bin/ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml -c local)
+other='0 0 * * * true'
+echo "$other" | crontab -u ronaldo -
+"${play[@]}" --tags host,binlog
+# 수동 설치 상태에서 기존 작업을 인수할 때도 중복 없이 유지해야 한다.
+crontab -u ronaldo -l | grep -v '^#Ansible:' > /tmp/old-cron
+crontab -u ronaldo /tmp/old-cron
+"${play[@]}" --tags binlog
+crontab -u ronaldo -l > /tmp/new-cron
+grep -Fxq "$other" /tmp/new-cron
+[[ $(grep -c 'binlog_archive.py' /tmp/new-cron) == 1 ]]
+grep -Fxq '#Ansible: happygallery-binlog' /tmp/new-cron
+"${play[@]}" --tags host,binlog | tee /tmp/repeat.log
+grep -Eq 'changed=0 +unreachable=0 +failed=0' /tmp/repeat.log
+cat /tmp/old-cron /tmp/new-cron | crontab -u ronaldo -
+if "${play[@]}" --tags binlog > /tmp/duplicate.log 2>&1; then exit 1; fi
+grep -q '기존 binlog_archive.py 예약' /tmp/duplicate.log

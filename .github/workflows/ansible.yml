@@ -1,0 +1,25 @@
+name: Host configuration
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/ansible.yml'
+      - 'deploy/ansible/**'
+      - 'deploy/k3s/systemd/**'
+      - 'deploy/k3s/scripts/binlog_archive.py'
+      - 'deploy/k3s/scripts/daily-backup.sh'
+      - 'deploy/k3s/scripts/ops_common.py'
+      - 'deploy/k3s/scripts/alert_delivery.py'
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Ubuntu host provisioning
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash deploy/ansible/verify.sh
