@@ -7,10 +7,10 @@ on:
       - '.github/workflows/ansible.yml'
       - 'deploy/ansible/**'
       - 'deploy/k3s/systemd/**'
-      - 'deploy/k3s/scripts/binlog_archive.py'
-      - 'deploy/k3s/scripts/daily-backup.sh'
-      - 'deploy/k3s/scripts/ops_common.py'
-      - 'deploy/k3s/scripts/alert_delivery.py'
+      - 'deploy/k3s/scripts/*.py'
+      - 'deploy/k3s/scripts/*.sh'
+      - 'deploy/k3s/base/app-media-pvc.yaml'
+      - 'deploy/k3s/examples/host-tools-sudoers.example'
 permissions:
   contents: read
 jobs:
