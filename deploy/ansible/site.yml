@@ -1,0 +1,152 @@
+---
+- name: happyGallery 단일 서버 실행 환경
+  hosts: home-server
+  gather_facts: false
+  vars:
+    k3s_dir: "{{ playbook_dir }}/../k3s"
+    state_dir: /home/ronaldo/.local/state/happygallery
+    lib_dir: /usr/local/lib/happygallery
+    units:
+      - daily-backup.service
+      - daily-backup.timer
+      - recovery.path
+      - recovery.service
+      - gitops.socket
+      - gitops@.service
+  pre_tasks:
+    - name: 계정 및 운영체제 확인
+      ansible.builtin.setup:
+        gather_subset: ['!all', '!min', user, distribution, service_mgr]
+      tags: always
+
+    - name: 호스트와 적용 범위 확인
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.user_id == 'ronaldo'
+          - ansible_facts.user_dir == '/home/ronaldo'
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '24.04'
+          - ansible_check_mode or ansible_run_tags | difference(['host', 'binlog', 'activate']) | length == 0
+        fail_msg: Ubuntu 24.04 배포 계정에서 --check 또는 명시한 태그로만 실행하세요.
+      tags: always
+
+  tasks:
+    - name: 수동 관리하는 백업 및 복구 파일의 버전 비교
+      tags: audit
+      ansible.builtin.stat:
+        path: "{{ item.dest }}"
+        checksum_algorithm: sha256
+        get_mime: false
+      register: manual
+      changed_when: false
+      loop:
+        - src: scripts/gitops_recovery.py
+          dest: "{{ lib_dir }}/gitops_recovery.py"
+        - src: scripts/schema_guard.py
+          dest: "{{ lib_dir }}/schema_guard.py"
+        - src: systemd/happygallery-backup.service.example
+          dest: /etc/systemd/system/happygallery-backup.service
+        - src: systemd/happygallery-backup-failure@.service.example
+          dest: /etc/systemd/system/happygallery-backup-failure@.service
+
+    - name: 별도 검토가 필요한 파일 알림
+      tags: audit
+      ansible.builtin.debug:
+        msg: "{{ item.item.dest }} 파일 누락 또는 버전 차이. 자동 변경하지 않습니다."
+      loop: "{{ manual.results }}"
+      loop_control:
+        label: "{{ item.item.src }}"
+      when: item.stat.checksum | default('') != lookup('ansible.builtin.file', k3s_dir + '/' + item.item.src, rstrip=false) | hash('sha256')
+
+    - name: 관리자 설정
+      tags: host
+      become: "{{ not ansible_check_mode }}"
+      block:
+        - name: 운영 패키지 설치 (기존 버전 유지)
+          ansible.builtin.apt:
+            name: [age, ca-certificates, cron, curl, git, gzip, jq, python3, python3-yaml, util-linux, zstd]
+            state: present
+            auto_install_module_deps: false
+
+        - name: 운영 디렉터리 권한 관리
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            owner: ronaldo
+            group: ronaldo
+            mode: '0700'
+          loop:
+            - /etc/happygallery
+            - "{{ state_dir }}"
+            - "{{ state_dir }}/cd"
+            - "{{ state_dir }}/releases"
+
+        - name: 공통 도구 디렉터리 관리
+          ansible.builtin.file:
+            path: "{{ lib_dir }}"
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'
+
+        - name: 정기 백업과 알림 실행 파일 설치
+          ansible.builtin.copy:
+            src: "{{ k3s_dir }}/scripts/{{ item }}"
+            dest: "{{ lib_dir }}/{{ item }}"
+            owner: root
+            group: root
+            mode: "{{ '0755' if item.endswith('.sh') else '0644' }}"
+            backup: true
+          loop: [daily-backup.sh, ops_common.py, alert_delivery.py]
+
+        - name: 저장소의 서비스 정의 설치 (개별 서버의 drop-in 유지)
+          ansible.builtin.copy:
+            src: "{{ k3s_dir }}/systemd/happygallery-{{ item }}.example"
+            dest: "/etc/systemd/system/happygallery-{{ item }}"
+            owner: root
+            group: root
+            mode: '0644'
+            backup: true
+          loop: "{{ units }}"
+          notify: 서비스 정의 다시 읽기
+
+    - name: 관리자 설정 반영 후에만 예약 작업 확인
+      ansible.builtin.meta: flush_handlers
+      tags: host
+
+    - name: 변경 로그 보관
+      ansible.builtin.import_tasks: binlog.yml
+      tags: binlog
+
+    - name: 기존 운영 환경의 예약 서비스 활성화
+      tags: activate
+      block:
+        - name: 실행에 필요한 기존 서버 파일 확인
+          ansible.builtin.stat:
+            path: "{{ item }}"
+            get_checksum: false
+            get_mime: false
+          register: prerequisite
+          failed_when: not prerequisite.stat.isreg | default(false)
+          loop:
+            - /etc/systemd/system/happygallery-backup.service
+            - /etc/systemd/system/happygallery-backup-failure@.service
+            - "{{ lib_dir }}/gitops_control.py"
+            - "{{ lib_dir }}/gitops_recovery.py"
+            - "{{ lib_dir }}/daily-backup.sh"
+            - /usr/local/bin/k3s
+
+        - name: 기존 서비스는 재시작하지 않고 부팅 시 시작을 보장
+          become: "{{ not ansible_check_mode }}"
+          ansible.builtin.systemd_service:
+            name: "{{ item }}"
+            enabled: true
+            state: started
+          loop: [cron.service, happygallery-gitops.socket, happygallery-recovery.path, happygallery-daily-backup.timer]
+
+  handlers:
+    - name: 서비스 정의 다시 읽기
+      become: true
+      when: not ansible_check_mode and ansible_facts.service_mgr == "systemd"
+      ansible.builtin.systemd_service:
+        daemon_reload: true
