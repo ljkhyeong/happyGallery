@@ -18,9 +18,21 @@ fallback으로 HTTP 200을 받았고, sitemap·canonical·`og:url`이 없었다.
 
 ### 1. 공개 유입 경로는 React Router Framework Mode SSR로 제공한다
 
-- 홈, 상품, 클래스, 단체 수업, 이벤트, 공지, 약관·정책·사업자 정보를
-  요청 시점 SSR로 렌더링한다.
-- 회원·결제·관리자 화면은 검색 노출 대상이 아니므로 기존 CSR 방식을 유지한다.
+[라우트 설정](../../../frontend/src/routes.ts)에 따라 공개 화면은 서버에서 렌더링하고, 거래·계정 화면은 [클라이언트 전용 레이아웃](../../../frontend/src/routes/client-only-layout.tsx)에서 브라우저가 렌더링한다. 로그인 없이 이용할 수 있는 비회원 조회와 회원가입 화면도 검색에서 제외한다.
+
+| 구분 | 경로 | 렌더링과 색인 |
+| --- | --- | --- |
+| 홈·공방 안내 | `/`, `/group-classes`, `/business-info` | 공개 SSR |
+| 상품·클래스 | `/products`, `/products/:id`, `/classes`, `/classes/:id` | 공개 SSR |
+| 공지·이벤트 | `/notices`, `/notices/:id`, `/events`, `/events/:id` | 공개 SSR |
+| 약관·개인정보처리방침 | `/terms/:version?`, `/privacy/:version?` | SSR. 사이트맵에는 버전 없는 대표 경로만 등록 |
+| 예약·주문·이용권 | `/bookings/new`, `/cart`, `/orders/new`, `/passes/purchase` | 클라이언트 렌더링, 색인 제외 |
+| 비회원 조회 | `/guest`, `/guest/bookings`, `/guest/orders`, `/guest/payments/:orderId` | 클라이언트 렌더링, 색인 제외 |
+| 인증·결제 결과 | `/login`, `/signup`, `/forgot-password`, `/auth/callback`, `/payments/success`, `/payments/fail` | 클라이언트 렌더링, 색인 제외 |
+| 회원·관리자 | `/my`와 하위 경로, `/admin` | 클라이언트 렌더링, 색인 제외 |
+
+회원 화면은 [MyShell을 적용하는 공통 레이아웃](../../../frontend/src/routes/client/my-layout.tsx)을 사용한다. 메뉴별 동작은 [기준 스펙](../../PRD/0001_기준_스펙/spec.md#내-정보와-관리-화면)을 따른다. 색인 제외는 접근 권한을 보장하지 않으므로 API에서 세션과 소유권을 확인한다.
+
 - 공개 loader는 프론트엔드 Node 런타임에서 `INTERNAL_API_ORIGIN`의 백엔드 공개
   API를 호출한다. 백엔드 404는 문서 404로, 일시적 장애는 검색 색인을
   허용하지 않는 장애 응답으로 반환한다.
@@ -52,7 +64,8 @@ fallback으로 HTTP 200을 받았고, sitemap·canonical·`og:url`이 없었다.
   `lastmod`를 임의로 만들지 않는다.
 - 알 수 없는 경로와 존재하지 않거나 비활성인 공개 상세는 실제 HTTP 404를 반환한다.
   404·오류 응답은 대표 URL이 없으므로 canonical·`og:url`·JSON-LD를 내보내지 않는다.
-- `/healthz`는 frontend Node 프로세스의 startup·readiness·liveness probe로 사용한다.
+- [robots.txt](../../../frontend/src/routes/resource/robots.ts)의 응답 캐시는 1시간, [사이트맵](../../../frontend/src/routes/resource/sitemap.ts)은 5분이다. 새 콘텐츠가 보이지 않을 때는 캐시 만료 시각과 API의 공개 여부를 함께 확인한다.
+- [프론트엔드 상태 확인 경로](../../../frontend/src/routes/resource/health.ts)인 `/healthz`는 `{"status":"UP"}`과 `Cache-Control: no-store`를 반환한다. 이 응답은 Node 프로세스만 확인한다. 백엔드 API와 DB 상태는 별도로 점검한다.
 
 ### 4. 운영 frontend는 정적 Nginx 대신 Node SSR 프로세스로 배포한다
 

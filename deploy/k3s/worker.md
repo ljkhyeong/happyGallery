@@ -18,11 +18,53 @@ sudo k3s kubectl -n happygallery get deployment app worker
 sudo k3s kubectl -n happygallery get pods -o custom-columns='POD:.metadata.name,READY:.status.containerStatuses[*].ready,IMAGE:.status.containerStatuses[*].imageID'
 ```
 
-일반 알림은 기본 5초 간격으로 발송 대상을 찾는다. 발송 결과 조회 작업은 기본 10초 간격으로 실행하고 각 건은 접수 후 30초부터 조회한다. 환불 복구 배치는 매분 실행한다. 이 주기는 처리 완료 시한을 보장하지 않는다.
+처리 지연이 의심되면 아래 실행 시각과 각 요청의 다음 처리 가능 시각을 함께 확인한다. 재시도 대기 중인 건은 배치가 실행돼도 바로 처리되지 않는다.
 
 분리 모드의 Worker는 Pod 1개를 `Recreate` 방식으로 배포한다. 메모리 요청 512Mi·상한 1Gi, CPU 요청 100m·상한 1코어다. API와 앱 이미지 및 미디어 PVC를 공유하고 업무 HTTP 포트는 닫는다(`SERVER_PORT=-1`). 관리 포트 8081에는 내부 Prometheus가 접근한다. `prod` 단일 프로필과 기존 보안 검사는 유지한다. Flyway는 API만 실행하고 Argo CD는 API 준비 후 Worker를 시작한다.
 
 DB 커넥션은 기본 API 12 + Worker 4 = 최대 16개다. 롤링 배포 중 이전 버전과 새 버전의 API가 함께 있으면 기본 최대 28개에 도구·운영 세션이 추가된다. 실제 설정에 맞춰 다시 계산한다. 호스트·DB를 공유하므로 노드 장애와 DB 부하·락 경합도 공유한다.
+
+## 정기 작업 실행 시각
+
+[BatchScheduler](../../application/src/main/java/com/personal/happygallery/application/batch/BatchScheduler.java)의 서울 시각 기준이다. 각 행의 ID는 배치 지표에서 작업을 구분할 때 사용한다. 같은 시각에 시작하는 작업 사이에는 실행 순서가 보장되지 않는다. 외부 연동이 꺼져 있거나 처리할 데이터가 없으면 실행 건수가 0일 수 있다.
+
+| 실행 시각 | 작업 ID | 처리 내용 |
+| --- | --- | --- |
+| 매분 05초 | `payment_attempt_expiry` | 승인 요청을 시작하지 않은 결제 준비 건의 만료 처리 |
+| 매분 15초 | `refund_recovery` | 미처리 환불과 선점 기한이 지난 환불 복구 |
+| 매분 25초 | `shipment_tracking_registration` | 출고한 주문의 운송장 등록 |
+| 매분 35초 | `payment_webhook_receipt` | 결제 상태 변경 웹훅과 PG 거래 내역 대조 |
+| 매분 45초 | `payment_confirm_recovery` | 승인 도중 중단된 결제 복구 |
+| 매분 50초 | `smartstore_order_sync` | 스마트스토어 변경 주문 수집 및 재고 반영 |
+| 매분 55초 | `smartstore_stock_sync` | 스마트스토어에 최신 재고 전송 |
+| 매시 정각·30분 | `shipment_tracking_refresh` | 우체국 배송 상태 갱신 |
+| 매시 정각 | `order_auto_refund` | 승인 기한이 지난 주문 자동 환불 |
+| 매시 정각 | `pickup_expire` | 픽업 기한이 지난 주문 미수령 처리 |
+| 매시 정각 | `pickup_deadline_reminder` | 픽업 마감 2시간 전 알림 대상 조회 |
+| 매시 05분 | `booking_d1_reminder` | 다음 날 예약 알림 대상 조회 |
+| 매시 10분 | `booking_same_day_reminder` | 오전 7시 이후 당일 예약 알림 대상 조회 |
+| 매시 15분 | `pass_expiry_notification` | 만료까지 7일 이내인 이용권 알림 대상 조회 |
+| 매시 40분 | `payment_settlement_sync` | 토스페이먼츠 정산 내역과 결제·환불 원장 대조 |
+| 매시 50분 | `smartstore_settlement_sync` | 스마트스토어 정산 내역 수집 및 대사 |
+| 매일 00:00 | `pass_expiry` | 만료된 이용권의 잔여 횟수 소멸 |
+| 매일 03:30 | `personal_data_retention` | 보존 기간이 끝난 데이터 정리 |
+| 매일 04:20 | `public_holiday_snapshot` | 공휴일 정보 갱신 |
+
+[배치 실행 로그](../../application/src/main/java/com/personal/happygallery/application/batch/BatchLoggingAspect.java)에서 완료 로그의 실패 건수와 사유를 먼저 확인한다. 일부 항목만 실패하면 경고 로그에 성공·실패 건수가 함께 남는다. 작업 자체가 예외로 종료되면 오류 로그와 배치 실패 지표를 확인한다.
+
+### 작업 종료 후 다시 실행하는 스케줄러
+
+아래 간격은 이전 실행이 끝난 뒤 다음 실행까지의 기본 대기 시간이다. 예를 들어 알림 발송 결과는 접수 30초 후부터 조회 대상이 되며 그 이후 첫 조회 주기에 처리한다.
+
+| 작업 | 기본 간격 | 설정 키 |
+| --- | --- | --- |
+| 일반 알림 발송 | 5초 | `app.notification.outbox.poll-delay-ms` |
+| 알림 발송 결과 조회 | 10초 | `app.notification.delivery-result.poll-delay-ms` |
+| 재입고 알림 대상 조회 | 60초 | `app.product.restock-alert.poll-delay-ms` |
+| 미처리 작업 지표 갱신 | 15초 | `app.monitoring.backlog.refresh-delay-ms` |
+| 미디어 저장소 사용량 갱신 | 5분 | `app.media.usage-refresh-ms` |
+
+앞의 세 작업은 백그라운드 작업을 켠 프로세스에서만 실행한다. 마지막 두 지표는 API와 Worker가 모두 갱신한다. [SchedulingConfig](../../bootstrap/src/main/java/com/personal/happygallery/bootstrap/config/SchedulingConfig.java)는 키 교체 모드(`app.key-rotation.enabled=true`)에서 스케줄링을 활성화하지 않는다.
 
 ## 통합 모드에서 분리 모드로 전환
 
