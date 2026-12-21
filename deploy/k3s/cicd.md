@@ -21,8 +21,16 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 
 ### 검사 범위와 캐시
 
-- PR은 base와 병합 후보를 비교한다. main push는 마지막 GitOps 승격부터의 누적 변경으로 판단한다. 직전 검증이 취소돼 미게시 코드가 남아 있으면 후속 문서 커밋에서도 배포한다.
-- 루트의 README·HANDOFF·AGENTS·CLAUDE·plan·simple-idea Markdown과 `docs/**/*.md`만 바뀌면 호환성·개발 도구·의존성 정책·PR Dependency Review·CI Gate를 유지하고 빌드·E2E·이미지 검사·배포를 생략한다. 이름 변경은 삭제와 추가 양쪽을 본다. OpenAPI JSON, 빈 차이, 수동 실행은 전체 검사한다. 정기 회귀 검사도 전체 실행한다.
+[변경 범위 검사](scripts/ci_compatibility.py)는 PR에서는 대상 브랜치와 병합 후보를, `main` 푸시에서는 마지막 GitOps 게시 소스와 현재 커밋을 비교한다. 파일 이름이 바뀌면 이전 경로와 새 경로를 모두 검사한다. 직전 검증이 취소돼 게시하지 못한 코드가 남아 있으면 후속 문서 커밋도 배포 대상이 된다.
+
+변경 파일이 모두 아래에 해당하면 호환성·개발 도구·의존성 정책·PR Dependency Review·CI Gate 검사는 유지하고 빌드·E2E·이미지 검사·운영 배포를 생략한다.
+
+- 저장소 루트의 `README.md`, `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `plan.md`, `simple-idea.md`
+- `docs/`, `deploy/`, `.agents/skills/` 아래의 Markdown 파일(`.md`)
+- 스킬별 메타데이터 `.agents/skills/<스킬명>/agents/openai.yaml`
+
+배포 설정, 실행 스크립트, OpenAPI JSON 등 목록 밖의 파일이 하나라도 있으면 전체 검사를 실행한다. 변경 파일이 없거나 수동 실행 또는 정기 회귀 검사인 경우에도 전체 검사를 실행한다.
+
 - Gradle 빌드 파일·속성·잠금 파일 또는 `gradle/` 변경 시 application 전체와 웹 검사를 한 실행기에서 수행한다(최대 45분). 그 외에는 application 두 그룹과 웹 검사를 분리한다(각 20분). 패키징은 별도로 실행한다.
 - 백엔드 병렬 작업 전에 `resolveCiDependencies`로 컴파일·테스트·실행 의존성을 받는다. 같은 실행의 `gradle-modules` 아티팩트(7일 보관)를 패키징과 테스트에서 복원해 Gradle을 `--offline`으로 실행한다. 아티팩트가 만료되면 준비 작업부터 다시 실행한다. 의존성 준비 중 Maven Central이 HTTP 429를 반환하면 60~75초 후 한 번만 재시도한다. 테스트 실패는 재시도하지 않는다.
 - Gradle, npm, pip와 BuildKit 캐시는 기존 방식으로 유지한다. Chromium은 Ubuntu 24.04·CPU 아키텍처·npm lockfile 해시로 Actions Cache를 분리한다. 캐시가 있어도 Playwright 설치 명령으로 필요한 브라우저와 OS 의존성을 확인한다. JAR·운영 이미지는 해당 실행의 artifact로 전달한다.
