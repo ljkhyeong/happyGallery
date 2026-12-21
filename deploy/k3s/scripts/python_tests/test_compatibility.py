@@ -22,6 +22,9 @@ class CompatibilityTest(unittest.TestCase):
         for name in rolling.PROTECTED_WORKLOADS:
             with self.subTest(name=name):
                 old = rolling.documents(base / (name + '.yaml'))
+                # 운영 이미지의 기존 digest와 무관하게 최초 고정 상황을 구성한다.
+                container = rolling.workload(old, name)['spec']['template']['spec']['containers'][0]
+                container['image'] = container['image'].partition('@')[0]
                 fresh = copy.deepcopy(old)
                 spec = rolling.workload(fresh, name)['spec']['template']['spec']
                 spec['containers'][0]['image'] += '@sha256:' + 'a' * 64
