@@ -36,10 +36,14 @@ def backend_checks(paths):
 
 
 def docs_only(paths):
-    # OpenAPI 스냅샷 등 docs 아래의 기계 판독 파일은 전체 검증한다.
-    return bool(paths) and all(path in {'README.md', 'HANDOFF.md', 'AGENTS.md', 'CLAUDE.md',
-                                       'plan.md', 'simple-idea.md'}
-                               or (path.startswith('docs/') and path.endswith('.md')) for path in paths)
+    # OpenAPI 스냅샷과 배포 설정, 실행 스크립트는 전체 검증한다.
+    root_docs = {'README.md', 'HANDOFF.md', 'AGENTS.md', 'CLAUDE.md', 'plan.md', 'simple-idea.md'}
+    return bool(paths) and all(
+        path in root_docs
+        or (path.startswith(('docs/', 'deploy/', '.agents/skills/')) and path.endswith('.md'))
+        or re.fullmatch(r'\.agents/skills/[^/]+/agents/openai\.yaml', path)
+        for path in paths
+    )
 
 
 if __name__ == '__main__':
