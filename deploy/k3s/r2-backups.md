@@ -10,7 +10,7 @@ R2에 암호화 테스트 파일을 올리고 다시 내려받아 Mac의 age ide
 
 ### 변경 로그 보관 (기본 5분)
 
-전체 백업 서비스와 별도로 서버의 배포 계정이 [binlog_archive.py](scripts/binlog_archive.py)를 실행한다. 실행 간격과 전체 백업 시각은 [서버 설정](host-settings.yml)에서 정한다. 기본 간격은 5분이다. [자동 점검](../ansible/README.md#백업-예약-자동-반영)을 설치하면 15분마다 main에 맞춰 예약을 복원하므로 수동 변경 전에 점검 타이머를 중지한다. 서버·디스크가 사라지면 마지막 R2 검증 이후의 거래가 빠질 수 있다. 로그 보관만으로 무손실을 보장하지 않는다.
+전체 백업 서비스와 별도로 서버의 배포 계정이 [binlog_archive.py](scripts/binlog_archive.py)를 실행한다. 실행 간격과 전체 백업 시각은 [서버 설정](host-settings.yml)에서 정한다. 기본 간격은 5분이다. [Mac에서 Ansible을 실행](../ansible/README.md#백업-예약-변경)해야 변경된다. 서버·디스크가 사라지면 마지막 R2 검증 이후의 거래가 빠질 수 있다. 로그 보관만으로 무손실을 보장하지 않는다.
 
 - 선행 조건은 MySQL 8.4의 `/var/lib/mysql/binlog`, `binlog_encryption=OFF`, GNU dd, 서버의 기존 k3s 접근 권한, `/etc/happygallery/cd-backup.env`와 `backup-recipient.txt`, 전용 경로에 대한 R2 목록·읽기·쓰기 권한이다. 원본이 암호화된 DB에서는 이 절차를 적용하기 위해 암호화를 끄지 않는다.
 - MySQL이 알려 준 확정 위치까지 읽고 16 MiB 이하로 나눠 압축·age 암호화한다. R2의 `binlogs/<서버 UUID>/binlog.번호/`에 구간별 암호문을 올리고 다시 읽어 SHA-256을 대조한다. 첫 실행은 보존 중인 로그 전체를 전송한다. 이후 미전송 구간만 추가한다. 수동 로그 회전·삭제는 필요 없다.
