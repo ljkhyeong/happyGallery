@@ -247,6 +247,13 @@ class GitopsTest(unittest.TestCase):
             ':application:check -PciTestGroup=core', ':application:check -PciTestGroup=commerce',
             ':adapter-in-web:check'])
 
+    def test_예약만_바꾸면_앱을_빌드하지_않지만_누적된_앱_변경은_배포한다(self):
+        settings = 'deploy/k3s/host-settings.yml'
+        self.assertTrue(ci.skip_app_build([settings]))
+        self.assertTrue(ci.skip_app_build([settings, 'README.md']))
+        self.assertFalse(ci.skip_app_build([settings, 'app.java']))
+        self.assertFalse(ci.skip_app_build([settings, 'deploy/k3s/base/app.yaml']))
+
     def test_문서_생략은_명시적_목록에만_적용한다(self):
         docs = ['HANDOFF.md', 'docs/ADR/test.md', 'deploy/k3s/worker.md',
                 '.agents/skills/api-contract/SKILL.md', '.agents/skills/api-contract/references/example.md',

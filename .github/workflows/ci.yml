@@ -26,7 +26,7 @@ on:
         default: false
     outputs:
       docs_only:
-        description: 문서만 변경되어 운영 이미지가 필요 없는지 표시한다.
+        description: 문서·백업 예약만 변경되어 운영 이미지가 필요 없는지 표시한다.
         value: ${{ jobs.compatibility.outputs.docs_only }}
 
 concurrency:
@@ -57,6 +57,8 @@ jobs:
           cache: pip
           cache-dependency-path: deploy/k3s/scripts/requirements.txt
       - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
+      - name: 백업 예약 허용값 검사
+        run: python3 -I deploy/ansible/settings.py < deploy/k3s/host-settings.yml
       - name: Check source compatibility before builds
         id: scope
         env:

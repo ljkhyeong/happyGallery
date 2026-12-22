@@ -35,6 +35,12 @@ def backend_checks(paths):
     ]
 
 
+def skip_app_build(paths):
+    # 전용 워크플로가 예약 파일을 검증한다. 배포되지 않은 앱 변경이 섞이면 전체 빌드한다.
+    app_paths = [path for path in paths if path != 'deploy/k3s/host-settings.yml']
+    return bool(paths) and (not app_paths or docs_only(app_paths))
+
+
 def docs_only(paths):
     # OpenAPI 스냅샷과 배포 설정, 실행 스크립트는 전체 검증한다.
     root_docs = {'README.md', 'HANDOFF.md', 'AGENTS.md', 'CLAUDE.md', 'plan.md', 'simple-idea.md'}
@@ -55,13 +61,13 @@ if __name__ == '__main__':
         head = os.environ['GITHUB_SHA']
         changed = run('git', 'diff', '--no-renames', '--name-only', '-z', base, head, '--').stdout
         paths = changed.rstrip('\0').split('\0')
-        light = os.environ['GITHUB_EVENT_NAME'] in ('push', 'pull_request') and docs_only(paths)
+        light = os.environ['GITHUB_EVENT_NAME'] in ('push', 'pull_request') and skip_app_build(paths)
         if os.environ.get('GITHUB_OUTPUT'):
             with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
                 print(f'docs_only={str(light).lower()}', file=output)
                 print(f'backend_checks={json.dumps(backend_checks(paths))}', file=output)
         if light:
-            print('문서만 변경되어 빌드와 운영 게시를 생략합니다.')
+            print('문서 또는 백업 예약만 변경되어 빌드와 운영 게시를 생략합니다.')
         rolling_release.check_protected_sources('.', base, head)
         reset = rolling_release.check_source('.', base, head)
         print(f'배포 소스 호환성 통과: {base} → {head}')
