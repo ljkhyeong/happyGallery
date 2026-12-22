@@ -22,39 +22,9 @@ class HostToolsTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        self.apply = self.enterContext(patch.object(tools, 'apply_schedule'))
         self.files = tools.collect(Path(__file__).resolve().parents[2])
         self.current = self.root / 'current'
         self.releases = self.root / 'releases'
-
-    def test_자동_예약은_유효한_간격과_한국_시각만_허용한다(self):
-        valid = 'binlog_interval_minutes: 10\ndaily_backup_time: "04:15"'
-        self.assertEqual(tools.schedule(valid)['binlog_interval_minutes'], 10)
-        for value in ('2', '7', 'true', '10.0', '"{{ lookup }}"'):
-            with self.subTest(value=value), self.assertRaises(ValueError):
-                tools.schedule(valid.replace('10', value))
-        for value in ('24:00', '03:60', '12:10 UTC', '03:00\\nExecStart=other'):
-            with self.subTest(value=value), self.assertRaises(ValueError):
-                tools.schedule(valid.replace('04:15', value))
-        for key in ('packages', 'binlog_interval_minutes', 'command'):
-            with self.assertRaises(ValueError):
-                tools.schedule(valid + '\n' + key + ': 5')
-
-    def test_예약_실패_시_두_링크를_보존하고_재시도한다(self):
-        first = self.publish('A')
-        second = self.publish('B')
-        self.apply.assert_called_once()
-        changed = dict(self.files, **{tools.SETTINGS: self.files[tools.SETTINGS] + '\n# revise'})
-        with patch.object(tools, 'live_digest', return_value=tools.digest(changed)):
-            self.apply.side_effect = RuntimeError('failed')
-            with self.assertRaises(RuntimeError):
-                tools.install(self.root, 'app', changed)
-            self.assertEqual(second, self.current.resolve())
-            self.assertEqual(first, (self.root / 'previous').resolve())
-            self.apply.side_effect = None
-            tools.install(self.root, 'app', changed)
-            self.assertEqual(second, (self.root / 'previous').resolve())
-            self.assertEqual(tools.digest(changed), self.current.resolve().name)
 
     def publish(self, tag):
         files = dict(self.files)

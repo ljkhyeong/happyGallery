@@ -9,10 +9,11 @@ while IFS= read -r file; do tools+=("deploy/k3s/$file"); done < <(
   PYTHONPATH=deploy/k3s/scripts python3 -B -c 'from sync_host_tools import FILES, SCHEDULE_FILES; print(*FILES, *SCHEDULE_FILES, sep="\n")'
 )
 [[ ${#tools[@]} -gt 0 ]]
-tar -cf - deploy/ansible/{Dockerfile.test,requirements.txt,inventory.yml,site.yml,binlog.yml,backup-schedule.yml,test.sh,postsync.yml,postsync.sh,test-postsync.sh} \
+tar -cf - deploy/ansible/{Dockerfile.test,requirements.txt,inventory.yml,site.yml,binlog.yml,settings.py,schedule.yml,backup-schedule.yml,test.sh,test-schedule.sh,postsync.yml,postsync.sh,test-postsync.sh} \
   deploy/k3s/systemd deploy/k3s/examples/host-tools-sudoers.example "${tools[@]}" \
   deploy/k3s/scripts/{daily-backup.sh,gitops_control.py,gitops_release.py,gitops_recovery.py,schema_guard.py,sync_host_tools.py} |
   docker build -t "$image" -f deploy/ansible/Dockerfile.test -
 trap 'docker image rm "$image" >/dev/null' EXIT
 docker run --rm --network none "$image"
 docker run --rm --network none "$image" bash deploy/ansible/test-postsync.sh
+docker run --rm --network none "$image" bash deploy/ansible/test-schedule.sh

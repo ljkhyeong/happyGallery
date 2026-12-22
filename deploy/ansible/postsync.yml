@@ -43,11 +43,6 @@
       become: true
       when: not ansible_check_mode
       block:
-        - name: 서버용 Ansible 설치 (최초 관리자 승인 시에만 실행)
-          ansible.builtin.apt:
-            name: ansible-core
-            state: present
-
         - name: 검토한 파일 전용 임시 위치 생성
           ansible.builtin.tempfile:
             state: directory
@@ -68,12 +63,6 @@
             - systemd/happygallery-backup.service.example
             - systemd/happygallery-backup-failure@.service.example
             - systemd/host-tools.conf.example
-
-        - name: 승인된 예약 전용 플레이북 전송
-          ansible.builtin.copy:
-            src: backup-schedule.yml
-            dest: "{{ stage.path }}/backup-schedule.yml"
-            mode: '0600'
 
         - name: 배포 완료 재검증과 서비스 전환
           ansible.builtin.script: postsync.sh

@@ -30,7 +30,6 @@ verify() {
 idle
 visudo -cf host-tools-sudoers.example
 if [[ -e "$lib/sync_host_tools.py" ]]; then
-  cmp backup-schedule.yml "$lib/backup-schedule.yml"
   cmp sync_host_tools.py "$lib/sync_host_tools.py"
   cmp host-tools-sudoers.example "$rule"
   cmp schema_guard.py "$lib/schema_guard.py"
@@ -39,7 +38,8 @@ if [[ -e "$lib/sync_host_tools.py" ]]; then
   echo '이미 전환된 구성과 일치합니다.'
   exit 0
 fi
-[[ ! -e "$lib/backup-schedule.yml" && ! -L "$lib/backup-schedule.yml" ]]
+# 최초 전환에는 기존 운영 링크가 없어야 실패 시 새 링크만 제거할 수 있다.
+[[ ! -e "$root/current" && ! -L "$root/current" ]]
 [[ ! -e "$rule" && ! -L "$rule" && ! -L "$lib/sync_host_tools.py" && ! -L "$root" ]]
 for service in "${services[@]}"; do
   [[ ! -e "$units/$service.d" && ! -L "$units/$service.d" ]]
@@ -52,7 +52,8 @@ rollback() {
   local code=$?
   trap - EXIT
   set +e
-  rm -f "$lib/sync_host_tools.py" "$lib/backup-schedule.yml" "$rule"
+  rm -f "$lib/sync_host_tools.py" "$rule"
+  if [[ -L "$root/current" ]]; then unlink "$root/current"; fi
   cp -p "$snapshot/"*.py "$lib/"
   for service in "${services[@]}"; do
     cp -p "$snapshot/$service" "$units/$service"
@@ -67,7 +68,7 @@ trap rollback EXIT
 install -d -o root -g root -m 755 "$root"
 install -m 440 host-tools-sudoers.example "$rule"
 visudo -c >/dev/null
-install -m 644 backup-schedule.yml schema_guard.py gitops_recovery.py sync_host_tools.py "$lib/"
+install -m 644 schema_guard.py gitops_recovery.py sync_host_tools.py "$lib/"
 # complete가 실행 이미지, GitOps 이력, 공개 HTTPS, 클러스터 해시를 검증한다.
 runuser -u ronaldo -- /usr/bin/python3 -I -c '
 import json, pathlib
