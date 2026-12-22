@@ -24,7 +24,8 @@ ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --check
 |---|---|---|
 | host | 기존 패키지 유지, 누락 패키지 설치, 디렉터리, 정기 백업·알림 도구, systemd 정의 6개 | `ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --tags host -K` |
 | binlog | 사용자 스크립트와 변경 로그 예약 | `ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --tags binlog` |
-| activate | cron, GitOps 소켓, 복구 경로 감시, 매일 03시 백업 타이머 | `ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --tags activate -K` |
+| activate | cron, GitOps 소켓, 복구 경로 감시, 전체 백업 타이머 | `ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --tags activate -K` |
+| reconcile | 백업 예약 자동 점검 설치 | 아래 최초 설치 절차 참조 |
 | audit | 수동 관리 파일 비교 | `ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --tags audit --check` |
 
 관리자 변경은 `-K`로 sudo 비밀번호를 Mac 터미널에서 입력한다. 기존 제한된 sudo 권한을 확대하지 않는다. 서비스 정의 변경 시 systemd가 설정을 다시 읽는다. 전체 백업 시각이 바뀌면 실행 중인 타이머만 다시 시작한다. 진행 중인 백업 서비스는 재시작하지 않는다. 예약을 처음 켜면 밀린 백업이나 남아 있는 복구 요청이 즉시 실행될 수 있다. 활성화 전에 아래 조건을 확인한다.
@@ -34,11 +35,25 @@ ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --check
 3. `gitops_recovery.py`, `schema_guard.py`, `happygallery-backup.service`, `happygallery-backup-failure@.service`는 설치 버전에 따라 함께 바뀌어야 하므로 감사만 한다. [운영 도구 전환](../k3s/host-tools.md) 전에 `systemctl show happygallery-backup.service -p WorkingDirectory -p DropInPaths`로 실제 경로를 확인한다. `/opt/happygallery`를 사용하는 환경은 PostSync 자동 전환을 전제로 하지 않는다.
 4. 적용 후 전체 점검을 반복하고 `systemctl is-active cron happygallery-gitops.socket happygallery-recovery.path happygallery-daily-backup.timer`와 `journalctl -t happygallery-binlog -n 3`을 확인한다.
 
-변경한 파일은 Ansible이 남긴 시간 표시 백업과 이전 Git 리비전을 비교해 복구한다. 서비스 파일을 복구하면 `sudo systemctl daemon-reload`를 실행한다. 수동 예약 관리로 돌아갈 때는 `crontab -e`에서 해당 작업 바로 위의 `#Ansible: happygallery-binlog` 한 줄만 제거하고 예약은 유지한다. 다른 작업이나 cursor.json을 지우지 않는다.
+변경한 파일은 Ansible이 남긴 시간 표시 백업과 이전 Git 리비전을 비교해 복구한다. 서비스 파일을 복구하면 `sudo systemctl daemon-reload`를 실행한다. 자동 점검을 중지한 후 수동 예약 관리로 돌아갈 때는 `crontab -e`에서 해당 작업 바로 위의 `#Ansible: happygallery-binlog` 한 줄만 제거하고 예약은 유지한다. 다른 작업이나 cursor.json을 지우지 않는다.
 
-## 배포 시 자동 반영하는 설정
+## 백업 예약 자동 반영
 
-최초 전환을 완료한 뒤 [host-settings.yml](../k3s/host-settings.yml)에서 두 값만 관리한다. 예를 들어 변경 로그 간격을 10분으로 바꾸려면 `binlog_interval_minutes: 10`만 수정한다. PR이 병합되고 Production 게시, Argo CD 동기화, 앱과 공개 HTTPS 검증이 성공하면 PostSync가 적용한다. 수동으로 서버 예약을 고칠 필요가 없다.
+[host-settings.yml](../k3s/host-settings.yml)의 두 값만 바꿔 PR을 병합한다. 예를 들어 변경 로그 간격은 `binlog_interval_minutes: 10`으로 변경한다. 서버가 공개 GitHub main을 15분마다 조회한다. GitHub 캐시와 네트워크 상태에 따라 반영이 더 늦을 수 있다. 앱 배포와 Argo CD 동기화를 기다리지 않는다. 앱 버전을 되돌려도 예약은 main을 따른다.
+
+### Mac에서 최초 설치
+
+1. main에 설정 파일이 올라간 뒤 해당 리비전에서 위의 Mac 점검을 실행한다. 기존 서버의 cron, 전체 백업 타이머, 백업 실패 알림이 동작하고 변경 로그 스크립트가 설치되어 있어야 한다. 새 서버는 host, binlog, activate 순서로 먼저 준비한다.
+2. 아래 첫 명령으로 변경 로그 예약을 관리 대상으로 등록한다. 기존 예약이 다르거나 중복이면 먼저 충돌을 해결한다. 이미 등록되어 있으면 생략한다.
+3. 두 번째 명령으로 서버에 Ubuntu ansible-core, 검토한 플레이북과 점검 타이머를 설치한다. sudo 비밀번호는 Mac 터미널에서 입력한다. main의 두 값을 읽고 검증해야 타이머가 활성화된다. GitHub에 SSH 키를 추가하거나 별도 환경 파일을 만들 필요가 없다.
+
+```bash
+source ~/.codex/venvs/hg-ansible/bin/activate
+ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --tags binlog
+ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --tags reconcile -K
+```
+
+설치 후 약 1분 뒤부터 [공통 예약 작업](schedule.yml)이 실제 설정과 비교해 차이만 고친다. Git에서 실행 코드를 받아 실행하지 않는다. 플레이북이나 점검 프로그램 자체가 바뀌면 검토 후 reconcile 설치를 다시 실행한다.
 
 | 키 | 허용값 | 적용 대상 |
 |---|---|---|
@@ -47,21 +62,20 @@ ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --check
 
 변경 로그 전송 제한은 270초다. 5분보다 짧은 주기는 허용하지 않는다. 간격을 늘리면 서버 손실 시 미전송 거래도 늘어날 수 있다. 전체 백업 시각을 바꾸기 전에 다른 배포 및 백업 시간과 겹치는지 확인한다. systemd의 Persistent 설정으로 누락된 예약이 실행될 수 있다.
 
-최초 관리자 설치에서 Ubuntu의 ansible-core와 [백업 예약 전용 플레이북](backup-schedule.yml)을 설치한다. 설치기에서 실행 경로를 정하고 검증된 두 값만 전달한다. 배포 후보의 플레이북, 임의 명령, 패키지 목록, SSH, 방화벽, sudoers 및 인증 파일 변경은 자동 적용하지 않는다. 전용 플레이북 자체를 바꾸려면 관리자 검토와 별도 설치가 필요하다.
-
-변경 로그 스크립트는 최초 전환 후 current 아래의 검증된 파일을 사용한다. 설정 파일이 같으면 Ansible 실행을 생략한다. 수동 변경은 다음 앱 배포에서 자동 복구되지 않으므로 전체 점검으로 확인한다. 서버 재구축 시에도 site.yml에서 같은 두 값을 사용한다.
-
-### 적용 확인과 장애 대응
-
-서버에서 아래 항목을 점검한다.
+### 서버에서 적용 확인과 장애 대응
 
 ```bash
+systemctl list-timers happygallery-schedule.timer
+sudo systemctl start happygallery-schedule.service  # 즉시 비교하고 필요하면 적용
+sudo journalctl -u happygallery-schedule.service -n 30
 systemctl show -p TimersCalendar --value happygallery-daily-backup.timer
 crontab -l | grep binlog_archive.py
 journalctl -t happygallery-binlog -n 3
 ```
 
-검증 실패 시 기존 예약과 도구 링크 복원을 시도하고 PostSync를 실패 처리한다. DB와 앱 버전에는 손대지 않는다. 강제 종료나 복원 오류 시 위 두 예약, current 경로, gitops.log를 먼저 확인한다. 필요한 설정으로 YAML을 되돌려 재배포한다. 예약 파일이 없던 과거 버전으로 배포를 되돌릴 경우 기존 홈 디렉터리의 스크립트 및 기본 예약을 다시 사용하므로 기존 파일을 보관한다.
+조회·입력 검증 실패 시 기존 예약을 유지한다. 적용 도중 오류가 나면 변경한 예약을 이전 상태로 복원하도록 시도한다. 위 명령으로 두 예약을 확인한다. 점검 실패 알림 전송에 성공하면 다음 정상 점검 또는 재부팅까지 같은 서비스의 추가 알림을 억제한다. 실제 백업 실패 경보는 별도다.
+
+잘못된 값은 Git에서 되돌린다. 긴급 수동 변경 전에는 `sudo systemctl disable --now happygallery-schedule.timer`로 다음 점검을 막고 진행 중인 점검이 끝났는지 확인한다. 기존 백업 예약은 계속 실행된다. main을 수정한 뒤 `sudo systemctl enable --now happygallery-schedule.timer`로 재개한다.
 
 ## 배포와 자동 검사
 
@@ -80,7 +94,7 @@ ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/postsync.yml -K
 ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --check
 ```
 
-전환 전 `site.yml --tags binlog`로 기존 예약에 관리 주석이 붙었는지 확인한다. Git에서 검토한 코드와 동일한 버전으로 실행한다. 점검 범위는 계정과 설치된 제어기·복구 모듈·백업 서비스의 파일 버전이다. 실제 적용 시 전용 sudo 규칙이 설치기 한 개의 실행을 허용한다. 현재 release의 complete 단계를 재실행해 앱과 공개 HTTPS 및 도구 해시를 확인한다. 백업과 실패 알림의 실행 경로만 current로 전환한다. 초기 전환 후에도 관리자용 설치기, sudoers, systemd 파일 및 복구 모듈은 PostSync에서 자동 갱신되지 않는다.
+도구 전환 자체는 예약을 바꾸지 않는다. 다음 예약 점검에서 current에 변경 로그 스크립트가 있으면 해당 경로를 사용한다. Git에서 검토한 코드와 동일한 버전으로 실행한다. 점검 범위는 계정과 설치된 제어기·복구 모듈·백업 서비스의 파일 버전이다. 실제 적용 시 전용 sudo 규칙이 설치기 한 개의 실행을 허용한다. 현재 release의 complete 단계를 재실행해 앱과 공개 HTTPS 및 도구 해시를 확인한다. 백업과 실패 알림의 실행 경로만 current로 전환한다. 초기 전환 후에도 관리자용 설치기, sudoers, systemd 파일 및 복구 모듈은 PostSync에서 자동 갱신되지 않는다.
 
 명령 실패 시 최초 전환 스크립트가 새 sudo 규칙과 설치기, 서비스 drop-in을 제거하고 이전 파일을 복원하도록 시도한다. 강제 종료나 서버 장애가 발생하면 출력된 `/root/hg-before-postsync.*` 경로에서 이전 Python 모듈 두 개와 서비스 두 개를 확인한다. 서버에서 `systemctl show happygallery-backup.service -p WorkingDirectory -p DropInPaths`, `sudo visudo -c`와 [전환 확인](../k3s/host-tools.md)을 따른다. 실패 시 남은 도구 버전 디렉터리를 확인 없이 삭제하지 않는다.
 

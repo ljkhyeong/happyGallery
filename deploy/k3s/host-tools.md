@@ -14,7 +14,7 @@ GitOps 게시 시 [허용 목록](scripts/sync_host_tools.py)의 상대 경로�
 
 각 서비스가 시작한 디렉터리에 공유 잠금을 잡는다. 전환할 때 현재·직전 버전은 유지하고 사용 중인 구버전은 다음 전환 때 다시 정리한다. 백업과 보존 정리는 하나의 잠금 안에서 실행한다. R2 업로드 캐시 도구도 포함한다. 새 의존 파일을 추가하면 허용 목록과 호스트 설치기를 함께 갱신한다.
 
-백업 예약은 [서버 설정 YAML](host-settings.yml)에서 관리한다. 변경 로그 스크립트와 예약 파일도 배포 해시에 포함한다. 설정이 달라지면 관리자가 사전 설치한 로컬 Ansible이 실행된다. [허용값과 검증 절차](../ansible/README.md#배포-시-자동-반영하는-설정)를 따른다.
+백업 예약은 [서버 설정 YAML](host-settings.yml)에서 관리한다. PostSync는 예약을 바꾸지 않는다. 별도의 [백업 예약 자동 반영](../ansible/README.md#백업-예약-자동-반영)을 설치하면 서버가 15분마다 main을 확인한다.
 
 ## 최초 설치
 
@@ -27,10 +27,7 @@ GitOps 게시 시 [허용 목록](scripts/sync_host_tools.py)의 상대 경로�
 2. 아래 명령은 기존 /usr/local/lib/happygallery의 설치본과 새 버전을 비교하고 검토한 뒤 실행한다. 기존 sudoers는 유지한다. 별도 파일로 고정된 명령 하나만 허용한다.
 
 ```bash
-# 서버에 변경 로그 예약이 한 건 있고 바로 위에 #Ansible: happygallery-binlog 주석이 있어야 한다.
-sudo apt-get install ansible-core
 sudo install -d -o root -g root -m 755 /opt/happygallery-ops /usr/local/lib/happygallery
-sudo install -o root -g root -m 644 deploy/ansible/backup-schedule.yml /usr/local/lib/happygallery/
 sudo install -o root -g root -m 644 deploy/k3s/scripts/{gitops_control,sync_host_tools}.py /usr/local/lib/happygallery/
 sudo visudo -cf deploy/k3s/examples/host-tools-sudoers.example &&
   sudo install -o root -g root -m 440 deploy/k3s/examples/host-tools-sudoers.example /etc/sudoers.d/happygallery-host-tools

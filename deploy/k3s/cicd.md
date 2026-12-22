@@ -27,6 +27,7 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 
 - 저장소 루트의 `README.md`, `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `plan.md`, `simple-idea.md`
 - `docs/`, `deploy/`, `.agents/skills/` 아래의 Markdown 파일(`.md`)
+- [백업 예약 설정](host-settings.yml). CI가 허용값을 검사하고 [서버 타이머](../ansible/README.md#백업-예약-자동-반영)가 main을 조회해 적용한다.
 - 스킬별 메타데이터 `.agents/skills/<스킬명>/agents/openai.yaml`
 
 배포 설정, 실행 스크립트, OpenAPI JSON 등 목록 밖의 파일이 하나라도 있으면 전체 검사를 실행한다. 변경 파일이 없거나 수동 실행 또는 정기 회귀 검사인 경우에도 전체 검사를 실행한다.
