@@ -187,6 +187,9 @@ class GitopsTest(unittest.TestCase):
         self.release = {'source_sha': SHA, 'app_digest': DIGEST, 'frontend_digest': DIGEST, 'acme_email': 'ops@example.org', 'manifest_sha256': 'c' * 64}
 
     def test_정확한_요청_필드만_허용한다(self):
+        self.assertEqual(('schedule', None), control.request('{"phase":"schedule"}'))
+        with self.assertRaises(ValueError):
+            control.request('{"phase":"schedule","daily_backup_time":"02:30"}')
         self.assertEqual(('prepare', self.release), control.request(json_text({**self.release, 'phase': 'prepare'})))
         for change in ({'phase': 'shell'}, {'source_sha': 'main'}, {'app_digest': 'latest'}, {'manifest_sha256': 'x'}, {'extra': 'command'}):
             with self.subTest(change=change), self.assertRaises(ValueError):

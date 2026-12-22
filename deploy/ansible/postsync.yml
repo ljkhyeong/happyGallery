@@ -26,6 +26,7 @@
       loop:
         - src: scripts/gitops_control.py
           dest: /usr/local/lib/happygallery/gitops_control.py
+          old: 7a4127c235cb9f40346d79baf9764f71487ff0cab55618caaed2f70c877caa68
         - src: scripts/schema_guard.py
           dest: /usr/local/lib/happygallery/schema_guard.py
           old: 3dc4bbfaa596956fe622ef18fc62843f0bec02a9fff76a80da056e728716761a

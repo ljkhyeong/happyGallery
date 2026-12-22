@@ -8,6 +8,9 @@ on:
       - 'deploy/ansible/**'
       - 'deploy/k3s/systemd/**'
       - 'deploy/k3s/host-settings.yml'
+      - 'deploy/k3s/kustomization.yaml'
+      - 'deploy/k3s/argocd/schedule-*.yaml'
+      - 'deploy/k3s/examples/schedule-sudoers.example'
       - 'deploy/k3s/scripts/*.py'
       - 'deploy/k3s/scripts/*.sh'
       - 'deploy/k3s/base/*.yaml'
@@ -25,4 +28,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: kubectl kustomize deploy/k3s > /dev/null
       - run: bash deploy/ansible/verify.sh

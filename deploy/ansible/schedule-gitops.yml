@@ -1,0 +1,95 @@
+---
+- name: 예약 전용 Argo CD 연동 설치
+  hosts: home-server
+  gather_facts: false
+  vars:
+    source: "{{ playbook_dir }}/../k3s"
+    lib: /usr/local/lib/happygallery
+  tasks:
+    - name: 기존 GitOps 실행기와 백업 서비스 확인
+      ansible.builtin.command: "systemctl is-active {{ item }}"
+      check_mode: false
+      changed_when: false
+      loop: [happygallery-gitops.socket, happygallery-daily-backup.timer, cron.service]
+
+    - name: 기존 실행기 덮어쓰기 전 버전 검사
+      ansible.builtin.stat:
+        path: "{{ lib }}/gitops_control.py"
+        checksum_algorithm: sha256
+      register: controller
+      failed_when: >-
+        not controller.stat.isreg | default(false) or controller.stat.uid != 0 or
+        controller.stat.checksum not in ['7a4127c235cb9f40346d79baf9764f71487ff0cab55618caaed2f70c877caa68',
+        lookup('file', source ~ '/scripts/gitops_control.py', rstrip=false) | hash('sha256')]
+
+    - name: 관리 중인 변경 로그 예약 확인
+      ansible.builtin.command: crontab -l
+      check_mode: false
+      changed_when: false
+      register: tab
+      no_log: true
+      failed_when: >-
+        tab.rc != 0 or tab.stdout_lines | select('equalto', '#Ansible: happygallery-binlog') | list | length != 1
+
+    - name: main에 게시된 설치본 확인
+      ansible.builtin.command:
+        argv: [git, -C, /opt/happygallery, fetch, --no-tags, --no-write-fetch-head,
+               'https://github.com/ljkhyeong/happyGallery.git', '+refs/heads/main:refs/remotes/happygallery-schedule/main']
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: 승인된 설치 파일과 main 비교
+      ansible.builtin.command:
+        argv: [git, -C, /opt/happygallery, show, "refs/remotes/happygallery-schedule/main:deploy/{{ item }}"]
+        strip_empty_ends: false
+      loop:
+        - ansible/settings.py
+        - k3s/scripts/gitops_control.py
+        - k3s/examples/schedule-sudoers.example
+        - k3s/argocd/schedule-application.yaml
+        - k3s/argocd/schedule-job.yaml
+        - k3s/kustomization.yaml
+        - k3s/scripts/gitops_hook.js
+        - k3s/host-settings.yml
+      register: published
+      changed_when: false
+      failed_when: published.rc != 0 or published.stdout != lookup('file', playbook_dir ~ '/../' ~ item, rstrip=false)
+      when: not ansible_check_mode
+
+    - name: 관리자 검토를 마친 예약 도구와 실행기 설치
+      become: true
+      when: not ansible_check_mode
+      block:
+        - name: 예약 적용기 설치
+          ansible.builtin.copy:
+            src: settings.py
+            dest: "{{ lib }}/backup_schedule.py"
+            owner: root
+            group: root
+            mode: '0644'
+            backup: true
+
+        - name: 예약 적용 명령 하나만 허용
+          ansible.builtin.copy:
+            src: "{{ source }}/examples/schedule-sudoers.example"
+            dest: /etc/sudoers.d/happygallery-schedule
+            owner: root
+            group: root
+            mode: '0440'
+            validate: /usr/sbin/visudo -cf %s
+
+        - name: 다음 소켓 요청부터 새 실행기 사용
+          ansible.builtin.copy:
+            src: "{{ source }}/scripts/gitops_control.py"
+            dest: "{{ lib }}/gitops_control.py"
+            owner: root
+            group: root
+            mode: '0644'
+            backup: true
+
+        - name: 예약 전용 프로젝트와 Application 등록
+          ansible.builtin.command: /usr/local/bin/k3s kubectl apply -f -
+          args:
+            stdin: "{{ lookup('file', source ~ '/argocd/schedule-application.yaml') }}"
+          register: registration
+          changed_when: "' created' in registration.stdout or ' configured' in registration.stdout"

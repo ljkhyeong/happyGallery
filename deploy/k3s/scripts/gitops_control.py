@@ -20,9 +20,26 @@ def git(*args):
 
 def request(text):
     value = json.loads(text)
+    if value == {'phase': 'schedule'}:
+        return 'schedule', None
     if not isinstance(value, dict) or value.get('phase') not in ('prepare', 'complete', 'failed'):
         raise ValueError('허용되지 않은 배포 단계입니다.')
     return value['phase'], validate({key: item for key, item in value.items() if key != 'phase'})
+
+
+def apply_schedule():
+    # 배포용 작업 트리와 FETCH_HEAD를 변경하지 않는다. 요청자가 설정이나 명령을 전달하지 못한다.
+    ref = 'refs/remotes/happygallery-schedule/main'
+    subprocess.run(['git', '-C', REPOSITORY, 'fetch', '--no-tags', '--no-write-fetch-head',
+                    'https://github.com/ljkhyeong/happyGallery.git', '+refs/heads/main:' + ref],
+                   check=True, timeout=60, stdout=subprocess.DEVNULL)
+    desired = git('show', ref + ':deploy/k3s/host-settings.yml')
+    result = subprocess.run(['sudo', '-n', '--', '/usr/bin/python3', '-I',
+                             '/usr/local/lib/happygallery/backup_schedule.py', '--apply'],
+                            input=desired, text=True, capture_output=True, timeout=90)
+    if result.returncode:
+        raise ValueError(result.stderr.strip() or '백업 예약 적용에 실패했습니다.')
+    return result.stdout.strip()
 
 
 def execute(script, *args, environment, log):
@@ -146,6 +163,9 @@ def main():
         if not raw or len(raw) > 4096 or not raw.endswith(b'\n'):
             raise ValueError('잘못된 요청 크기입니다.')
         phase, release = request(raw)
+        if phase == 'schedule':
+            print(json_text({'ok': True, 'message': apply_schedule()}))
+            return
         handle(phase, release)
         print(json_text({'ok': True, 'message': f'{phase} 완료: {release["source_sha"]}'}))
     except Exception as error:

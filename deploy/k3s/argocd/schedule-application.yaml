@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: happygallery-schedule
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: happygallery-schedule
+  namespace: argocd
+spec:
+  sourceRepos: ["https://github.com/ljkhyeong/happyGallery.git"]
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: happygallery-schedule
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: batch, kind: Job}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: happygallery-schedule
+  namespace: argocd
+spec:
+  project: happygallery-schedule
+  source:
+    repoURL: https://github.com/ljkhyeong/happyGallery.git
+    targetRevision: main
+    path: deploy/k3s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: happygallery-schedule
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - FailOnSharedResource=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 20s
+        factor: 2
+        maxDuration: 2m
