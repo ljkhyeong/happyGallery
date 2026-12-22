@@ -27,7 +27,7 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 
 - 저장소 루트의 `README.md`, `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `plan.md`, `simple-idea.md`
 - `docs/`, `deploy/`, `.agents/skills/` 아래의 Markdown 파일(`.md`)
-- [백업 예약 설정](host-settings.yml). [Mac에서 Ansible을 실행](../ansible/README.md#백업-예약-변경)해야 변경된다.
+- [백업 예약 설정](host-settings.yml). [예약 전용 Argo CD 앱 등록](../ansible/README.md#백업-예약-변경) 후 main에 병합하면 자동 반영된다.
 - 스킬별 메타데이터 `.agents/skills/<스킬명>/agents/openai.yaml`
 
 배포 설정, 실행 스크립트, OpenAPI JSON 등 목록 밖의 파일이 하나라도 있으면 전체 검사를 실행한다. 변경 파일이 없거나 수동 실행 또는 정기 회귀 검사인 경우에도 전체 검사를 실행한다.
@@ -126,6 +126,12 @@ socket mode는 UID 101인 훅 Job이 접속하도록 `0666`, 부모 디렉터리
 GitOps manifest와 release 메타데이터는 `ghcr.io/ljkhyeong/happygallery-<구성요소>:<소스 SHA>@<digest>`를 사용한다. app·frontend·정적 파일·미디어 helper는 `IfNotPresent`로 kubelet이 registry 이미지와 CRI 캐시를 처리하게 한다. Docker의 image label·OS·CPU·원격 digest·JAR 검사와 containerd 사전 반입·복구 archive 보존은 함께 수행한다. localhost 별칭이 containerd에 있어도 OCI index의 CRI 조회에서 누락될 수 있어 GitOps workload는 GHCR 주소를 직접 참조한다.
 
 [운영 도구 자동 갱신](host-tools.md)을 활성화하면 PostSync 검증 후 systemd용 파일이 변경된 경우에만 운영 도구를 전환한다.
+
+### 백업 예약 동기화
+
+`happygallery-schedule`은 main의 [Kustomize 설정](kustomization.yaml)에서 예약 ConfigMap과 PostSync Job만 생성한다. Job은 API 토큰 없이 기존 Unix 소켓에 `{"phase":"schedule"}`만 전송한다. 실행기가 main의 YAML을 가져오고 서버의 고정 적용기가 실제 ConfigMap과 대조한다. 변경 로그 간격과 전체 백업 시각만 허용하며 앱의 배포 단계나 복구를 호출하지 않는다. 소켓을 마운트하는 Job과 Kustomize 설정도 운영 권한이 있는 코드로 검토한다.
+
+앱과 예약을 같은 PR에서 바꾸면 두 Application이 독립적으로 동작한다. 순서가 중요하면 PR을 나눈다. 앱 버전을 롤백해도 예약은 main을 따른다. [설치·결과 확인·실패 대응](../ansible/README.md#백업-예약-변경)을 참고한다.
 
 ## 4. 배포 상태와 재시도
 

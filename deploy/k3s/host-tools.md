@@ -14,7 +14,7 @@ GitOps 게시 시 [허용 목록](scripts/sync_host_tools.py)의 상대 경로�
 
 각 서비스가 시작한 디렉터리에 공유 잠금을 잡는다. 전환할 때 현재·직전 버전은 유지하고 사용 중인 구버전은 다음 전환 때 다시 정리한다. 백업과 보존 정리는 하나의 잠금 안에서 실행한다. R2 업로드 캐시 도구도 포함한다. 새 의존 파일을 추가하면 허용 목록과 호스트 설치기를 함께 갱신한다.
 
-백업 예약은 [서버 설정 YAML](host-settings.yml)에서 관리한다. PostSync는 예약을 바꾸지 않는다. [Mac에서 Ansible을 실행](../ansible/README.md#백업-예약-변경)해야 변경된다.
+백업 예약은 [서버 설정 YAML](host-settings.yml)에서 관리한다. 앱 배포용 PostSync는 예약을 바꾸지 않는다. [예약 전용 Argo CD 앱 등록](../ansible/README.md#백업-예약-변경) 후 main에 병합하면 자동 반영된다.
 
 ## 최초 설치
 

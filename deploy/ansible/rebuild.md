@@ -77,4 +77,4 @@ ansible-playbook -i deploy/ansible/rebuild-inventory.yml deploy/ansible/prepare-
 ansible-playbook -i deploy/ansible/rebuild-inventory.yml deploy/ansible/site.yml --tags binlog,activate -K
 ```
 
-4. [GitOps 설정](../k3s/cicd.md)에서 저장소 인증과 알림 설정을 복구한다. gitops-production이 복원한 DB와 호환되는지 확인한다. 새 서버에서 `sudo k3s kubectl apply -f /opt/happygallery/deploy/k3s/argocd/application.yaml`로 자동 동기화를 시작한다. 공개 HTTPS 검증에 맞춰 DNS·공유기·TLS를 전환하고 Argo CD 동기화, 외부 접속, 배치와 경보를 점검한다. Mac의 home-server 별칭도 새 장비로 전환한다.
+4. [GitOps 설정](../k3s/cicd.md)에서 저장소 인증과 알림 설정을 복구한다. gitops-production이 복원한 DB와 호환되는지 확인한다. 새 서버에서 `sudo k3s kubectl apply -f /opt/happygallery/deploy/k3s/argocd/application.yaml`로 자동 동기화를 시작한다. 공개 HTTPS 검증에 맞춰 DNS·공유기·TLS를 전환하고 Argo CD 동기화, 외부 접속, 배치와 경보를 점검한다. Mac의 home-server 별칭도 새 장비로 전환한다. [백업 예약 전용 Application](README.md#최초-등록)을 등록하고 두 예약을 확인한다.
