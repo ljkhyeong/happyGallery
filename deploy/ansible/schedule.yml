@@ -5,8 +5,7 @@
       - "{{ ansible_playbook_python }}"
       - -I
       - "{{ playbook_dir }}/settings.py"
-      - "{{ '--main' if automatic else '--stdin' }}"
-    stdin: "{{ omit if automatic else lookup('ansible.builtin.file', playbook_dir + '/../k3s/host-settings.yml') }}"
+    stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/../k3s/host-settings.yml') }}"
   delegate_to: localhost
   check_mode: false
   changed_when: false
@@ -18,6 +17,13 @@
     get_checksum: false
   register: published
 
+- name: 예약만 변경할 때 미설치 스크립트 실행 방지
+  ansible.builtin.stat:
+    path: "{{ state_dir }}/binlogs/binlog_archive.py"
+  register: local_archive
+  failed_when: not local_archive.stat.isreg | default(false)
+  when: "'schedule' in ansible_run_tags and not published.stat.isreg | default(false)"
+
 - name: 기존 예약과 비교하고 차이만 반영
   vars:
     settings: "{{ parsed.stdout | from_json }}"
@@ -28,18 +34,17 @@
     minute: "*/{{ settings.binlog_interval_minutes }}"
     label: happygallery-binlog
     marker: "#Ansible: {{ label }}"
-    tab: "{{ 'crontab -u ronaldo' if automatic else 'crontab' }}"
     archive_path: "{{ published.stat.path if published.stat.isreg | default(false) else '$HOME/.local/state/happygallery/binlogs/binlog_archive.py' }}"
     command_line: >-
       /usr/bin/timeout 270 /usr/bin/python3 -I "{{ archive_path }}"
       archive --notify 2>&1 | /usr/bin/logger -t happygallery-binlog
     job: "{{ minute }} * * * * {{ command_line }}"
     jobs: "{{ before.stdout_lines | select('match', '^(?! *#).*binlog_archive[.]py') | list }}"
-    admin: "{{ not automatic and not ansible_check_mode }}"
-    running: "{{ automatic or (not ansible_check_mode and ansible_facts.service_mgr == 'systemd') }}"
+    admin: "{{ not ansible_check_mode }}"
+    running: "{{ not ansible_check_mode and ansible_facts.service_mgr == 'systemd' }}"
   block:
     - name: 기존 변경 로그 예약 보관
-      ansible.builtin.command: "{{ tab }} -l"
+      ansible.builtin.command: "crontab -l"
       environment:
         LC_ALL: C
       register: before
@@ -53,7 +58,7 @@
       ansible.builtin.assert:
         that:
           - jobs | length <= 1
-          - before.stdout_lines.count(marker) <= 1
+          - before.stdout_lines | select('equalto', marker) | list | length <= 1
           - >-
             (marker not in before.stdout_lines and (not jobs or jobs[0] == job)) or
             (marker in before.stdout_lines and jobs and marker + '\n' + jobs[0] in before.stdout)
@@ -105,43 +110,36 @@
 
             - name: 변경된 타이머만 다시 읽기
               ansible.builtin.command: "systemctl {{ item }}"
-              loop: ['daemon-reload', "{{ 'restart' if automatic else 'try-restart' }} {{ timer }}"]
+              loop: ['daemon-reload', "try-restart {{ timer }}"]
               when: running and (updated.changed or clock not in actual.stdout)
 
         - name: 변경 로그 예약 적용
           ansible.builtin.cron:
             name: "{{ label }}"
-            user: "{{ 'ronaldo' if automatic else omit }}"
             minute: "{{ minute }}"
             job: "{{ command_line }}"
           when: manage_cron
           no_log: true
           register: cron_update
 
-        - name: 운영 예약 실행 확인
-          when: automatic
-          block:
-            - name: 예약 서비스 상태 확인
-              ansible.builtin.command: "systemctl is-active {{ item }}"
-              loop: [cron.service, "{{ timer }}"]
-              changed_when: false
+        - name: 변경 로그 예약 확인
+          ansible.builtin.command: crontab -l
+          register: after
+          changed_when: false
+          no_log: true
+          when: manage_cron and not ansible_check_mode
+          failed_when: after.rc != 0 or after.stdout_lines | select('equalto', job) | list | length != 1
 
-            - name: 적용된 전체 백업 시각 확인
-              ansible.builtin.command: "systemctl show -p TimersCalendar --value {{ timer }}"
-              register: final_time
-              changed_when: false
-              failed_when: final_time.rc != 0 or clock not in final_time.stdout
-
-            - name: 적용된 변경 로그 예약 확인
-              ansible.builtin.command: "{{ tab }} -l"
-              register: after
-              changed_when: false
-              no_log: true
-              failed_when: after.rc != 0 or after.stdout_lines.count(job) != 1
+        - name: 전체 백업 시각 확인
+          ansible.builtin.command: "systemctl show -p TimersCalendar --value {{ timer }}"
+          register: final_time
+          changed_when: false
+          when: manage_timer and running
+          failed_when: final_time.rc != 0 or clock not in final_time.stdout
 
       rescue:
         - name: 변경 로그 예약 복원
-          ansible.builtin.command: "{{ tab }} -"
+          ansible.builtin.command: "crontab -"
           args:
             stdin: "{{ before.stdout }}"
           when: cron_update is defined and cron_update.changed
@@ -166,7 +164,7 @@
 
             - name: 이전 타이머 재적용
               ansible.builtin.command: "systemctl {{ item }}"
-              loop: ['daemon-reload', "{{ 'restart' if automatic else 'try-restart' }} {{ timer }}"]
+              loop: ['daemon-reload', "try-restart {{ timer }}"]
               when: running
 
         - name: 예약 적용 실패 보고

@@ -10,7 +10,9 @@ on:
       - 'deploy/k3s/host-settings.yml'
       - 'deploy/k3s/scripts/*.py'
       - 'deploy/k3s/scripts/*.sh'
-      - 'deploy/k3s/base/app-media-pvc.yaml'
+      - 'deploy/k3s/base/*.yaml'
+      - 'deploy/k3s/cluster/traefik-config.yaml'
+      - 'deploy/k3s/scripts/gitops_hook.js'
       - 'deploy/k3s/examples/host-tools-sudoers.example'
 permissions:
   contents: read

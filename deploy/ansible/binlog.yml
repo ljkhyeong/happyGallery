@@ -19,19 +19,27 @@
   register: tool
   failed_when: not tool.stat.readable | default(false)
   loop:
-    - /usr/local/bin/rclone
     - /usr/local/bin/k3s
     - /usr/bin/age
     - "{{ lib_dir }}/ops_common.py"
     - "{{ lib_dir }}/alert_delivery.py"
 
+- name: Ubuntu 패키지 또는 수동 설치한 rclone 경로 확인
+  ansible.builtin.command: which rclone
+  check_mode: false
+  changed_when: false
+  register: rclone
+  failed_when: rclone.stdout not in ['/usr/local/bin/rclone', '/usr/bin/rclone']
+
 - name: 변경 로그 상태 디렉터리 관리
+  when: "'schedule' not in ansible_run_tags"
   ansible.builtin.file:
     path: "{{ state_dir }}/binlogs"
     state: directory
     mode: '0700'
 
 - name: 기존 보관 스크립트 설치 (커서와 임시 암호문 유지)
+  when: "'schedule' not in ansible_run_tags"
   ansible.builtin.copy:
     src: "{{ k3s_dir }}/scripts/binlog_archive.py"
     dest: "{{ state_dir }}/binlogs/binlog_archive.py"

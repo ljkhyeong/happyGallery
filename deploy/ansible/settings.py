@@ -1,8 +1,5 @@
 """승인된 백업 주기와 시각만 Ansible에 전달한다."""
 import json
-import os
-from pathlib import Path
-import subprocess
 import re
 import sys
 
@@ -28,27 +25,5 @@ def schedule(text):
     return values
 
 
-def report_result(marker):
-    # systemd가 실패한 실행도 포함해 호출한다. 첫 경보 전송에 성공한 경우만 중복을 막는다.
-    if os.environ['SERVICE_RESULT'] == 'success':
-        marker.unlink(missing_ok=True)
-    elif not marker.exists():
-        subprocess.run(['/usr/bin/systemctl', 'start', 'happygallery-backup-failure@happygallery-schedule.service.service'],
-                       check=True)
-        marker.touch()
-
-
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--result']:
-        report_result(Path('/run/happygallery-schedule-notified'))
-        sys.exit(0)
-    if sys.argv[1:] == ['--main']:
-        from urllib.request import urlopen
-        url = 'https://raw.githubusercontent.com/ljkhyeong/happyGallery/refs/heads/main/deploy/k3s/host-settings.yml'
-        with urlopen(url, timeout=15) as response:
-            if response.url != url or response.status != 200:
-                raise ValueError('예약 파일을 확인할 수 없습니다.')
-            text = response.read(2049).decode('utf-8')
-    else:
-        text = sys.stdin.read(2049)
-    print(json.dumps(schedule(text)))
+    print(json.dumps(schedule(sys.stdin.read(2049))))

@@ -1,0 +1,6 @@
+all:
+  hosts:
+    home-server:
+      ansible_host: hg-rebuild
+      ansible_user: ronaldo
+      ansible_python_interpreter: /usr/bin/python3

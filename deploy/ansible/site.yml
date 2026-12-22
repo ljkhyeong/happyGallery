@@ -16,7 +16,7 @@
   pre_tasks:
     - name: 계정 및 운영체제 확인
       ansible.builtin.setup:
-        gather_subset: ['!all', '!min', user, distribution, service_mgr]
+        gather_subset: ['!all', '!min', user, distribution, service_mgr, architecture]
       tags: always
 
     - name: 호스트와 적용 범위 확인
@@ -26,9 +26,14 @@
           - ansible_facts.user_dir == '/home/ronaldo'
           - ansible_facts.distribution == 'Ubuntu'
           - ansible_facts.distribution_version == '24.04'
-          - ansible_check_mode or ansible_run_tags | difference(['host', 'binlog', 'activate', 'reconcile']) | length == 0
+          - ansible_check_mode or ansible_run_tags | difference(['host', 'binlog', 'activate', 'schedule', 'rebuild']) | length == 0
         fail_msg: Ubuntu 24.04 배포 계정에서 --check 또는 명시한 태그로만 실행하세요.
       tags: always
+
+    - name: 신규 서버만 재구축 허용
+      ansible.builtin.import_tasks: preflight.yml
+      tags: rebuild
+      when: "'rebuild' in ansible_run_tags"
 
   tasks:
     - name: 수동 관리하는 백업 및 복구 파일의 버전 비교
@@ -59,7 +64,7 @@
       when: item.stat.checksum | default('') != lookup('ansible.builtin.file', k3s_dir + '/' + item.item.src, rstrip=false) | hash('sha256')
 
     - name: 관리자 설정
-      tags: host
+      tags: [host, rebuild]
       become: "{{ not ansible_check_mode }}"
       block:
         - name: 운영 패키지 설치 (기존 버전 유지)
@@ -112,55 +117,24 @@
 
     - name: 관리자 설정 반영 후에만 예약 작업 확인
       ansible.builtin.meta: flush_handlers
-      tags: host
+      tags: [host, rebuild]
 
     - name: 변경 로그 보관
       ansible.builtin.import_tasks: binlog.yml
-      tags: binlog
+      tags: [binlog, schedule]
 
     - name: 서버 구축과 운영이 공유하는 백업 예약
       ansible.builtin.import_tasks: schedule.yml
-      tags: [host, binlog]
+      tags: [host, binlog, schedule, rebuild]
       vars:
-        automatic: false
-        manage_timer: "{{ 'all' in ansible_run_tags or 'host' in ansible_run_tags }}"
-        manage_cron: "{{ 'all' in ansible_run_tags or 'binlog' in ansible_run_tags }}"
+        manage_timer: "{{ 'all' in ansible_run_tags or ansible_run_tags | intersect(['host','schedule','rebuild']) | length > 0 }}"
+        manage_cron: "{{ 'all' in ansible_run_tags or ansible_run_tags | intersect(['binlog','schedule']) | length > 0 }}"
 
-    - name: 예약 자동 반영 최초 설치
-      tags: [never, reconcile]
+    - name: 신규 서버 구성
+      ansible.builtin.import_tasks: rebuild.yml
+      tags: rebuild
+      when: "'rebuild' in ansible_run_tags"
       become: true
-      block:
-        - name: Ubuntu Ansible 설치
-          ansible.builtin.apt:
-            name: ansible-core
-            state: present
-
-        - name: 관리자 검토를 마친 실행 파일만 설치
-          ansible.builtin.copy:
-            src: "{{ item }}"
-            dest: "{{ lib_dir }}/{{ item }}"
-            owner: root
-            group: root
-            mode: '0644'
-          loop: [settings.py, schedule.yml, backup-schedule.yml]
-
-        - name: main에 게시된 두 값 검증 후에만 활성화
-          ansible.builtin.command: "/usr/bin/python3 -I {{ lib_dir }}/settings.py --main"
-          changed_when: false
-
-        - name: 예약 점검 서비스와 타이머 설치
-          ansible.builtin.copy:
-            src: "{{ k3s_dir }}/systemd/happygallery-schedule.{{ item }}.example"
-            dest: "/etc/systemd/system/happygallery-schedule.{{ item }}"
-            mode: '0644'
-          loop: [service, timer]
-
-        - name: 예약 점검 시작
-          ansible.builtin.systemd_service:
-            daemon_reload: true
-            name: happygallery-schedule.timer
-            enabled: true
-            state: started
 
     - name: 기존 운영 환경의 예약 서비스 활성화
       tags: activate
