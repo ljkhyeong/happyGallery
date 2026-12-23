@@ -117,6 +117,32 @@
       "allowedVersions": "/^(22|24|26|28|30)(?:[.-]|$)/"
     },
     {
+      "description": "명시적으로 고정한 Maven 패치와 npm 정식 패치를 각각 식별해 보안 검사에서 요청한다.",
+      "matchManagers": [
+        "custom.regex",
+        "npm"
+      ],
+      "matchDatasources": [
+        "maven",
+        "npm"
+      ],
+      "matchPackageNames": ["!orval", "!@orval/**"],
+      "matchFileNames": [
+        "build.gradle",
+        "frontend/package.json"
+      ],
+      "matchCurrentVersion": "/^[~^]?[1-9][0-9]*[.][0-9]+[.][0-9]+([.]Final)?$/",
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "groupName": null,
+      "branchTopic": "app-patch-{{{replace '[:/]' '-' (replace '^@' 'scope-' depName)}}}",
+      "matchJsonata": ["$not($exists(vulnerabilityFixVersion)) and $not(isVulnerabilityAlert = true)"],
+      "commitMessageTopic": "{{{depName}}}",
+      "commitMessageExtra": "to {{{newVersion}}}",
+      "automerge": true
+    },
+    {
       "description": "일반 Java·npm 정식 패치는 매주 CI 통과 후 병합한다.",
       "matchManagers": ["gradle", "npm"],
       "matchUpdateTypes": ["patch"],
@@ -163,9 +189,10 @@
     },
     {
       "description": "확인된 취약점의 Java/npm 패치만 CI와 변경 범위 검사 후 자동 병합한다.",
-      "matchManagers": ["gradle", "npm"],
+      "matchManagers": ["gradle", "npm", "custom.regex"],
+      "matchDatasources": ["maven", "npm"],
       "matchUpdateTypes": ["patch"],
-      "matchCurrentVersion": "/^[1-9][0-9]*[.][0-9]+[.][0-9]+([.]Final)?$/",
+      "matchCurrentVersion": "/^[~^]?[1-9][0-9]*[.][0-9]+[.][0-9]+([.]Final)?$/",
       "matchJsonata": [
         "($exists(vulnerabilityFixVersion) or isVulnerabilityAlert = true) and $uppercase(vulnerabilitySeverity) in ['HIGH', 'CRITICAL']"
       ],
@@ -226,6 +253,66 @@
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^build[.]gradle$/"
+      ],
+      "matchStrings": [
+        "ext\\['tomcat[.]version'\\] = '(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)'"
+      ],
+      "datasourceTemplate": "maven",
+      "depNameTemplate": "org.apache.tomcat.embed:tomcat-embed-core",
+      "versioningTemplate": "maven"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^build[.]gradle$/"
+      ],
+      "matchStrings": [
+        "ext\\['netty[.]version'\\] = '(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+[.]Final)'"
+      ],
+      "datasourceTemplate": "maven",
+      "depNameTemplate": "io.netty:netty-bom",
+      "versioningTemplate": "maven"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^build[.]gradle$/"
+      ],
+      "matchStrings": [
+        "ext\\['httpcore5[.]version'\\] = '(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)'"
+      ],
+      "datasourceTemplate": "maven",
+      "depNameTemplate": "org.apache.httpcomponents.core5:httpcore5",
+      "versioningTemplate": "maven"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^build[.]gradle$/"
+      ],
+      "matchStrings": [
+        "ext\\['jackson-2-bom[.]version'\\] = '(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)'"
+      ],
+      "datasourceTemplate": "maven",
+      "depNameTemplate": "com.fasterxml.jackson:jackson-bom",
+      "versioningTemplate": "maven"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^build[.]gradle$/"
+      ],
+      "matchStrings": [
+        "ext\\['jackson-bom[.]version'\\] = '(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)'"
+      ],
+      "datasourceTemplate": "maven",
+      "depNameTemplate": "tools.jackson:jackson-bom",
+      "versioningTemplate": "maven"
+    },
     {
       "customType": "regex",
       "managerFilePatterns": [

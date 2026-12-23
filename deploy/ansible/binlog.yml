@@ -1,0 +1,47 @@
+---
+- name: 기존 설정 파일의 소유권과 접근 권한만 확인
+  ansible.builtin.stat:
+    path: "/etc/happygallery/{{ item }}"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: config
+  failed_when: >-
+    not config.stat.isreg | default(false) or config.stat.pw_name != 'ronaldo'
+    or config.stat.mode != '0600'
+  loop: [backup-recipient.txt, cd-backup.env, recovery-smtp.env, recovery-alert.env]
+
+- name: 외부 설치 도구와 알림 모듈 확인
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+    get_mime: false
+  register: tool
+  failed_when: not tool.stat.readable | default(false)
+  loop:
+    - /usr/local/bin/k3s
+    - /usr/bin/age
+    - "{{ lib_dir }}/ops_common.py"
+    - "{{ lib_dir }}/alert_delivery.py"
+
+- name: Ubuntu 패키지 또는 수동 설치한 rclone 경로 확인
+  ansible.builtin.command: which rclone
+  check_mode: false
+  changed_when: false
+  register: rclone
+  failed_when: rclone.stdout not in ['/usr/local/bin/rclone', '/usr/bin/rclone']
+
+- name: 변경 로그 상태 디렉터리 관리
+  when: "'schedule' not in ansible_run_tags"
+  ansible.builtin.file:
+    path: "{{ state_dir }}/binlogs"
+    state: directory
+    mode: '0700'
+
+- name: 기존 보관 스크립트 설치 (커서와 임시 암호문 유지)
+  when: "'schedule' not in ansible_run_tags"
+  ansible.builtin.copy:
+    src: "{{ k3s_dir }}/scripts/binlog_archive.py"
+    dest: "{{ state_dir }}/binlogs/binlog_archive.py"
+    mode: '0600'
+    backup: true

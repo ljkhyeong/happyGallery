@@ -35,6 +35,8 @@ Prometheus는 애플리케이션 내부 지표와 alert rule을 평가하고 내
 
 ## 1. 배포 전 준비
 
+기존 Ubuntu 호스트의 패키지·서비스·변경 로그 예약은 [Ansible 점검 및 적용 절차](../ansible/README.md)를 따른다.
+
 - 수동 빌드 호스트에는 Docker, Git, Java 25, Ruby, Trivy를 설치한다. k3s 운영 호스트에는 Docker, Git, Ruby, `age`, `curl`, rclone을 설치한다. CI/CD 구성 후 운영 서버는 Java·Gradle·Trivy로 이미지를 다시 빌드하지 않는다.
 - k3s는 `secrets-encryption: true`로 설치하고 `/etc/rancher/k3s/k3s.yaml`을 root 또는 지정 운영자만 읽게 한다.
 - k3s 기본 Traefik과 local-path provisioner를 사용한다. 다른 Ingress/StorageClass를 쓰려면 manifest와 검증 스크립트를 함께 변경한다.

@@ -1,0 +1,8 @@
+FROM ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends python3-venv python3-apt ansible-core cron systemd age curl jq git python3-yaml zstd gzip util-linux ca-certificates sudo
+COPY deploy/ansible/requirements.txt /tmp/requirements.txt
+RUN python3 -m venv /venv && /venv/bin/pip install -r /tmp/requirements.txt && useradd -m -s /bin/bash ronaldo && echo "ronaldo ALL=(ALL) NOPASSWD:ALL" >/etc/sudoers.d/test-user && chmod 0440 /etc/sudoers.d/test-user
+WORKDIR /test
+COPY deploy/ deploy/
+CMD ["bash", "deploy/ansible/test.sh"]

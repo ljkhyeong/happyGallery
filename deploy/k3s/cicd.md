@@ -23,13 +23,14 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 
 [변경 범위 검사](scripts/ci_compatibility.py)는 PR에서는 대상 브랜치와 병합 후보를, `main` 푸시에서는 마지막 GitOps 게시 소스와 현재 커밋을 비교한다. 파일 이름이 바뀌면 이전 경로와 새 경로를 모두 검사한다. 직전 검증이 취소돼 게시하지 못한 코드가 남아 있으면 후속 문서 커밋도 배포 대상이 된다.
 
-변경 파일이 모두 아래에 해당하면 호환성·개발 도구·의존성 정책·PR Dependency Review·CI Gate 검사는 유지하고 빌드·E2E·이미지 검사·운영 배포를 생략한다.
+변경 파일이 모두 아래에 해당하면 호환성·개발 도구·의존성 정책·PR Dependency Review·CI Gate 검사는 유지하고 앱 빌드·E2E·이미지 검사·앱 배포를 생략한다. 예약 변경은 별도로 검증하고 게시한다.
 
 - 저장소 루트의 `README.md`, `HANDOFF.md`, `AGENTS.md`, `CLAUDE.md`, `plan.md`, `simple-idea.md`
 - `docs/`, `deploy/`, `.agents/skills/` 아래의 Markdown 파일(`.md`)
+- [백업 예약 설정](host-settings.yml). [예약 전용 Argo CD 앱 등록](../ansible/README.md#백업-예약-변경) 후 main 병합 → CI 성공 → `gitops-production` 게시 순으로 자동 반영된다.
 - 스킬별 메타데이터 `.agents/skills/<스킬명>/agents/openai.yaml`
 
-배포 설정, 실행 스크립트, OpenAPI JSON 등 목록 밖의 파일이 하나라도 있으면 전체 검사를 실행한다. 변경 파일이 없거나 수동 실행 또는 정기 회귀 검사인 경우에도 전체 검사를 실행한다.
+배포 설정, 실행 스크립트, OpenAPI JSON 등 목록 밖의 파일이 하나라도 있으면 전체 검사를 실행한다. 수동 실행·정기 회귀 검사·최초 게시에는 전체 검사를 실행한다. 앱 기준 차이가 없어도 실제 게시된 예약이 다르면 예약만 게시한다.
 
 - Gradle 빌드 파일·속성·잠금 파일 또는 `gradle/` 변경 시 application 전체와 웹 검사를 한 실행기에서 수행한다(최대 45분). 그 외에는 application 두 그룹과 웹 검사를 분리한다(각 20분). 패키징은 별도로 실행한다.
 - 백엔드 병렬 작업 전에 `resolveCiDependencies`로 컴파일·테스트·실행 의존성을 받는다. 같은 실행의 `gradle-modules` 아티팩트(7일 보관)를 패키징과 테스트에서 복원해 Gradle을 `--offline`으로 실행한다. 아티팩트가 만료되면 준비 작업부터 다시 실행한다. 의존성 준비 중 Maven Central이 HTTP 429를 반환하면 60~75초 후 한 번만 재시도한다. 테스트 실패는 재시도하지 않는다.
@@ -91,7 +92,7 @@ kubectl -n argocd get application happygallery
 kubectl -n happygallery get jobs,pods
 ```
 
-Application은 `gitops-production`의 `production/*.yaml`만 읽는다. 이미지·소스 정보인 `release.json`은 Kubernetes 리소스로 읽지 않는다. `prune=false`·`allowEmpty=false`로 시작하고 `selfHeal=true`로 Git과의 차이를 복구한다. Namespace·StorageClass·PVC·MySQL StatefulSet·ClusterIssuer는 삭제 방지 annotation도 갖는다. 리소스 제거가 필요하면 Git diff와 영속 데이터 영향을 확인해 별도 운영 작업으로 처리한다.
+앱용 `happygallery` Application은 `gitops-production`의 `production/*.yaml`만 읽는다. 이미지·소스 정보인 `release.json`은 Kubernetes 리소스로 읽지 않는다. `prune=false`·`allowEmpty=false`로 시작하고 `selfHeal=true`로 Git과의 차이를 복구한다. Namespace·StorageClass·PVC·MySQL StatefulSet·ClusterIssuer는 삭제 방지 annotation도 갖는다. 리소스 제거가 필요하면 Git diff와 영속 데이터 영향을 확인해 별도 운영 작업으로 처리한다.
 
 ## 3. 호스트 실행기 설치
 
@@ -125,6 +126,23 @@ socket mode는 UID 101인 훅 Job이 접속하도록 `0666`, 부모 디렉터리
 GitOps manifest와 release 메타데이터는 `ghcr.io/ljkhyeong/happygallery-<구성요소>:<소스 SHA>@<digest>`를 사용한다. app·frontend·정적 파일·미디어 helper는 `IfNotPresent`로 kubelet이 registry 이미지와 CRI 캐시를 처리하게 한다. Docker의 image label·OS·CPU·원격 digest·JAR 검사와 containerd 사전 반입·복구 archive 보존은 함께 수행한다. localhost 별칭이 containerd에 있어도 OCI index의 CRI 조회에서 누락될 수 있어 GitOps workload는 GHCR 주소를 직접 참조한다.
 
 [운영 도구 자동 갱신](host-tools.md)을 활성화하면 PostSync 검증 후 systemd용 파일이 변경된 경우에만 운영 도구를 전환한다.
+
+### 백업 예약 동기화
+
+두 Application은 `gitops-production`만 감시한다. 앱은 `production/`, 백업 예약은 `schedule/`을 사용한다. main 병합 후 Production의 validate가 [예약값](host-settings.yml)과 [Kustomize](kustomization.yaml) 렌더링을 포함한 해당 CI 검사를 통과해야 한다. CD가 비활성화되어 있거나 CI가 실패·취소되면 게시하지 않는다.
+
+| 변경 | 게시 방식 |
+|---|---|
+| 문서만 | 게시할 변경이 없으면 생략 |
+| 예약값만 | 이미지 작업을 건너뛰고 `schedule/`만 갱신 |
+| 앱만 | 검증된 이미지로 `production/`만 갱신 |
+| 앱과 예약 | 이미지 게시 성공 후 두 경로를 한 커밋에 반영 |
+
+앱 변경은 마지막 앱 소스 SHA, 예약 변경은 실제 게시한 예약 파일 네 개와 비교한다. 이전 실행이 취소돼 남은 변경도 포함한다. 예약 Job·실행 코드 변경은 전체 CI 대상이다. GitOps 게시 대기열은 하나이며 push 직전 최신 main을 재확인한다. 충돌 시 강제로 덮어쓰지 않는다.
+
+`happygallery-schedule`은 예약 ConfigMap과 PostSync Job만 생성한다. Job은 API 토큰 없이 기존 Unix 소켓에 `{"phase":"schedule"}`만 전달한다. 실행기는 `gitops-production:schedule/host-settings.yml`과 실제 ConfigMap이 일치할 때만 변경 로그 간격과 전체 백업 시각을 적용한다. 소켓을 마운트하는 Job과 Kustomize 설정도 운영 권한이 있는 코드로 검토한다.
+
+한 커밋으로 게시해도 두 Application은 독립적으로 동기화한다. 적용 순서가 중요하면 PR을 나눈다. 앱 자동 롤백은 최신 예약을 유지한다. [설치·결과 확인·실패 대응](../ansible/README.md#백업-예약-변경)을 참고한다.
 
 ## 4. 배포 상태와 재시도
 
@@ -182,7 +200,7 @@ journalctl -u happygallery-recovery.service -n 30
 - 요청이 있을 때만 15초 간격으로 Argo CD 상태를 확인한다. 재시도가 성공하거나 대상이 바뀌면 롤백하지 않는다. 1시간 내 결론을 내리지 못하면 지연을 알린다. 복구 중에는 PostSync 또는 SyncFail도 다시 확인을 요청한다. 훅이 아예 실행되지 못한 장애는 기존 Alertmanager 경보를 보고 수동 대응한다.
 - 자동 동기화가 활성화된 gitops-production의 실패가 확정되고 진행 중인 요청이 없어야 한다. 준비 단계에서 중단되어 적용 기록이 없으면 알림만 보낸다.
 - 직전 성공 이력과 PreSync 직전 서버의 매니페스트, 실패한 요청과 Git HEAD, 조상 관계와 DB 호환 하한을 검사한다. 48시간이 지난 준비 상태, DB migration·계약 폐기 기록 변경, 이미지와 Sentry 버전 이외의 매니페스트 변경은 운영자가 확인한다. DB와 미디어는 복원하지 않는다.
-- 직전 성공 GitOps 트리를 실패 커밋 위에 새 커밋으로 게시한다. 동시 게시 충돌은 강제로 덮어쓰지 않는다. Argo CD 전체 Sync와 기존 훅으로 복구하며 복구 중 다른 요청은 거부한다.
+- 최신 GitOps 커밋에서 `production/`만 직전 성공 이력으로 교체한다. 실패 이후 `schedule/`만 바뀌었다면 해당 변경을 유지한 채 복구한다. 동시 게시 충돌은 강제로 덮어쓰지 않는다. Argo CD 전체 Sync와 기존 훅으로 복구하며 복구 중 다른 요청은 거부한다.
 - PostSync에서 앱·Worker·프런트·정적 파일 서버 각각 단일 Ready Pod와 고정 이미지, 공개 HTTPS를 확인한다. 해당 배포가 만든 잠금만 해제한다. 3분 동안 결제 확정·결제 만료·환불 복구의 성공 시각이 모두 해제 이후로 갱신되는지 검사한다. 검증 후 current, release.env, 요청 기록을 정상 버전으로 맞춘다. 새 버전은 별도 수정 PR로 다시 배포한다.
 - 기존 Alertmanager 장애·해소 알림은 유지한다. 복구 실행기는 별도로 복구 시작·보류·실패·지연을 알리고, 검증과 Argo CD Succeeded·Synced·Healthy가 모두 확인된 뒤 완료를 알린다. 동일한 마지막 알림은 반복하지 않는다.
 
