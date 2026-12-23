@@ -1,6 +1,6 @@
 ---
 name: happygallery-seo-ssr
-description: happyGallery의 공개 페이지 SSR loader·title·meta·canonical·Open Graph·JSON-LD·robots·sitemap·IndexNow 대상·HTTP 404·공개 이미지 성능을 변경할 때 사용한다. 일반 화면·폼·React Query는 happygallery-frontend-flows, Ingress·TLS·운영 주소 검사는 happygallery-deploy-ops 스킬을 사용한다.
+description: happyGallery에서 공개 SSR loader·HTTP 상태·canonical·Open Graph·JSON-LD·robots·sitemap·IndexNow·이미지 성능에 사용한다. 일반 화면 스타일은 제외한다.
 ---
 
 # happyGallery 공개 SSR·검색 노출

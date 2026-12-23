@@ -1,4 +1,4 @@
 interface:
-  display_name: HappyGallery Backend
-  short_description: happyGallery 공통 백엔드 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-spring-backend 스킬을 사용해 happyGallery 공통 백엔드 작업을 진행해줘.
+  display_name: "HG · 공통 백엔드"
+  short_description: "Spring 공통 설정과 Gradle 모듈 구조 및 의존 방향 점검"
+  default_prompt: "$happygallery-spring-backend 스킬로 영향받는 모듈과 의존 방향을 확인하고 공통 변경을 적용한 뒤 관련 검사를 실행해줘."

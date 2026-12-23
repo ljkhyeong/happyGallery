@@ -1,6 +1,6 @@
 ---
 name: time-boundary-policy
-description: happyGallery의 취소·변경 마감, 이용권 만료, 배치 시간대, Clock 주입과 업무 코드의 now 호출을 변경할 때 사용한다.
+description: happyGallery에서 취소·변경 마감, 이용권 만료, 시간대·Clock·현재 시각 판정을 바꿀 때 사용한다. 단순 표시 형식은 제외한다.
 ---
 
 # happyGallery 시간 기준

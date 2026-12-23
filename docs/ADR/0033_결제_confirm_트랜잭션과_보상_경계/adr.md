@@ -2,11 +2,11 @@
 
 **날짜**: 2026-07-12  
 **최종 갱신**: 2026-08-30
-**상태**: Accepted
+**상태**: 채택
 
 ---
 
-## 컨텍스트
+## 배경
 
 기존 `DefaultPaymentConfirmService.confirm()`은 하나의 DB 트랜잭션 안에서 Toss confirm과
 주문·예약·이용권 생성을 모두 실행했다. 이 구조에는 다음 문제가 있었다.
@@ -15,11 +15,11 @@
 - PG 실패 시 `PaymentAttempt`를 `FAILED`로 `saveAndFlush()`한 뒤 예외를 던져도 전체 트랜잭션이 롤백된다.
 - PG 승인 후 로컬 도메인 생성이 실패하면 외부 결제만 승인된 상태가 남는다.
 - 동시 confirm 요청이 같은 `PENDING` 시도를 중복 처리할 수 있다.
-- Toss POST 요청에 멱등키가 없어 타임아웃 재시도가 안전하지 않다.
+- Toss POST 요청에 멱등 키가 없어 타임아웃 재시도가 안전하지 않다.
 - prepare와 confirm 사이에 상품·클래스·이용권 가격이 바뀌면 PG 승인 금액과 저장 도메인 금액이 달라질 수 있다.
 
 Toss Payments는 모든 POST API에서 `Idempotency-Key` 헤더를 지원하며, 같은 API 키·주소·HTTP 메서드와
-같은 멱등키 조합의 최초 응답을 15일간 재사용한다.
+같은 멱등 키 조합의 최초 응답을 15일간 재사용한다.
 
 ## 결정
 
@@ -35,7 +35,7 @@ Toss Payments는 모든 POST API에서 `Idempotency-Key` 헤더를 지원하며,
 
 - `PENDING`: prepare 완료
 - `PROCESSING`: confirm 실행권 선점
-- `RETRYABLE`: 타임아웃·서킷 오픈 등 같은 멱등키로 재시도 가능한 실패
+- `RETRYABLE`: 타임아웃·서킷 오픈 등 같은 멱등 키로 재시도 가능한 실패
 - `APPROVED`: PG 승인 또는 amount=0 내부 승인 완료, 도메인 생성 전
 - `CONFIRMED`: 도메인 생성 완료
 - `FAILED`: 최종 PG 거절 또는 amount=0 도메인 생성 실패
@@ -98,7 +98,7 @@ fulfillment의 `VerifiedGuestResolver`는 현재
 `OrderItemRequest`가 결제 입력 항목과 `Product`를 받는 팩토리는 두지 않는다. confirm 경로가 `Product`에
 의존하면 현재 가격 재조회와 계층 간 결합이 다시 생기므로, 서버가 확정한 원시 값만 명시적으로 전달한다.
 
-### 4. Toss 멱등키를 요청마다 고정한다
+### 4. Toss 멱등 키를 요청마다 고정한다
 
 - 브라우저 기본 선택은 Toss `CARD` 통합 결제창이다. 네이버페이·카카오페이를 선택하면 같은 SDK에 `card.flowMode=DIRECT`,
   선택한 `card.easyPay` 코드(`NAVERPAY` 또는 `KAKAOPAY`), `windowTarget=self`를 전달한다. 두 간편결제는 공통 선택 UI와
@@ -117,7 +117,7 @@ fulfillment의 `VerifiedGuestResolver`는 현재
 - Toss 승인 응답의 `paymentKey`, `orderId`가 요청값과 다르면 해당 응답을 결제 시도에 귀속할 수 없으므로
   현재 processing token 소유자만 즉시 `RECONCILIATION_REQUIRED`로 전이한다. 동일 응답을 자동 재시도하지 않는다.
 - refund: `refunds.idempotency_key`에 환불 생성 시 UUID를 저장하고 최초 실행과 모든 재시도에서 재사용한다.
-- 멱등키만 바꿔 같은 요청을 재시도하지 않는다.
+- 멱등 키만 바꿔 같은 요청을 재시도하지 않는다.
 
 공식 계약: [토스페이먼츠 인증 및 기타 헤더 설정](https://docs.tosspayments.com/reference/using-api/authorization)
 
@@ -163,13 +163,13 @@ fulfillment의 `VerifiedGuestResolver`는 현재
 - 커밋 이후 `RefundExecutionEventListener`가 `refundExecutor`에서 `RefundDispatcher`를 호출하고,
   `Propagation.NEVER`가 보장하는 비트랜잭션 구간에서 PG cancel을 실행한다.
 - `refundExecutor` 포화 또는 종료 중 거절은 이미 커밋된 환불 요청을 실패로 되돌릴 수 없으므로
-  메트릭과 경고만 남기고 호출자에게 전파하지 않는다. 환불 복구 배치가 같은 요청과 멱등키로 이어서 처리한다.
+  메트릭과 경고만 남기고 호출자에게 전파하지 않는다. 환불 복구 배치가 같은 요청과 멱등 키로 이어서 처리한다.
 - `RefundDispatcher`는 즉시 실행·관리자 재시도·복구 배치 모두 PG 실행기의 대기 슬롯을 예약한 뒤 환불을 선점한다.
   이 예약은 confirm·조회 등 일반 PG 호출과 같은 용량을 사용한다. 용량이 없으면 즉시 실행은 현재 환불을 반환하고,
   복구 배치는 해당 후보를 스킵한다. 환불 상태·복구 시도 횟수·업무 실패 집계는 변경하지 않으며 다음 복구 주기를 기다린다.
   용량 부족은 `happygallery.payment.executor.deferred`로 구분한다. 실제 실행 시에는 기존 PG 실패·결과 미확인 정책을 유지한다.
 - 성공하면 결제 시도는 `COMPENSATED`가 된다. PG의 명시적 최종 거절만 `COMPENSATION_FAILED`로 전이한다.
-- 큐 거절·서킷 오픈·일시 오류와 타임아웃·통신 단절은 `COMPENSATION_REQUESTED`를 유지하고 환불 복구 배치가 같은 멱등키로 다시 확인한다.
+- 큐 거절·서킷 오픈·일시 오류와 타임아웃·통신 단절은 `COMPENSATION_REQUESTED`를 유지하고 환불 복구 배치가 같은 멱등 키로 다시 확인한다.
 - 조치가 필요한 보상 환불은 기존 관리자 환불 목록과 재처리 API를 그대로 사용한다.
 - amount=0 내부 승인은 외부 결제가 없으므로 로컬 생성 실패를 `FAILED`로 기록하고 보상 환불을 만들지 않는다.
 - 보상 요청 트랜잭션 자체가 실패하면 원래 로컬 실패 예외에 보상 실패를 suppressed 원인으로 보존하고
@@ -180,7 +180,7 @@ fulfillment의 `VerifiedGuestResolver`는 현재
   paymentKey·orderId·amount로 기존 confirm 명령을 복원한다.
 - 각 시도는 `confirm_recovery_attempted_at`을 먼저 저장한다. 다음 배치는 이 시각도 1분 이상 지난 건만 선택하고
   마지막 처리 시각 순으로 정렬하므로 PG 장애나 영구 오류가 같은 10개 슬롯을 계속 독점하지 않는다.
-- stale `PROCESSING/RETRYABLE`은 새 processing token으로 재선점한 뒤 같은 orderId 멱등키로 PG confirm을 재확인한다.
+- stale `PROCESSING/RETRYABLE`은 새 processing token으로 재선점한 뒤 같은 orderId 멱등 키로 PG confirm을 재확인한다.
   stale `APPROVED`는 PG를 다시 호출하지 않고 fulfillment부터 재개한다. fulfillment가 다시 실패하면 기존
   보상 트랜잭션이 `COMPENSATION_REQUESTED`와 환불 `REQUESTED`를 함께 저장하고 환불 복구 경로로 넘긴다.
 - Toss가 동일 멱등 응답을 보존하는 15일보다 여유를 둬, 생성 후 14일 이내인 `PROCESSING/RETRYABLE`만 PG에
@@ -248,7 +248,7 @@ PG 승인이 끝난 뒤 fulfillment가 실패하면 confirm HTTP 응답은 원�
 | 장점 | PG 실패 상태가 예외 롤백과 무관하게 유지된다 |
 | 장점 | 동시 confirm은 한 요청만 PG 호출을 수행한다 |
 | 장점 | 성공 응답 유실 뒤 같은 confirm을 재호출해도 동일 도메인 ID와 비회원 접근 토큰을 반환한다 |
-| 장점 | 타임아웃 재시도가 같은 Toss 멱등키를 사용한다 |
+| 장점 | 타임아웃 재시도가 같은 Toss 멱등 키를 사용한다 |
 | 장점 | prepare 이후 상품·클래스·이용권 가격이 바뀌어도 PG 승인 금액과 저장 도메인 금액이 일치한다 |
 | 장점 | 저장에 성공한 PG 승인 후 로컬 실패가 durable한 보상 환불과 운영자 재시도 대상으로 남는다 |
 | 장점 | 고객이 재결제하지 않고 승인·보상환불 진행 결과를 안전하게 확인할 수 있다 |

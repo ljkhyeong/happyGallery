@@ -1,6 +1,6 @@
 ---
 name: happygallery-ui-verification
-description: happyGallery 화면 변경을 실제 브라우저에서 확인하거나 화면 버그를 재현·캡처할 때 사용한다. 화면 코드 수정은 happygallery-frontend-flows, E2E spec 추가·수정은 해당 도메인 스킬과 frontend 스킬을 함께 사용한다.
+description: happyGallery에서 실제 브라우저에서 화면 재현·반응형 점검·캡처를 할 때 사용한다. 화면 구현이나 E2E 코드 작성만 하면 제외한다.
 ---
 
 # happyGallery 화면 확인

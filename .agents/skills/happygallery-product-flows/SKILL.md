@@ -1,6 +1,6 @@
 ---
 name: happygallery-product-flows
-description: happyGallery의 상품 등록·조회·수정, 재고 차감·복원, 상품 Q&A를 변경할 때 사용한다. 주문 승인·배송·클레임이 주목적이면 주문 스킬을 사용한다.
+description: happyGallery에서 자사 상품 등록·조회·수정·재고 차감과 복원·상품 Q&A를 변경할 때 사용한다. 스마트스토어 동기화만 바꾸면 제외한다.
 ---
 
 # happyGallery 상품·재고

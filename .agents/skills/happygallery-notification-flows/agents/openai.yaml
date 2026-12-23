@@ -1,5 +1,4 @@
 interface:
-  display_name: HG Notification Flows
-  short_description: happyGallery 알림 전달 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-notification-flows 스킬을 사용해 happyGallery 알림 전달 작업을
-    진행해줘.
+  display_name: "HG · 알림 발송"
+  short_description: "알림 outbox와 카카오 및 SMS 발송 실패·재시도 처리"
+  default_prompt: "$happygallery-notification-flows 스킬로 발송 경로의 실패 지점을 구분하고 재시도와 대체 발송이 중복 전송을 유발하는지 확인해줘."

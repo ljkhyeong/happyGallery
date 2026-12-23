@@ -44,7 +44,7 @@
 
 ## 1. Cloudflare DNS 자동 갱신
 
-도메인의 권한 DNS는 Cloudflare로 확인했다. [Cloudflare Free](https://www.cloudflare.com/plans/free/)의 DNS와 [공식 동적 DNS 안내](https://developers.cloudflare.com/dns/manage-dns-records/how-to/managing-dynamic-ip-addresses/)를 사용하며 갱신 프로그램을 직접 구현하지 않는다. [favonia/cloudflare-ddns 1.17.0](https://github.com/favonia/cloudflare-ddns/releases/tag/v1.17.0)의 다중 아키텍처 이미지 digest를 manifest에 고정했다.
+도메인의 권한 DNS는 Cloudflare로 확인했다. [Cloudflare Free](https://www.cloudflare.com/plans/free/)의 DNS와 [공식 동적 DNS 안내](https://developers.cloudflare.com/dns/manage-dns-records/how-to/managing-dynamic-ip-addresses/)를 사용하며 갱신 프로그램을 직접 구현하지 않는다. [favonia/cloudflare-ddns 1.17.0](https://github.com/favonia/cloudflare-ddns/releases/tag/v1.17.0)의 다중 아키텍처 이미지 다이제스트를 manifest에 고정했다.
 
 아래 명령은 **서비스를 공개할 홈서버에서** 실행한다. 개발 PC나 다른 회선에서 실행하면 그 회선 주소로 DNS가 바뀐다. 공유기의 내부 IP 예약·TCP 80/443 전달을 먼저 준비한다. DDNS는 CGNAT나 통신사의 인바운드 차단을 해결하지 않는다.
 

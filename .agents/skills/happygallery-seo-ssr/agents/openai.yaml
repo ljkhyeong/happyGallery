@@ -1,4 +1,4 @@
 interface:
-  display_name: HG SEO SSR
-  short_description: happyGallery 공개 페이지 SSR과 검색 노출 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-seo-ssr 스킬을 사용해 happyGallery 공개 페이지 SSR·검색 노출 작업을 진행해줘.
+  display_name: "HG · 검색 노출과 SSR"
+  short_description: "공개 페이지의 SSR 응답과 검색 메타데이터 및 색인 점검"
+  default_prompt: "$happygallery-seo-ssr 스킬로 대상 공개 URL의 서버 응답과 검색 메타데이터를 확인하고 잘못된 주소의 처리 결과를 비교해줘."

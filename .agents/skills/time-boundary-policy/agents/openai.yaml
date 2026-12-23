@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Time Boundary Policy
-  short_description: happyGallery 시간 기준 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $time-boundary-policy 스킬을 사용해 happyGallery 시간 기준 작업을 진행해줘.
+  display_name: "HG · 업무 시간 경계"
+  short_description: "서울 시간 기준의 마감과 만료 시각 및 경계 조건 검증"
+  default_prompt: "$time-boundary-policy 스킬로 판정 기준 시각과 시간대를 확인하고 경계 직전·정각·직후의 결과를 비교해줘."

@@ -16,7 +16,7 @@ IndexNow로 상품·수업·이벤트·공지의 추가·수정·삭제와 공�
 
 코드·모의 응답 검사·설정 예시만 준비했다. 실제 키 설정, 이미지 빌드·배포와 timer 설치는 홈서버 운영자가 진행한다. Python 3.10 이상·PyYAML과 systemd, 정상 공개된 `https://happy-gallery.com`이 필요하다.
 
-1. `openssl rand -hex 16`으로 키 하나를 만든다. [app.env](examples/app.env.example)의 `INDEXNOW_KEY`에 넣고 [기존 Secret 준비 절차](README.md#2-secret-준비)를 따라 배포한다. 프런트엔드는 앱 Secret 전체가 아닌 이 키 하나만 읽는다. 키를 갱신하면 프런트엔드도 재시작해야 한다.
+1. `openssl rand -hex 16`으로 키 하나를 만든다. [app.env](examples/app.env.example)의 `INDEXNOW_KEY`에 넣고 [기존 Secret 준비 절차](README.md#2-secret-준비)를 따라 배포한다. 프론트엔드는 앱 Secret 전체가 아닌 이 키 하나만 읽는다. 키를 갱신하면 프론트엔드도 재시작해야 한다.
 2. `https://happy-gallery.com/<만든-키>.txt`가 HTTP 200과 키 문자열만 반환하는지 확인한다. 빈 키이면 경로가 만들어지지 않는다. 키 파일은 검색엔진의 사이트 소유 확인용이며 URL을 아는 쪽에서 읽을 수 있다. 운영 비밀번호를 키로 재사용하지 않는다.
 3. 아래 예시를 홈서버에 복사한다. `indexnow.env`에 같은 키와 `INDEXNOW_ENABLED=true`를 넣는다. 저장소 경로가 `/opt/happygallery`와 다르면 WorkingDirectory를 바꾼다. [운영 도구 자동 갱신](host-tools.md)을 적용하면 배포 성공 버전을 사용한다.
 
@@ -41,8 +41,8 @@ sudo systemctl enable --now happygallery-indexnow.timer
 
 ## 실패·중지·복구
 
-- 403: 프런트엔드의 키 파일과 env 값, 422: 도메인·키 형식을 확인한다. 429·서버 오류·시간 초과는 다음 정기 실행에서 재시도한다. HTTPS 인증서를 검증하고 리다이렉트는 따라가지 않는다.
-- 중지: `sudo systemctl disable --now happygallery-indexnow.timer`. 이미 실행 중이면 service도 중지한다. `INDEXNOW_ENABLED=false`는 수동 실행도 막는다. 공개 키 파일도 없애려면 app.env의 키를 비우고 Secret 갱신 후 프런트엔드를 재시작한다.
+- 403: 프론트엔드의 키 파일과 env 값, 422: 도메인·키 형식을 확인한다. 429·서버 오류·시간 초과는 다음 정기 실행에서 재시도한다. HTTPS 인증서를 검증하고 리다이렉트는 따라가지 않는다.
+- 중지: `sudo systemctl disable --now happygallery-indexnow.timer`. 이미 실행 중이면 service도 중지한다. `INDEXNOW_ENABLED=false`는 수동 실행도 막는다. 공개 키 파일도 없애려면 app.env의 키를 비우고 Secret 갱신 후 프론트엔드를 재시작한다.
 - 비교 기준은 systemd가 관리하는 `/var/lib/happygallery-indexnow/pages.json`에 저장한다. DB 복원이나 다른 운영 호스트로 이동할 때 이 파일을 함께 보존하면 기존 기준과 비교할 수 있다. 상태 파일을 삭제하면 다음 실행은 새 기준만 저장하므로 삭제 전의 미전송 변경은 복구하지 못한다.
 - 파일 손상은 오류로 멈춘다. 임의로 빈 목록으로 바꾸지 말고 보관한 파일을 복구하거나, 미전송 변경을 잃는다는 점을 확인한 뒤 기준을 다시 만든다. 경로·키·응답 원문은 실행 로그에 남기지 않는다.
 

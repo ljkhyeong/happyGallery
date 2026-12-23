@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Entity Migration Sync
-  short_description: happyGallery DB 변경 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $entity-migration-sync 스킬을 사용해 happyGallery DB 변경 작업을 진행해줘.
+  display_name: "HG · DB 스키마와 Flyway"
+  short_description: "JPA 매핑과 Flyway 변경의 정합성 및 기존 데이터 호환성 확인"
+  default_prompt: "$entity-migration-sync 스킬로 엔티티와 스키마 차이를 확인하고 기존 데이터 이관과 이전 버전 호환성을 검토해줘."

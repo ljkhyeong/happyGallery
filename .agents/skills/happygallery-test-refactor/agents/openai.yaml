@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Test Refactor
-  short_description: happyGallery 테스트 정리 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-test-refactor 스킬을 사용해 happyGallery 테스트 정리 작업을 진행해줘.
+  display_name: "HG · 테스트 리팩토링"
+  short_description: "기존 검증 의도를 유지하며 테스트와 공용 fixture 정리"
+  default_prompt: "$happygallery-test-refactor 스킬로 기존 검증 의도를 보존하면서 테스트 중복을 줄이고 변경한 테스트를 실행해줘."

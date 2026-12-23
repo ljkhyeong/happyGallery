@@ -2,7 +2,7 @@
 
 ## 배경
 
-`DefaultMemberBookingService.createMemberBooking()`에서 비관적 락(`SELECT FOR UPDATE`)이
+`DefaultMemberBookingService.createMemberBooking()`에서 비관적 잠금(`SELECT FOR UPDATE`)이
 트랜잭션 종료 시까지 유지되는 구조에 대해 검토했다.
 
 ## 분석 결과

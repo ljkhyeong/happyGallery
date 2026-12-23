@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Benefit Flows
-  short_description: happyGallery 이벤트·쿠폰·적립금과 결제 혜택 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-benefit-flows 스킬을 사용해 happyGallery 이벤트·쿠폰·적립금 작업을 진행해줘.
+  display_name: "HG · 쿠폰과 적립금"
+  short_description: "주문 단계별 쿠폰과 적립금 사용 및 환불 시 복원 검증"
+  default_prompt: "$happygallery-benefit-flows 스킬로 주문 단계별 혜택과 잔액 변화를 추적하고 취소 시 중복 복원 여부를 확인해줘."

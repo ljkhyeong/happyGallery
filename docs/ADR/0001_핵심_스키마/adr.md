@@ -1,6 +1,6 @@
 # ADR-0001: 핵심 도메인 스키마 설계 (V2 마이그레이션)
 
-- **상태**: 확정
+- **상태**: 채택
 - **날짜**: 2026-02-21
 - **관련 파일**: `bootstrap/src/main/resources/db/migration/V1__baseline_schema.sql` (재작성 전 `V2__core_tables.sql`)
 
@@ -29,7 +29,7 @@ spec.md 기반으로 MVP를 구현하기 위한 최초 DB 스키마가 필요했
 
 ### 핵심 설계 선택
 
-**낙관적 락 컬럼**
+**낙관적 잠금 컬럼**
 - `inventory.version`, `bookings.version` — `BIGINT DEFAULT 0`
 - 단일 작품 중복 판매, 예약 동시 변경 방지용이며 현재 JPA `@Version`과 매핑한다.
 
@@ -55,7 +55,7 @@ spec.md 기반으로 MVP를 구현하기 위한 최초 DB 스키마가 필요했
 
 ---
 
-## Alternatives
+## 검토한 대안
 
 | 대안 | 기각 이유 |
 |------|-----------|
@@ -70,7 +70,7 @@ spec.md 기반으로 MVP를 구현하기 위한 최초 DB 스키마가 필요했
 
 **긍정**
 - 단일 마이그레이션으로 전체 핵심 스키마 파악 가능 (가독성, 리뷰 용이).
-- 낙관적 락 컬럼이 스키마 레벨에서 확보되어 동시성 구현 준비 완료.
+- 낙관적 잠금 컬럼이 스키마 레벨에서 확보되어 동시성 구현 준비 완료.
 
 **부정 / 후속 작업**
 - V2 이후 추가된 제약과 인덱스는 각 후속 Flyway 마이그레이션을 기준으로 본다.
@@ -80,7 +80,7 @@ spec.md 기반으로 MVP를 구현하기 위한 최초 DB 스키마가 필요했
 
 ---
 
-## References
+## 참고 자료
 
 - `docs/PRD/0001_기준_스펙/spec.md` § 9 (데이터 모델)
 - `domain/src/main/java/com/personal/happygallery/domain/` — 열거형 정의

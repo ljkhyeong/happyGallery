@@ -1,11 +1,11 @@
 # ADR-0011: 이용권 사용/소모/환불 구현 결정
 
 **날짜**: 2026-02-28
-**상태**: 확정
+**상태**: 채택
 
 ---
 
-## 컨텍스트
+## 배경
 
 §7.2: 이용권 크레딧 소모(예약 연결), 결석 처리, 정산 환불 + 미래 예약 자동 취소를 구현해야 한다.
 "크레딧이 돈이다" 원칙에 따라 ledger와 잔액 변경은 항상 같은 트랜잭션에서 함께 커밋한다.
@@ -113,12 +113,12 @@ prepare와 confirm 모두 클래스 적용 가능 여부를 먼저 확인한 뒤
 
 | 파일 | 역할 |
 |------|------|
-| `domain/Booking.java` | `passPurchase` FK 필드, `markNoShow()`, `isPassBooking()` |
-| `domain/pass/PassPurchase.java` | `useCredit(usedAt)`에서 사용 가능 검증과 차감 수행 |
-| `application/.../pass/DefaultPassCreditService.java` | 회원 소유권 확인, 크레딧 차감과 USE 원장 저장 |
-| `application/.../booking/DefaultBookingNoShowService.java` | 결석 처리 |
-| `application/.../pass/DefaultPassRefundService.java` | 정산 환불 + 미래 예약 자동 취소 |
-| `application/.../booking/DefaultBookingCancelService.java` | D-1 이후 취소 시 크레딧 소멸 유지 분기 |
+| [`Booking.java`](../../../domain/src/main/java/com/personal/happygallery/domain/booking/Booking.java) | `passPurchase` FK 필드, `markNoShow()`, `isPassBooking()` |
+| [`PassPurchase.java`](../../../domain/src/main/java/com/personal/happygallery/domain/pass/PassPurchase.java) | `useCredit(usedAt)`에서 사용 가능 검증과 차감 수행 |
+| [`DefaultPassCreditService.java`](../../../application/src/main/java/com/personal/happygallery/application/pass/DefaultPassCreditService.java) | 회원 소유권 확인, 크레딧 차감과 USE 원장 저장 |
+| [`DefaultBookingNoShowService.java`](../../../application/src/main/java/com/personal/happygallery/application/booking/DefaultBookingNoShowService.java) | 결석 처리 |
+| [`DefaultPassRefundService.java`](../../../application/src/main/java/com/personal/happygallery/application/pass/DefaultPassRefundService.java) | 정산 환불 + 미래 예약 자동 취소 |
+| [`DefaultBookingCancelService.java`](../../../application/src/main/java/com/personal/happygallery/application/booking/DefaultBookingCancelService.java) | D-1 이후 취소 시 크레딧 소멸 유지 분기 |
 | `adapter-out-persistence/.../booking/BookingRepository.java` | `findFutureBookedPassBookings()` JPQL 쿼리 |
-| `adapter-in-web/.../admin/AdminBookingController.java` | `POST /admin/bookings/{id}/no-show` |
+| [`AdminBookingController.java`](../../../adapter-in-web/src/main/java/com/personal/happygallery/adapter/in/web/admin/AdminBookingController.java) | `POST /admin/bookings/{id}/no-show` |
 | `bootstrap/src/main/resources/db/migration/V1__baseline_schema.sql` (재작성 전 V5) | bookings.pass_purchase_id FK, pass_purchases.total_price |

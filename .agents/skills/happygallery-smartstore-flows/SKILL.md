@@ -1,6 +1,6 @@
 ---
 name: happygallery-smartstore-flows
-description: happyGallery의 네이버 스마트스토어 재고·가격·판매 상태 동기화, 채널 주문 원장·발주·발송·클레임, 문의 답변, 정산 대사·회계 조회를 변경할 때 사용한다. 자사 재고 차감·복원은 product, 자사 주문·클레임은 order, 공통 scheduler는 batch 스킬을 사용한다.
+description: happyGallery에서 네이버 채널 재고·가격·판매 상태 동기화, 주문·발송·클레임·문의·정산 대사를 변경할 때 사용한다. 자사 주문만 바꾸면 제외한다.
 ---
 
 # happyGallery 스마트스토어 연동

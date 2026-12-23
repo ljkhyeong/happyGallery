@@ -1,4 +1,4 @@
 interface:
-  display_name: HG UI Verification
-  short_description: happyGallery 화면을 실제 브라우저에서 확인하고 결과를 기록하는 절차
-  default_prompt: $happygallery-ui-verification 스킬을 사용해 happyGallery 화면 변경을 실제 브라우저에서 확인해줘.
+  display_name: "HG · 브라우저 검증"
+  short_description: "실제 브라우저에서 화면 오류 재현과 반응형 레이아웃 확인"
+  default_prompt: "$happygallery-ui-verification 스킬로 대상 화면을 브라우저에서 재현하고 화면 폭과 조작 순서, 관찰 결과를 기록해줘."

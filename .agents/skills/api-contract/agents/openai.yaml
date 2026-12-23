@@ -1,4 +1,4 @@
 interface:
-  display_name: HG API Contract
-  short_description: happyGallery API 계약 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $api-contract 스킬을 사용해 happyGallery API 계약 작업을 진행해줘.
+  display_name: "HG · HTTP 계약"
+  short_description: "웹 DTO부터 OpenAPI와 생성 클라이언트까지 계약 검증"
+  default_prompt: "$api-contract 스킬로 요청과 응답의 변경점을 비교하고 생성 클라이언트까지 계약이 일치하는지 확인해줘."

@@ -1,6 +1,6 @@
 ---
 name: happygallery-observability-flows
-description: happyGallery의 requestId·로그 마스킹·Prometheus·Grafana·Alertmanager·Sentry·프론트엔드 측정 지표를 변경할 때 사용한다.
+description: happyGallery에서 requestId·마스킹·Prometheus·Grafana·Alertmanager·Sentry·화면 지표를 다룰 때 사용한다. 배포 복구만 하면 제외한다.
 ---
 
 # happyGallery 로그·모니터링

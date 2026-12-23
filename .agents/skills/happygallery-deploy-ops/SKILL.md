@@ -1,6 +1,6 @@
 ---
 name: happygallery-deploy-ops
-description: happyGallery의 노트북 서버·k3s·Docker Compose·Ingress·TLS·Secret·영속 데이터·백업·복구·배포 장애를 다룰 때 사용한다.
+description: happyGallery에서 k3s·Argo CD·Ingress·TLS·Secret·백업·복구·로컬 Compose를 다룰 때 사용한다. CI 잡 실패 분석만 하면 제외한다.
 ---
 
 # happyGallery 배포·운영
@@ -28,6 +28,7 @@ description: happyGallery의 노트북 서버·k3s·Docker Compose·Ingress·TLS
 
 - manifest·script: `deploy/k3s/scripts/validate.sh`. Secret 예시는 생성 script의 허용 key와 비교하고 필수 설정 덮어쓰기 거절을 확인한다.
 - Compose: `docker compose config`. 이미지: 실제 이미지 build·SHA/digest·노트북 CPU 호환·k3s 전달 방법을 확인한다.
+- GitOps 배포는 게시된 커밋과 Argo CD의 동기화 revision을 비교한다. Synced·Healthy 여부와 app·worker의 기대 replica 수, 실제 가동 수, 이미지 digest를 대조한다. worker 비활성 설정이면 0개가 정상이다. 클러스터를 조회할 수 없으면 실제 반영은 미확인으로 남긴다.
 - 실제 배포: node·pod·event·PVC·Service·Ingress·인증서·probe·rollout을 확인하고 SSR HTML·404·healthz·robots·sitemap·API JSON을 각각 검사한다.
 - 네트워크·인증 변경: 실제 Ingress 경로의 client IP·HTTPS·cookie·CSRF·rate limit과 내부 서비스 직접 접근 차단을 확인한다.
 - 영속 데이터 변경: 최근 외부 백업, 키 복구 경로, 실제 restore와 rollback 절차를 확인한다.

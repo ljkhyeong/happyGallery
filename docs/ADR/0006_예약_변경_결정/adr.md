@@ -1,7 +1,7 @@
 # ADR-0006: §5.3 예약 변경 + 이력 구현 결정
 
 - **날짜**: 2026-02-22
-- **상태**: 확정
+- **상태**: 채택
 
 ---
 
@@ -11,7 +11,7 @@
 
 ---
 
-## 결정 1 — 현재 예약 in-place 업데이트
+## 결정 1 — 기존 예약 행을 직접 수정
 
 **선택**: `bookings.slot_id`를 새 슬롯으로 UPDATE. 행(row)은 항상 1건 유지.
 
@@ -24,7 +24,7 @@
 
 ---
 
-## 결정 2 — 이력 append-only (booking_history)
+## 결정 2 — 변경 이력은 추가만 허용 (booking_history)
 
 **선택**: 변경마다 `BookingHistoryAction.RESCHEDULED` 행 INSERT.
 
@@ -34,15 +34,15 @@
 
 ---
 
-## 결정 3 — 낙관적 락 (`@Version`) 으로 동시 변경 방어
+## 결정 3 — 낙관적 잠금 (`@Version`) 으로 동시 변경 방어
 
 **선택**: `Booking.version` 컬럼 + Hibernate `@Version`.
 
 **이유**:
-- 예약 변경은 동시 빈도가 낮음 → 낙관적 락이 적합
+- 예약 변경은 동시 빈도가 낮음 → 낙관적 잠금이 적합
 - `ObjectOptimisticLockingFailureException` → `GlobalExceptionHandler` → 409 `BOOKING_CONFLICT`
 
-**트레이드오프**: 충돌 시 클라이언트가 재시도해야 함. 빈도가 높아지면 비관적 락 전환 검토.
+**트레이드오프**: 충돌 시 클라이언트가 재시도해야 함. 빈도가 높아지면 비관적 잠금 전환 검토.
 
 ---
 
@@ -90,7 +90,7 @@ PK 오름차순으로 잠근다.
 
 ---
 
-## 새 에러 코드
+## 새 오류 코드
 
 | 코드 | HTTP | 발생 상황 |
 |------|------|-----------|
@@ -100,5 +100,5 @@ PK 오름차순으로 잠근다.
 
 | 메서드 | 위치 | 설명 |
 |--------|------|------|
-| `Slot.decrementBookedCount(participantCount)` | `Slot.java` | 반납 시 booked_count에서 예약 인원 차감 (비관적 락 후 호출) |
+| `Slot.decrementBookedCount(participantCount)` | `Slot.java` | 반납 시 booked_count에서 예약 인원 차감 (비관적 잠금 후 호출) |
 | `Booking.reschedule(Slot)` | `Booking.java` | slot_id 변경, status BOOKED 유지 |

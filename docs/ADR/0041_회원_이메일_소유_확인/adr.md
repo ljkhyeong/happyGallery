@@ -2,11 +2,11 @@
 
 **날짜**: 2026-07-29
 **최종 갱신**: 2026-08-08
-**상태**: Accepted
+**상태**: 채택
 
 ---
 
-## 컨텍스트
+## 배경
 
 Google OIDC는 `email_verified=true`인 프로필을 제공하지만 Naver 프로필 이메일은 서비스의
 기준 이메일 소유권으로 신뢰하지 않는다. 이메일 문자열이 같다는 사실도 기존 happyGallery 회원의
@@ -46,11 +46,11 @@ Google OIDC는 `email_verified=true`인 프로필을 제공하지만 Naver 프�
 - 이메일 원문과 이메일 암호문은 저장하지 않는다. `code_enc`는 보호된 행을 복원·재저장하고 local의 E2E 코드 조회를 지원하되 운영 응답에는 노출하지 않는다.
 - 로그에는 이메일과 인증 코드 원문을 남기지 않는다. local/test 가짜 발송기도 발송 목적만 기록한다.
 
-### 5. 등록의 최종 정합성은 회원 행 잠금과 DB 유일 제약이 보장한다
+### 5. 등록의 최종 정합성은 회원 행 잠금과 DB 고유 제약이 보장한다
 
 - 등록은 회원 행을 비관적 잠금으로 읽고 현재 자격 버전, 최근 본인 확인과 `email=null`을 다시 검증한다.
 - 회원 ID·자격 버전·정규화 이메일·코드가 모두 맞는 발송 완료·미검증·미만료 행을 잠가 한 번 소비한다.
-- 이메일 사전 조회는 빠른 실패용일 뿐이다. 동시 등록의 최종 승자는 `users.email_hmac` 유일 제약을 확인하는 `saveAndFlush`가 정하며, 충돌은 `409 EMAIL_ALREADY_EXISTS`로 번역한다.
+- 이메일 사전 조회는 빠른 실패용일 뿐이다. 동시 등록의 최종 승자는 `users.email_hmac` 고유 제약을 확인하는 `saveAndFlush`가 정하며, 충돌은 `409 EMAIL_ALREADY_EXISTS`로 번역한다.
 - 성공하면 회원의 이메일 암호문/HMAC을 저장하고 `credential_version`을 증가시킨다. 자격 변경 이벤트와 현재 요청의 명시적 unbind를 통해 이전 버전의 모든 회원 세션을 폐기하고 새 이메일로 다시 로그인하게 한다.
 
 ### 6. 이메일 등록과 로컬 비밀번호 설정을 분리한다
@@ -67,7 +67,7 @@ Google OIDC는 `email_verified=true`인 프로필을 제공하지만 Naver 프�
 - SMTP host·port·자격 증명·transport·TLS는 Spring Boot `spring.mail.*`에 바인딩하고 Boot가 자동 구성한 단일 `JavaMailSender`를 주입한다. 애플리케이션 전용 설정에는 발신 주소·제목·바깥 `Duration` timeout만 둔다.
 - STARTTLS와 직접 SSL 중 정확히 하나를 필수로 하고, STARTTLS downgrade를 허용하지 않으며
   서버 인증서의 호스트명을 검증한다.
-- 이 즉시 검증 흐름은 일반 업무 알림의 `notification_outbox`, Alimtalk/SMS fallback과 분리한다. 일반 영수증·보조 이메일 채널 구현 여부와도 별개다.
+- 이 즉시 검증 흐름은 일반 업무 알림의 `notification_outbox`, Alimtalk/SMS 대체 발송과 분리한다. 일반 영수증·보조 이메일 채널 구현 여부와도 별개다.
 - local/test는 코드를 로그나 응답에 노출하지 않는 가짜 sender를 사용하고, local 관리자 코드 조회 API만 암호문을 복호화한다.
 - 만료된 인증 행은 만료 후 1일 뒤 개인정보 보존 배치가 `(expires_at, id)` 순서로 100건씩 삭제한다.
 - HMAC 키 회전 시 이메일 원문이 없어 `email_hmac`과 결합 `code_hmac`을 다시 만들 수 없으므로 인증 행을 전량 삭제한다. 사용자는 회전 뒤 새 코드를 요청한다.

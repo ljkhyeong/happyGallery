@@ -1,6 +1,6 @@
 ---
 name: happygallery-batch-flows
-description: happyGallery의 공통 scheduler·cron·BatchExecutor·BatchResult·수동 배치 실행을 변경할 때 사용한다. 예약·주문·이용권 정책 변경은 해당 도메인 스킬을 사용한다.
+description: happyGallery에서 스케줄러·cron·BatchExecutor·수동 실행·결과 집계를 변경할 때 사용한다. 개별 업무의 처리 조건만 바꾸면 제외한다.
 ---
 
 # happyGallery 배치
@@ -17,5 +17,6 @@ description: happyGallery의 공통 scheduler·cron·BatchExecutor·BatchResult�
 
 ## 검증
 
+- 실행 주체 변경은 app과 worker의 `APP_BACKGROUND_ENABLED` 및 replica 수를 대조한다. 키 회전 시 스케줄링 차단과 수동 실행 경로를 따로 확인한다.
 - scheduler 변경은 배치 등록·cron·zone을 확인하고, 도메인 처리는 영향받는 `*Batch*UseCaseIT`를 선택한다.
 - 변경한 일정·중복 처리·항목 실패 집계만 확인한다. 도메인 전체 테스트는 추가 영향이 있을 때 실행한다.

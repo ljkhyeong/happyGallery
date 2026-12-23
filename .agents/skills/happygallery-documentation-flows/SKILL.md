@@ -1,6 +1,6 @@
 ---
 name: happygallery-documentation-flows
-description: happyGallery의 README·HANDOFF·PRD·ADR·계획·스킬 등 문서만 작성하거나 정리할 때 사용한다. 구현 변경이 필요하면 해당 도메인 스킬을 함께 사용한다.
+description: happyGallery에서 README·HANDOFF·PRD·ADR·계획·스킬을 정리할 때 사용한다. 생성 API 명세 변경은 계약 절차를 따른다.
 ---
 
 # happyGallery 문서
@@ -15,11 +15,11 @@ description: happyGallery의 README·HANDOFF·PRD·ADR·계획·스킬 등 문�
 ## 정리 기준
 
 - 현재 코드와 대조해 완료된 계획, 오래된 경로·수치, 중복 설명을 정리한다. 배포 파일의 존재만으로 실제 배포가 끝났다고 쓰지 않는다.
-- 스킬은 담당 범위와 필요한 판단만 남긴다. 공통 지시, 코드로 조회할 전체 목록, 과거 작업에만 필요했던 체크리스트는 삭제한다.
+- 스킬 이름은 한 가지 작업을 나타내고 description에는 적용 조건과 혼동하기 쉬운 제외 조건을 적는다. 요청에서 확인할 입력, 판단 순서, 보고할 결과를 명시한다. 긴 참고 자료는 필요한 단계에서만 링크한다.
 - 파일을 옮기거나 삭제하면 참조하는 문서와 스킬도 고친다. `HANDOFF.md`에는 다음 작업에 필요한 상태만 남긴다.
 
 ## 검증
 
 - 수정한 설명을 코드와 대조하고, 링크·파일 경로·용어를 확인한다. 문서만 바꾸면 앱 빌드와 테스트는 실행하지 않는다.
-- 스킬 변경은 `python3 tools/check_agent_skills.py`로 YAML·이름·참조·Git 파일명을 한 번 확인하고, 변경한 규칙의 적용 범위를 검토한다. 개발 환경에 준비한 공통 Python 의존성(`deploy/k3s/scripts/requirements.txt`)을 사용한다.
+- 스킬 변경은 `python3 tools/check_agent_skills.py`로 YAML·이름·참조·Git 파일명을 한 번 확인하고, 변경한 규칙의 적용 범위를 검토한다. 변경한 스킬마다 선택해야 할 요청과 제외할 유사 요청을 대조한다. 예를 들어 고객 후기 숨김은 후기 스킬, PR 결함 검토는 코드 리뷰 스킬로 분류한다. 실제 자동 선택과 정적 검사를 구분해 보고한다. 개발 환경에 준비한 공통 Python 의존성(`deploy/k3s/scripts/requirements.txt`)을 사용한다.
 - 파일명 대소문자를 바꾸면 임시 이름을 거쳐 `git mv`하고, Git index에도 최종 이름만 남았는지 확인한다. 같은 내용을 다른 이름으로 다시 추가하지 않는다.

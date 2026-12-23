@@ -1,6 +1,6 @@
 ---
 name: happygallery-security-review
-description: 사용자가 happyGallery의 보안 리뷰·위협 모델·보안 점검을 요청할 때 사용한다. 일반 결함 리뷰는 happygallery-code-review, 보안 기능의 구현·수정은 해당 도메인 스킬을 사용한다.
+description: happyGallery에서 보안 리뷰·위협 모델링·신뢰 경계 점검을 요청받았을 때 사용한다. 일반 결함 리뷰와 기능 구현은 제외한다.
 ---
 
 # happyGallery 보안 검토
