@@ -1,13 +1,13 @@
 # ADR-0002: 상태 전이 가드 위치 및 예외 체계
 
-- **상태**: 확정
+- **상태**: 채택
 - **날짜**: 2026-02-21
 - **관련 파일**:
-  - `domain/order/OrderStatus.java`
-  - `domain/booking/SlotCapacity.java`
-  - `domain/product/Inventory.java`
+  - [`OrderStatus.java`](../../../domain/src/main/java/com/personal/happygallery/domain/order/OrderStatus.java)
+  - [`SlotCapacity.java`](../../../domain/src/main/java/com/personal/happygallery/domain/booking/SlotCapacity.java)
+  - [`Inventory.java`](../../../domain/src/main/java/com/personal/happygallery/domain/product/Inventory.java)
   - `domain/error/` (ErrorCode, HappyGalleryException, 개별 예외)
-  - `adapter-in-web/.../GlobalExceptionHandler.java`
+  - [`GlobalExceptionHandler.java`](../../../adapter-in-web/src/main/java/com/personal/happygallery/adapter/in/web/GlobalExceptionHandler.java)
 
 ---
 
@@ -42,7 +42,7 @@ RuntimeException
         └── NotFoundException             (404)
 ```
 
-### 에러 응답 포맷 (고정)
+### 오류 응답 포맷 (고정)
 
 ```json
 { "code": "ALREADY_REFUNDED", "message": "이미 환불된 건입니다." }
@@ -53,7 +53,7 @@ RuntimeException
 
 ---
 
-## Alternatives
+## 검토한 대안
 
 | 대안 | 기각 이유 |
 |------|-----------|
@@ -68,7 +68,7 @@ RuntimeException
 **긍정**
 - 상태 전이 가드가 도메인 객체에 응집되어 서비스는 흐름 조립에 집중한다.
 - `@Tag("policy")` 단위 테스트로 Spring 없이 빠르게 검증 가능
-- 에러 응답 포맷이 단일 레코드로 고정 → 클라이언트 파싱 안정적
+- 오류 응답 포맷이 단일 레코드로 고정 → 클라이언트 파싱 안정적
 
 **부정 / 후속 작업**
 - 주문 상태만으로 환불 여부를 판단할 수 있도록 환불 경로와 미환불 종결 경로를 다른 상태로 유지해야 한다.
@@ -76,7 +76,7 @@ RuntimeException
 
 ---
 
-## References
+## 참고 자료
 
 - `docs/PRD/0001_기준_스펙/spec.md` § 3.1, § 4.1, § 12
-- ADR-0001 (핵심 스키마 — 낙관적 락 컬럼)
+- ADR-0001 (핵심 스키마 — 낙관적 잠금 컬럼)

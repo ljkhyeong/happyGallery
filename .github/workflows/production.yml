@@ -66,8 +66,13 @@ jobs:
 
   promote:
     name: Publish GitOps desired state
-    needs: publish
-    if: needs.publish.outputs.current == 'true'
+    needs: [validate, publish]
+    # 예약만 바뀌면 이미지 작업은 skipped다. 실패·취소된 CI나 이미지 게시는 통과시키지 않는다.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && vars.CD_ENABLED == 'true' &&
+      needs.validate.result == 'success' &&
+      ((needs.validate.outputs.docs_only == 'true' && needs.validate.outputs.schedule_changed == 'true' && needs.publish.result == 'skipped') ||
+       (needs.validate.outputs.docs_only == 'false' && needs.publish.result == 'success' && needs.publish.outputs.current == 'true'))
     concurrency:
       group: production-gitops-main
       cancel-in-progress: false
@@ -90,7 +95,7 @@ jobs:
         id: source
         run: python3 deploy/k3s/scripts/publish_gitops.py --check-source
       - name: Render exact image digests for Argo CD
-        if: steps.source.outputs.current == 'true'
+        if: steps.source.outputs.current == 'true' && needs.publish.result == 'success'
         env:
           ACME_EMAIL: ${{ vars.PRODUCTION_ACME_EMAIL }}
           APP_REGISTRY_DIGEST: ${{ needs.publish.outputs.app_digest }}
@@ -98,4 +103,11 @@ jobs:
         run: python3 deploy/k3s/scripts/gitops_release.py /tmp/gitops-production
       - name: Promote verified release in Git
         if: steps.source.outputs.current == 'true'
-        run: python3 deploy/k3s/scripts/publish_gitops.py /tmp/gitops-production
+        env:
+          APP: ${{ needs.publish.result }}
+          SCHEDULE: ${{ needs.validate.outputs.schedule_changed }}
+        run: |
+          args=()
+          if [[ "$APP" == success ]]; then args+=(/tmp/gitops-production); fi
+          if [[ "$SCHEDULE" == true ]]; then args+=(--schedule); fi
+          python3 deploy/k3s/scripts/publish_gitops.py "${args[@]}"

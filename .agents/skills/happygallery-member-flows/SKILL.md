@@ -1,6 +1,6 @@
 ---
 name: happygallery-member-flows
-description: happyGallery의 /api/v1/me 회원 API·인증 필터·마이페이지 데이터·비회원 기록 연결을 변경할 때 사용한다. 가입·로그인·OAuth·휴대폰 소유 검증은 identity 스킬을 사용한다.
+description: happyGallery에서 회원 API·인증 필터·마이페이지 데이터·비회원 기록 연결을 바꿀 때 사용한다. 가입·로그인 자체는 제외한다.
 ---
 
 # happyGallery 회원 API·기록 연결

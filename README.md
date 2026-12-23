@@ -125,7 +125,7 @@ Wrapper 배포 ZIP은 저장소의 SHA-256으로 검증하고 CI는 wrapper JAR 
 - ESLint·React Hooks 검사: `cd frontend && npm run lint`
 - 프런트 단위 보안 회귀 검사: `cd frontend && npm run test:unit`
 - npm 고위험 취약점 검사: `cd frontend && npm run audit:dependencies`
-- TypeScript API client 생성: `cd frontend && npm run api:generate`
+- TypeScript API 클라이언트 생성: `cd frontend && npm run api:generate`
 - 생성 client 최신 상태 검증: `cd frontend && npm run api:check`
 - E2E 브라우저 설치: `cd frontend && npm run e2e:install`
 - E2E smoke: `cd frontend && npm run e2e`
@@ -137,7 +137,7 @@ Wrapper 배포 ZIP은 저장소의 SHA-256으로 검증하고 CI는 wrapper JAR 
 - `@UseCaseIT`는 MySQL/Redis Testcontainers와 고정 `Clock`을 사용한다.
 - `@UseCaseIT`는 실제 `BatchScheduler`를 mock 처리해 cron과 테스트 본문이 같은 데이터를 경쟁하지 않게 하며, 스케줄 위임은 별도 테스트로 검증한다.
 - REST Docs 스니펫은 `:adapter-in-web:restDocsTest`가 `adapter-in-web/build/generated-snippets`에 생성한다.
-- Springdoc은 Controller와 웹 DTO에서 키 순서를 정규화한 `docs/PRD/0004_API_계약/openapi3.json`을 만들고, Orval은 이를 `frontend/src/generated/api`의 TypeScript client와 DTO로 변환한다.
+- Springdoc은 Controller와 웹 DTO에서 키 순서를 정규화한 `docs/PRD/0004_API_계약/openapi3.json`을 만들고, Orval은 이를 `frontend/src/generated/api`의 TypeScript 클라이언트와 DTO로 변환한다.
 - REST Docs는 실제 HTTP 요청·응답 예시를 검증하고, OpenAPI는 도구가 읽는 API 명세이며 프론트엔드 코드 생성의 원본이다.
 - React feature 계층의 HTTP API 호출은 모두 생성 client를 사용한다. feature wrapper는 생성 함수와 서버 DTO를 재사용하고 React Query 키·캐시·화면용 뷰 모델만 관리한다. OAuth 로그인처럼 브라우저가 직접 이동하는 URL에는 생성 client를 사용하지 않는다.
 - Playwright 실행 전 백엔드는 `http://localhost:8080`에서 실행 중이어야 한다.
@@ -161,7 +161,7 @@ SEO 필수 검사는 별도 `SEO Contract Checks`, 운영 품질 측정은 주�
 | `domain/` | 도메인 모델, 정책, 예외 |
 | `test-support/` | 웹 DTO·영속성 repository에 의존하는 통합 테스트 fixture |
 | `frontend/` | React 기반 사용자 화면과 관리자 화면 |
-| `frontend/src/generated/api/` | OpenAPI 파생 TypeScript client와 DTO, 수동 편집 금지 |
+| `frontend/src/generated/api/` | OpenAPI 파생 TypeScript 클라이언트와 DTO, 수동 편집 금지 |
 | `monitoring/` | Prometheus, Grafana, Alertmanager 설정 |
 
 - 운영 코드 의존 방향: `bootstrap -> adapter-in-web/out-* -> application -> domain`
@@ -188,7 +188,7 @@ SEO 필수 검사는 별도 `SEO Contract Checks`, 운영 품질 측정은 주�
 - 문구는 공방 주인이 직접 쓰는 말투로 사실만 쓴다. 이름표(kicker)와 제목을 겹쳐 쓰는 머리, 단계 번호 원, 전시 비유를 늘린 이름(제N전시실·관람 등), 줄표(—)로 잇는 라벨, 설명이 없을 때 지어낸 대체 소개 문장, 링크 글자 뒤 화살표(→·↗), 제목을 되풀이하는 "~확인하세요" 설명은 쓰지 않는다. 설명이 없으면 그 구역을 숨긴다.
 - 다른 화면의 특정 칸으로 보내는 링크는 `#id`를 붙이고, 데이터를 받은 뒤 그려지는 칸은 `useHashScroll`로 그 위치를 연다(주문·예약 상세 후기 `#review`, 보유 쿠폰 `#owned-coupons`, 상품 문의 `#product-qna`).
 - 금액은 `formatKRW`로 `30,000원`처럼 쓴다(통화 기호 ₩는 쓰지 않는다).
-- 머리글은 안내 줄(1:1 문의·비회원 조회·고객센터), 로고·작품 검색창·찜·장바구니·알림·로그인, 카테고리 줄 세 줄이다. 카테고리 이름은 `features/product/shopCategories.ts`에 두고 상품 카테고리와 같은 이름을 쓴다. 관리자 상품 등록·수정의 카테고리 칸은 이 목록을 제안하고, 목록 밖 이름이면 메뉴로 찾아갈 수 없다고 알린다. 카테고리·주문 제작·검색으로 들어온 작품 목록은 제목·문서 제목·경로가 그 조건을 따르고, 목록 위 카테고리 탭으로 바꾼다. 바닥글은 먹색 바탕에 고객센터와 사업자 정보를 둔다.
+- 머리글은 안내 줄(1:1 문의·비회원 조회·고객센터), 로고·작품 검색창·찜·장바구니·알림·로그인, 카테고리 줄 세 줄이다. 카테고리 이름은 `frontend/src/features/product/shopCategories.ts`에 두고 상품 카테고리와 같은 이름을 쓴다. 관리자 상품 등록·수정의 카테고리 칸은 이 목록을 제안하고, 목록 밖 이름이면 메뉴로 찾아갈 수 없다고 알린다. 카테고리·주문 제작·검색으로 들어온 작품 목록은 제목·문서 제목·경로가 그 조건을 따르고, 목록 위 카테고리 탭으로 바꾼다. 바닥글은 먹색 바탕에 고객센터와 사업자 정보를 둔다.
 - 본문은 Pretendard, 로고·화면 제목·구역 제목·작품 이름·가격은 명조 Hahmlet(`--hg-font-display`, Google Fonts 500·600·700)이다. 명조 제목은 500 굵기를 기본으로 쓰고, 영문 대문자 kicker는 쓰지 않는다(구역 이름이 필요하면 한글로 쓴다).
 - 목록·체크아웃 화면 머리는 `PageHeader`, 예약·4회권·주문서는 `CheckoutLayout`·`CheckoutPanel`·`CheckoutSummary`로 입력과 고정 요약 2단을 만든다. 결제 버튼은 요약 안에 한 개만 두고 모바일에서는 CSS로 하단에 고정한다. 같은 이름의 버튼을 화면 크기별로 두 번 렌더링하지 않는다.
 - Bootstrap 변수는 `frontend/src/styles/_variables.scss`, 색·모서리 토큰과 헤더·푸터·작품 카드는 `_atelier.scss`, 홈·클래스·단체수업 화면은 `_brand.scss`, 상품 상세·주문·회원 화면과 예약·4회권·주문서·장바구니 체크아웃, 결제 결과는 `_storefront.scss`가 담당한다. 비회원 조회·공지 상세·상세 화면 공통 뒤로 가기 링크(`page-back-link`)는 `_atelier.scss`에 둔다. 빈 상태(`empty-state`) 같은 공용 유틸리티는 `_foundation.scss`, 404·오류 안내(`StatusPage`)는 `_atelier.scss`, 관리자 작업 화면은 `_admin.scss`가 담당한다. 새 스타일은 담당 partial에 두고, 다른 partial의 같은 선택자를 뒤에서 다시 덮어쓰지 않는다. `frontend/src/styles/global.scss`는 Bootstrap과 `_foundation.scss`, `_admin.scss`, `_storefront.scss`, `_atelier.scss`, `_brand.scss`를 불러오는 순서만 정의한다.
@@ -198,12 +198,14 @@ SEO 필수 검사는 별도 `SEO Contract Checks`, 운영 품질 측정은 주�
 
 ## 운영/배포
 
+[k3s 배포 설정](deploy/k3s/background-mode.json)은 API와 Worker를 분리한다. API는 일반 알림과 환불 요청을 DB에 저장하고 Worker가 처리한다. [실행 모드별 점검 절차](deploy/k3s/worker.md)에서 배포 상태와 미처리 작업을 확인한다. 로컬에서는 기본적으로 API가 두 역할을 모두 맡는다.
+
 - 상품·장바구니 키 전환은 [상품·재고 ADR](docs/ADR/0012_상품_재고_결정/adr.md)의 전환·롤백 조건을 따른다. V163 전후의 백엔드는 함께 실행하지 않는다.
 - 스마트스토어 반품 검수 요청은 검수 대상 버전이 필요하다. 서버와 관리자 화면을 함께 배포하고 기존 화면은 새로고침한다.
 
-현재는 보유 노트북(i5-8250U·RAM 16GB·표시 저장용량 477GB)에 Ubuntu Server 24.04 LTS를 설치해 운영 가능성을 먼저 검증한다. Windows 삭제·Linux 설치와 24시간 가동은 가능하며, BE3600 공유기에 Wi-Fi로 연결한다. SSD 여부·무선랜 호환성·자동 재접속·공유기 설정은 확인이 필요하다. [노트북 설치 준비](deploy/laptop/README.md)에서 시작한다. 월 2~3만 원 목표는 유지하며 실제 전기료·외부 백업 비용을 확인한다. 클라우드 VM 구매는 보류하고 [AWS·Google Cloud 서울 비교](deploy/cloud/README.md)를 대체 후보로 보관한다.
+현재는 보유 노트북(i5-8250U·RAM 16GB·표시 저장용량 477GB)에 Ubuntu Server 24.04 LTS를 설치해 운영 가능성을 먼저 검증한다. Windows 삭제·Linux 설치와 24시간 가동은 가능하며, BE3600 공유기에 Wi-Fi로 연결한다. SSD 여부·무선랜 호환성·자동 재접속·공유기 설정은 확인이 필요하다. [노트북 설치 준비](deploy/laptop/README.md)에서 시작한다. 월 2~3만 원 목표는 유지하며 실제 전기료·외부 백업 비용을 확인한다. 클라우드 VM 구매는 보류하고 [AWS·Google Cloud 서울 비교](docs/Idea/0041_클라우드_운영_대안_비교/idea.md)를 대체 후보로 보관한다.
 
-BATON·IntentTrace 등 개인 프로젝트의 공동 운영은 [프로젝트별 구성과 격리 검토](deploy/laptop/multi-project.md)에 정리했다. 단일 k3s에서 프로젝트를 분리하는 권고안이며, 프로젝트 전체 자원 할당량·디스크 제한과 다른 프로젝트 배포는 아직 적용하지 않았다.
+BATON·IntentTrace 등 개인 프로젝트의 공동 운영은 [프로젝트별 구성과 격리 검토](docs/Idea/0042_노트북_여러_프로젝트_공동_운영_검토/idea.md)에 정리했다. 단일 k3s에서 프로젝트를 분리하는 권고안이며, 프로젝트 전체 자원 할당량·디스크 제한과 다른 프로젝트 배포는 아직 적용하지 않았다.
 
 ```text
 브라우저 -> Cloudflare DNS -> 공유기/호스트 방화벽 -> k3s Ingress(TLS)
@@ -224,7 +226,7 @@ BATON·IntentTrace 등 개인 프로젝트의 공동 운영은 [프로젝트별 
 - [무료 IndexNow](deploy/k3s/indexnow.md)는 상품·수업·이벤트·공지·공방 정보 변경을 네이버·Bing 등 검색엔진에 알린다. 기본 비활성이며 키 설정과 홈서버 timer 설치 후 사용한다.
 - 기준 공방 프로필에는 공개 결제에 필요한 대표자명, 전자우편주소와 통신판매업 신고번호가 포함된다. 배포 전 footer·사업자 정보 화면의 표시값을 확인해야 하며, `prod` 프로필은 연락처·주소·사업자등록번호를 포함한 필수 온라인 판매 고지가 완성되기 전 모든 결제 prepare를 `503`으로 차단한다. 표시 근거는 전자상거래법 [제10조](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1022342373)와 [제13조](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1022341933)다.
 
-현재 운영 목표와 배포·데이터 보호 조건은 [ADR-0037](docs/ADR/0037_자가_호스팅_배포_토폴로지_기준/adr.md)을 따른다. [ADR-0049 저예산 클라우드 운영 기준](docs/ADR/0049_저예산_클라우드_운영_기준/adr.md)은 노트북 운영 조건을 충족하지 못할 때 다시 검토할 대안이다. 공개 검색 문서와 SSR·canonical·sitemap·HTTP 상태 코드 처리 규칙은 [ADR-0045](docs/ADR/0045_공개_페이지_SSR과_SEO_전달_경계/adr.md)를 따른다. 이전 AWS 구조와 배포 설정은 [Idea-0028](docs/Idea/0028_CloudFront_S3_ALB_배포_구조/idea.md), [Idea-0029](docs/Idea/0029_GitHub_Actions_CI_CD_배포_Fargate/idea.md), [Idea-0039](docs/Idea/0039_AWS_배포_설정_베이스라인/idea.md)에 역사 기록으로 남긴다.
+현재 운영 목표와 배포·데이터 보호 조건은 [ADR-0037](docs/ADR/0037_자가_호스팅_배포_토폴로지_기준/adr.md)을 따른다. [ADR-0049 저예산 클라우드 운영 기준](docs/ADR/0049_저예산_클라우드_운영_기준/adr.md)은 노트북 운영 조건을 충족하지 못할 때 다시 검토할 대안이다. 공개 검색 문서와 SSR·canonical·sitemap·HTTP 상태 코드 처리 규칙은 [ADR-0045](docs/ADR/0045_공개_페이지_SSR과_SEO_전달_경계/adr.md)를 따른다. 이전 AWS 구조와 배포 설정은 [Idea-0028](docs/Idea/0028_CloudFront_S3_ALB_배포_구조/idea.md), [Idea-0029](docs/Idea/0029_GitHub_Actions_CI_CD_배포_Fargate/idea.md), [Idea-0039](docs/Idea/0039_AWS_배포_설정_베이스라인/idea.md)에 당시 검토 기록으로 남긴다.
 
 ### Sentry 오류·로그·요청 추적
 
@@ -280,10 +282,10 @@ Toss 운영 콘솔에는 결제 상태 변경 웹훅 URL로 `https://happy-galle
 | `BATCH_SCHEDULER_POOL_SIZE` | 백엔드 | Spring 스케줄러 스레드 수, 기본 `4` |
 | `DB_HIKARI_IDLE_TIMEOUT_MS` / `DB_HIKARI_MAX_LIFETIME_MS` | 백엔드 | 유휴 커넥션 정리·최대 수명, 기본 `300000` / `540000`; 유휴 정리가 최대 수명보다 먼저 실행돼야 함 |
 | `PAYMENT_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | PG 호출 대기열과 환불 DB 선점 전 예약이 공유하는 대기 용량, 기본 `20` |
-| `ALIMTALK_NOTIFICATION_EXECUTOR_POOL_SIZE` / `ALIMTALK_NOTIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | Alimtalk timeout 보호 실행기, 기본 `2` / `5`; 대기 용량은 outbox 선점 전 예약과 공유 |
-| `SMS_NOTIFICATION_EXECUTOR_POOL_SIZE` / `SMS_NOTIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 일반 SMS timeout 보호 실행기, 기본 `2` / `5`; 대기 용량은 outbox·결과 조회 선점 전 예약과 공유 |
-| `PHONE_VERIFICATION_EXECUTOR_POOL_SIZE` / `PHONE_VERIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 휴대폰 인증 SMS timeout 보호 실행기, 기본 `2` / `10` |
-| `EMAIL_VERIFICATION_EXECUTOR_POOL_SIZE` / `EMAIL_VERIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 이메일 인증 메일 timeout 보호 실행기, 기본 `2` / `10` |
+| `ALIMTALK_NOTIFICATION_EXECUTOR_POOL_SIZE` / `ALIMTALK_NOTIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | Alimtalk 타임아웃 제어 실행기, 기본 `2` / `5`; 대기 용량은 outbox 선점 전 예약과 공유 |
+| `SMS_NOTIFICATION_EXECUTOR_POOL_SIZE` / `SMS_NOTIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 일반 SMS 타임아웃 제어 실행기, 기본 `2` / `5`; 대기 용량은 outbox·결과 조회 선점 전 예약과 공유 |
+| `PHONE_VERIFICATION_EXECUTOR_POOL_SIZE` / `PHONE_VERIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 휴대폰 인증 SMS 타임아웃 제어 실행기, 기본 `2` / `10` |
+| `EMAIL_VERIFICATION_EXECUTOR_POOL_SIZE` / `EMAIL_VERIFICATION_EXECUTOR_QUEUE_CAPACITY` | 백엔드 | 이메일 인증 메일 타임아웃 제어 실행기, 기본 `2` / `10` |
 | `NOTIFICATION_TIMEOUT_MILLIS` | 백엔드 | 알림 외부 호출 전체 TimeLimiter, 기본 `5000` |
 | `ALIMTALK_TIMEOUT_MILLIS` / `SMS_TIMEOUT_MILLIS` | 백엔드 `prod` | NHN 응답 대기 상한, 기본 `2000` (연결 풀 `500` + 연결 `1000`보다 바깥 TimeLimiter가 크게 유지돼야 함) |
 | `EMAIL_VERIFICATION_PROVIDER` | 백엔드 `prod` | `smtp`(기본값) 또는 `ncp`; 선택한 제공자의 키만 필수 |
@@ -379,6 +381,10 @@ Kakao 로그인 운영 등록 조건:
 - 요구사항 기준: [docs/PRD/0001_기준_스펙/spec.md](docs/PRD/0001_기준_스펙/spec.md)
 - API 계약: [docs/PRD/0004_API_계약/spec.md](docs/PRD/0004_API_계약/spec.md)
 - 설계 결정: [docs/ADR](docs/ADR/)
+- [회원 중심 전환 배경](docs/PRD/0002_회원_스토어_전환/spec.md)과 [현재 제외 범위](docs/PRD/0003_범위_밖/scope.md)
+- [OpenAPI 명세](docs/PRD/0004_API_계약/openapi3.json)와 [클라이언트 생성 절차](docs/ADR/0038_OpenAPI_TypeScript_Client_자동_생성/adr.md)
+- [배포 파이프라인](deploy/k3s/cicd.md), [DB 변경과 롤백](deploy/k3s/rolling-deployments.md), [Worker 운영](deploy/k3s/worker.md), [R2 백업과 복구](deploy/k3s/r2-backups.md)
+- [현재 계획](plan.md), [개선 후보](simple-idea.md), [검증 실험](docs/POC/), [검토 기록](docs/Review/)
 - 배경 메모와 검토 기록: [docs/Idea](docs/Idea/)
 - 회고와 트러블슈팅 기록: [docs/Retrospective](docs/Retrospective/)
 

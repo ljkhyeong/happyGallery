@@ -1,6 +1,6 @@
 # happyGallery 단일 노드 k3s 운영
 
-이 디렉터리는 단일 노드 k3s의 서비스 배포·백업·복원 절차를 관리한다. 현재는 [ADR-0037](../../docs/ADR/0037_자가_호스팅_배포_토폴로지_기준/adr.md)에 따라 보유 노트북에 먼저 설치해 검증한다. OS·전원·회선·원격 백업 준비는 [노트북 설치 준비](../laptop/README.md)를 따른다. [클라우드 운영 준비](../cloud/README.md)는 대체 후보이며 VM 구매는 보류다. Docker Compose는 계속 로컬 개발·복구 진단용이며 이 manifest의 대체물이 아니다.
+이 디렉터리는 단일 노드 k3s의 서비스 배포·백업·복원 절차를 관리한다. 현재는 [ADR-0037](../../docs/ADR/0037_자가_호스팅_배포_토폴로지_기준/adr.md)에 따라 보유 노트북에 먼저 설치해 검증한다. OS·전원·회선·원격 백업 준비는 [노트북 설치 준비](../laptop/README.md)를 따른다. [클라우드 운영 준비](../../docs/Idea/0041_클라우드_운영_대안_비교/idea.md)는 대체 후보이며 VM 구매는 보류다. Docker Compose는 계속 로컬 개발·복구 진단용이며 이 manifest의 대체물이 아니다.
 
 ```text
 Internet -> 공유기/호스트 방화벽 :80/:443 -> k3s Traefik
@@ -33,9 +33,11 @@ Prometheus는 애플리케이션 내부 지표와 alert rule을 평가하고 내
 
 선택 연동인 [무료 IndexNow](indexnow.md)는 상품·수업·이벤트·공지 변경을 검색엔진에 알린다. 기본 비활성 상태이며 운영자가 키와 timer를 설정한다.
 
-`main` 병합 후 테스트·이미지 게시·롤링 배포를 자동 실행하려면 [GitHub Actions CI·Argo CD 설정](cicd.md)을 따른다. GitHub에서 빌드·검증한 이미지 digest를 Argo CD가 동기화하고 호스트 실행기가 백업·반입·배포 전후 검증을 맡는다.
+`main` 병합 후 테스트·이미지 게시·롤링 배포를 자동 실행하려면 [GitHub Actions CI·Argo CD 설정](cicd.md)을 따른다. GitHub에서 빌드·검증한 이미지 다이제스트를 Argo CD가 동기화하고 호스트 실행기가 백업·반입·배포 전후 검증을 맡는다.
 
 ## 1. 배포 전 준비
+
+기존 Ubuntu 호스트의 패키지·서비스·변경 로그 예약은 [Ansible 점검 및 적용 절차](../ansible/README.md)를 따른다.
 
 - 수동 빌드 호스트에는 Docker, Git, Java 25, Ruby, Trivy를 설치한다. k3s 운영 호스트에는 Docker, Git, Ruby, `age`, `curl`, rclone을 설치한다. CI/CD 구성 후 운영 서버는 Java·Gradle·Trivy로 이미지를 다시 빌드하지 않는다.
 - k3s는 `secrets-encryption: true`로 설치하고 `/etc/rancher/k3s/k3s.yaml`을 root 또는 지정 운영자만 읽게 한다.
@@ -63,7 +65,7 @@ sudo k3s secrets-encrypt status
 
 `bootstrap-cluster.sh`는 노드가 정확히 한 개인지 확인하고 Traefik이 외부 요청의 임의 `X-Forwarded-*` 헤더를 무조건 신뢰하지 않도록 설정한다. NetworkPolicy는 `kube-system` 전체가 아니라 `app.kubernetes.io/name=traefik` Pod만 app/frontend/ACME solver에 접근하게 하므로 설치 후 이 label도 검사한다. 별도 프록시나 터널을 앞에 추가하면 해당 프록시 IP만 Traefik trusted IP로 지정하고 실제 IP, HTTPS scheme, rate-limit 버킷을 다시 검증해야 한다.
 
-### 프런트엔드 CSP 설정
+### 프론트엔드 CSP 설정
 
 CSP 헤더는 HTML을 반환하는 `frontend/src/entry.server.tsx`에서 만든다. SSR 서버는 요청마다 새 nonce를 생성해 CSP 헤더와 React Router·스트림 렌더러에 같은 값을 전달한다. Traefik Ingress에는 CSP를 중복 설정하지 않는다. 허용 자원은 다음과 같다.
 
@@ -75,7 +77,7 @@ CSP 헤더는 HTML을 반환하는 `frontend/src/entry.server.tsx`에서 만든�
 
 현재는 `Content-Security-Policy-Report-Only`이므로 위반 요청을 차단하지 않는다. `report-uri`와 `report-to`를 설정하지 않아 위반 내역은 브라우저 개발자 도구 콘솔에서만 확인할 수 있다.
 
-공개 전 k3s 프런트엔드를 실제 HTTPS 주소로 열어 홈·로그인·결제창과 Sentry 이벤트 전송을 확인한다. 예상하지 않은 출처가 없는지 확인하고 보고 수집 위치와 개인정보 처리 기준을 정한 뒤, 별도 변경으로 CSP 차단 모드를 적용한다.
+공개 전 k3s 프론트엔드를 실제 HTTPS 주소로 열어 홈·로그인·결제창과 Sentry 이벤트 전송을 확인한다. 예상하지 않은 출처가 없는지 확인하고 보고 수집 위치와 개인정보 처리 기준을 정한 뒤, 별도 변경으로 CSP 차단 모드를 적용한다.
 
 운영 Node 서버는 React Router Express adapter를 사용하고 HTTP 접근 로그를 남기지 않는다. Toss 성공 콜백 URL의 `paymentKey`와 `orderId`가 Pod 로그에 저장되는 것을 막기 위해서다. 애플리케이션 오류 로그에는 기존 마스킹·안전 메시지 기준을 적용한다.
 
@@ -98,7 +100,7 @@ sudo install -m 600 -o "$USER" -g "$(id -gn)" deploy/k3s/examples/alert-webhook-
 - `FIELD_ENCRYPTION_KEY_ID`: `v1`처럼 배포 세대가 식별되는 1~32자 ID
 - `ENCRYPT_KEY`, `HMAC_KEY`: 각각 별도로 `openssl rand -hex 32`
 - DB/Redis/guest token 비밀값: 서로 재사용하지 않은 충분히 긴 암호학적 난수
-- Toss, Google, Naver, Kakao, NHN Cloud Alimtalk·SMS: 각 제공자 운영 자격증명
+- Toss, Google, Naver, Kakao, NHN Cloud Alimtalk·SMS: 각 제공자 운영 자격 증명
 - 주소 검색: 무료 Kakao 우편번호 검색창을 사용하며 별도 키가 필요 없다. 기존 `ROAD_ADDRESS_*` 설정은 제거한다.
 - 공휴일: 무료 API 활용 신청 후 서비스키를 설정하고 `PUBLIC_HOLIDAY_ENABLED=true`로 전환
 - 스마트스토어: 기존 주문·재고 연동을 사용할 때만 `SMARTSTORE_ENABLED=true`와 커머스API 인증 정보를 설정한다. `SELF`는 기본값이며 `SELLER`는 `SMARTSTORE_ACCOUNT_ID`가 필요하다. 네이버 로그인 키와 구분한다.
@@ -184,7 +186,7 @@ app을 0 replica로 중지한 뒤 같은 조건을 다시 확인하고 previous 
 
 실행 환경에서 제거한 이전 키도 해당 키로 복원할 백업이 남아 있으면 다른 장치의 복구 묶음에 계속 보관한다.
 
-기존 MySQL 자격증명은 유지보수 창에서 DB 계정과 Kubernetes Secret을 함께 회전한다. 새 비밀번호는 저장소 밖 600 권한 파일로 준비하고, 성공 후 `/etc/happygallery/mysql.env`의 `MYSQL_ROOT_PASSWORD`/`MYSQL_PASSWORD`와 `/etc/happygallery/app.env`의 `DB_PASSWORD`도 같은 값으로 갱신한다. 스크립트는 app Pod가 실제로 모두 종료된 뒤 두 계정을 한 SQL 문장으로 바꾸고, Secret 갱신, MySQL 재시작, app 재기동 순서로 처리한다. `started`, `db-updated`, `secrets-updated`, `completed` 단계를 Secret annotation에 기록해 같은 회전 파일로 재개하며, 중간 실패 시 app은 중지 상태로 남긴다. `completed` 기록이 있어도 DB root/app 접속, MySQL·app Secret 값, 원래 app replica 복구 여부를 다시 확인하고 drift가 있으면 같은 목표로 복구한다. 부분 실패와 완료 응답 유실 재개 경로는 `scripts/validate.sh`의 fake kubectl 실행 테스트로 검증한다.
+기존 MySQL 자격 증명은 유지보수 창에서 DB 계정과 Kubernetes Secret을 함께 회전한다. 새 비밀번호는 저장소 밖 600 권한 파일로 준비하고, 성공 후 `/etc/happygallery/mysql.env`의 `MYSQL_ROOT_PASSWORD`/`MYSQL_PASSWORD`와 `/etc/happygallery/app.env`의 `DB_PASSWORD`도 같은 값으로 갱신한다. 스크립트는 app Pod가 실제로 모두 종료된 뒤 두 계정을 한 SQL 문장으로 바꾸고, Secret 갱신, MySQL 재시작, app 재기동 순서로 처리한다. `started`, `db-updated`, `secrets-updated`, `completed` 단계를 Secret annotation에 기록해 같은 회전 파일로 재개하며, 중간 실패 시 app은 중지 상태로 남긴다. `completed` 기록이 있어도 DB root/app 접속, MySQL·app Secret 값, 원래 app replica 복구 여부를 다시 확인하고 drift가 있으면 같은 목표로 복구한다. 부분 실패와 완료 응답 유실 재개 경로는 `scripts/validate.sh`의 fake kubectl 실행 테스트로 검증한다.
 
 ```bash
 sudo install -m 600 -o "$USER" -g "$(id -gn)" \
@@ -297,7 +299,7 @@ app/frontend는 `maxUnavailable: 0`, `maxSurge: 1`의 롤링 배포를 사용한
 
 V102는 휴대폰 인증 HMAC 입력에 인증 목적을 추가하고 기존 미완료 인증을 모두 폐기한다. 따라서
 V102 적용 전에는 app 쓰기를 중단한 상태에서 복구 묶음을 확인해야 한다. 적용 뒤 이전 binary를
-현재 DB에 연결하는 image-only rollback은 금지한다. 이전 release로 돌아가야 하면 app을 0으로
+현재 DB에 연결하는 이미지 롤백은 금지한다. 이전 release로 돌아가야 하면 app을 0으로
 유지한 채 V102 적용 전 DB와 호환 image를 같은 복구 묶음에서 복원하고 대사·활성화 절차를 따른다.
 
 ## 6. 검증과 내부 관리 접근
@@ -429,7 +431,7 @@ export CONFIRM_RESTORED_PRIVACY_REQUEST_RECONCILIATION="$RESTORE_RECONCILIATION_
 
 Argo CD 사용 시 [실패한 이미지 배포 자동 복구](cicd.md#실패한-이미지-배포-자동-복구)의 진행 여부를 먼저 확인한다. 아래는 수동 절차다.
 
-release 디렉터리에는 생성한 매니페스트·tag/digest 이미지 식별자·DB 전환 검증 계획을 저장하며 비밀값은 남기지 않는다. 이미지 롤백은 DB와 Flyway 적용 내역을 되돌리지 않으므로 아래 확인값이 있어야 실행된다. 단계별 DB 전환이 시작됐다면 확인값과 별도로 호환 commit 하한을 검사한다. 이전 스키마를 사용하는 이미지로의 롤백은 차단하며, 진행 중인 GitOps 동기화를 먼저 완료해야 한다. 전환 순서와 기록 대사는 [Flyway 이력을 이용한 확장·축소](rolling-deployments.md#flyway-이력을-이용한-확장축소)를 따른다.
+release 디렉터리에는 생성한 매니페스트·tag/digest 이미지 식별자·DB 전환 검증 계획을 저장하며 비밀값은 남기지 않는다. 이미지 롤백은 DB와 Flyway 적용 내역을 되돌리지 않으므로 아래 확인값이 있어야 실행된다. 단계별 DB 전환이 시작됐다면 확인값과 별도로 호환 커밋 하한을 검사한다. 이전 스키마를 사용하는 이미지로의 롤백은 차단하며, 진행 중인 GitOps 동기화를 먼저 완료해야 한다. 전환 순서와 기록 대사는 [Flyway 이력을 이용한 확장·축소](rolling-deployments.md#flyway-이력을-이용한-확장축소)를 따른다.
 
 ```bash
 export CONFIRM_ROLLBACK='<이전 IMAGE_TAG>'
@@ -477,4 +479,4 @@ GitOps 호스트 실행기는 [cicd.md의 설치 절차](cicd.md#3-호스트-실
 
 ## API·Worker 실행 분리
 
-[자원 예산·전환·유지보수](worker.md)를 따른다. 기본은 기존 합본이며 서버 여유 자원을 확인한 뒤 `background-mode.json`을 true로 바꾸는 PR로 Worker를 활성화한다. 복원·자격증명 회전 전에는 Worker도 중지한다.
+[배포 설정](background-mode.json)은 API와 Worker를 분리한다. [실행 모드와 점검 절차](worker.md)에 따라 Argo CD 동기화 상태와 실제 Pod 수를 확인한다. 복원이나 자격 증명 교체 전에는 Worker부터 중지한다.

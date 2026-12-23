@@ -1,6 +1,6 @@
 ---
 name: happygallery-benefit-flows
-description: happyGallery의 이벤트·쿠폰·적립금과 회원 주문 결제 혜택의 예약·사용·해제·환불 복원·회수를 변경할 때 사용한다. PG 호출·결제 시도 상태 전이는 결제 스킬, 주문·클레임 환불 정책은 주문 스킬을 사용한다.
+description: happyGallery에서 이벤트·쿠폰·적립금의 지급·예약·사용·해제·환불 복원을 바꿀 때 사용한다. PG 환불 실행만 바꾸면 제외한다.
 ---
 
 # happyGallery 이벤트·쿠폰·적립금

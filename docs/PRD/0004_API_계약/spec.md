@@ -1,14 +1,14 @@
 # happyGallery API 계약
 
-이 문서는 현재 구현 기준의 요청/응답 계약과 운영용 에러 코드를 정리한다.
-비즈니스 규칙 원문은 `docs/PRD/0001_기준_스펙/spec.md`, 설계 배경은 `docs/ADR/`를 먼저 본다.
+이 문서는 현재 구현 기준의 요청/응답 계약과 운영용 오류 코드를 정리한다.
+필드 타입과 필수 여부는 [OpenAPI 명세](openapi3.json), 업무 규칙은 [제품 요구사항](../0001_기준_스펙/spec.md), 설계 배경은 [ADR](../../ADR/)에서 확인한다.
 
 ---
 
 ## 0. 문서 목적
 
 - 클라이언트와 서버가 맞춰야 하는 HTTP 계약을 한 곳에 모은다.
-- 기준 PRD에서 분리된 요청/응답 예시와 에러 포맷을 유지한다.
+- 기준 PRD에서 분리된 요청/응답 예시와 오류 형식을 유지한다.
 - 현재 운영 중인 v1 기준 API의 기본 계약을 문서화한다.
 - 이 문서는 사람이 읽는 API 카탈로그와 정책의 기준이다.
 - 상세 요청/응답 스니펫은 `./gradlew --no-daemon :adapter-in-web:restDocsTest`로 생성되는 Spring REST Docs 결과(`adapter-in-web/build/generated-snippets`)를 기준으로 검증한다.
@@ -211,7 +211,7 @@ Content-Type: application/json
 
 - **기본값은 `enable-api-key-auth=false`, `apiKey=""`** 이다. 프로덕션에서 설정이 빠져도 API Key 경로는 비활성 상태를 유지한다.
 - `local` 프로필에서만 `enable-api-key-auth=true`와 `ADMIN_API_KEY`를 명시적으로 설정한다.
-- 기본 관리자 계정은 Flyway migration에 포함하지 않고, `LocalAdminSeedService`(`@Profile("local")`)로 local 환경에서만 seed한다.
+- 기본 관리자 계정은 Flyway 마이그레이션에 포함하지 않고, `LocalAdminSeedService`(`@Profile("local")`)로 local 환경에서만 seed한다.
 - 인증키 소스: 서버 설정 `app.admin.api-key`, 환경 변수 `ADMIN_API_KEY`
 - API Key는 사람 관리자 계정 ID를 나타내지 않는다. nullable 감사 행위자를 허용한 운영 작업만 수행할 수 있고, 주문 클레임 처리·비밀번호·MFA처럼 관리자 ID가 필수인 작업은 `403 FORBIDDEN`이다.
 - 주문 승인·거절·제작·배송·픽업과 예약 운영 이력의 adminId는 Bearer 세션이면 검증된 관리자 ID, 로컬 API key면 `null`이다.
@@ -304,7 +304,7 @@ X-XSRF-TOKEN: {XSRF-TOKEN 쿠키 값}
 
 ## 2. API 카탈로그
 
-### 2.1 Admin API — 클래스/슬롯 관리
+### 2.1 관리자 클래스·슬롯 API
 
 #### 2.1.1 클래스 생성
 
@@ -349,7 +349,7 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `201 Created`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 이름/카테고리 공란, durationMin/price/bufferMin/capacity 형식 오류, `passEligible` 누락 또는 콘텐츠 길이 초과
 - 정책:
   - `category`는 앞뒤 공백을 제거하고 대문자 토큰으로 정규화해 저장·응답한다.
@@ -360,6 +360,8 @@ Authorization: Bearer {token}
   - `situationTags`는 고객이 상황으로 수업을 찾는 선택값이다. 값은 `DATE`(데이트), `WITH_KIDS`(아이와 함께), `FRIENDS`(친구 모임), `GIFT`(선물 만들기)이며 중복은 하나로 합쳐 enum 순서로 응답한다. 생략하면 태그 없이 만든다.
 
 #### 2.1.2 기본 개방 예약 캘린더
+
+`GET /api/v1/admin/slots?classId={classId}`는 지정한 클래스의 활성·비활성 슬롯을 모두 조회한다. `classId`는 필수이며 성공 시 `200 OK`와 `SlotResponse` 배열을 반환한다.
 
 관리자는 슬롯을 날짜별로 미리 만들지 않고 기본 운영시간을 설정한 뒤 운영하지 않는 날짜·시간만 닫는다.
 
@@ -410,6 +412,8 @@ Content-Type: application/json
 
 - 시작 시각은 종료 시각보다 빨라야 하고 예약 시작 간격은 10~120분이다.
 - 설정을 읽은 뒤 다른 관리자가 먼저 수정했으면 `409 CONFLICT`를 반환한다.
+
+`PUT /api/v1/admin/slots/calendar/days/{date}`로 특정 날짜의 운영 여부를 설정한다. 날짜 형식은 `YYYY-MM-DD`이며 성공 시 `204 No Content`를 반환한다.
 
 ```http
 PUT /api/v1/admin/slots/calendar/days/2026-08-15
@@ -464,7 +468,7 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `404 NOT_FOUND` — slotId에 해당하는 슬롯 없음
 - 정책:
   - 관리자 비활성 상태는 예약 취소·변경으로 버퍼 차단이 자동 해제되어도 유지된다.
@@ -477,7 +481,7 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK` + 2.1.3과 같은 슬롯 응답
-- 에러:
+- 오류:
   - `404 NOT_FOUND` — slotId에 해당하는 슬롯 없음
 - 정책:
   - `adminActive`만 `true`로 복구한다.
@@ -494,6 +498,8 @@ Authorization: Bearer {token}
 ### 2.2 공개 조회 API
 
 #### 2.2.1 공개 상품 목록 조회
+
+`GET /api/v1/products/categories`는 판매 중인 상품의 카테고리명을 문자열 배열로 반환한다. 로그인 없이 상품 목록의 필터를 구성할 때 사용한다.
 
 ```http
 GET /api/v1/products
@@ -554,8 +560,8 @@ GET /api/v1/products/{id}
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — productId 미존재 또는 판매 중지 상품
+- 오류:
+  - `404 NOT_FOUND` — 상품 없음 또는 판매 중지 상품
 - 정책:
   - `ACTIVE` 상품만 반환하며, 판매 중지 상품은 존재 여부를 구분하지 않고 `404 NOT_FOUND`로 응답한다.
   - 주문제작 상품은 `optionGroups`에 `SELECT|TEXT` 그룹과 선택값·필수 여부·직접입력 제한을, `variants`에 선택 조합별 `id`, 추가 금액, 재고와 판매 여부를 반환한다. 기성품은 두 배열이 비어 있다.
@@ -621,7 +627,7 @@ GET /api/v1/slots?classId=1&date=2026-03-01
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — `classId`, `date` 파라미터 누락 또는 형식 오류
 - 정책:
   - `classId` + `date` 기준으로 당일 슬롯만 조회한다.
@@ -638,7 +644,7 @@ GET /api/v1/slots/upcoming?classId=1&days=14&includeFull=true
 응답 항목은 2.2.4의 공개 슬롯 응답과 같다.
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — `classId` 누락 또는 `days`가 1~30 범위를 벗어남
 - 정책:
   - `days`는 선택값이며 기본 14일, 최대 30일이다.
@@ -690,7 +696,7 @@ Cookie: HG_SESSION=...
 - 비회원 취소: `DELETE /api/v1/slots/{slotId}/vacancy-alerts`, 발급받은 `X-Access-Token` 필수
 - 회원 취소: `DELETE /api/v1/me/slots/{slotId}/vacancy-alerts`, 회원 세션 필수
 - 성공: 신청·목록 조회·취소 `200 OK`; 목록은 현재 회원의 `WAITING`·`NOTIFIED` 내역을 신청 번호 내림차순으로 반환하고 `accessToken`은 `null`이다. 취소 내역은 제외하며 `NOTIFIED` 내역은 기존 30일 보관 정책을 따른다.
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 활성·미래 만석 회차가 아니거나 비회원 입력 형식 오류
   - `404 NOT_FOUND` — 회차, 회원 또는 비회원 알림 토큰 불일치
   - `422 PHONE_VERIFICATION_REQUIRED` — 휴대폰 인증을 완료하지 않은 회원
@@ -750,7 +756,7 @@ Content-Type: application/json
 ```
 
 - 성공: `201 Created`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 이름/유형/가격/수량 검증 실패
   - `401 UNAUTHORIZED` — 관리자 인증 실패
 - 정책:
@@ -778,7 +784,15 @@ Authorization: Bearer {token}
     "price": 39000,
     "status": "ACTIVE",
     "available": true,
-    "quantity": 5
+    "quantity": 5,
+    "category": null,
+    "description": null,
+    "imageUrl": null,
+    "specification": null,
+    "careInstructions": null,
+    "productionLeadDays": null,
+    "optionGroups": [],
+    "variants": []
   }
 ]
 ```
@@ -800,9 +814,9 @@ Content-Type: application/json
 ```
 
 - 성공: `200 OK` — 변경된 상품과 현재 재고를 `ProductResponse`로 반환
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — `status` 누락 또는 지원하지 않는 상태
-  - `404 NOT_FOUND` — 상품 미존재
+  - `404 NOT_FOUND` — 상품 없음
 - 정책:
   - `ACTIVE`, `INACTIVE`를 지원하며 같은 상태로의 요청은 성공한 것으로 처리한다.
   - `INACTIVE` 상품은 재고가 남아 있어도 공개 목록에 노출하지 않고 결제 대상으로 확정하지 않는다.
@@ -839,9 +853,9 @@ Content-Type: application/json
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 유형 누락, 1 미만 수량, 빈 사유 또는 500자 초과 사유, 상품 유형과 맞지 않는 `productVariantId`(기성품에 지정하거나 주문제작에 누락)
-  - `404 NOT_FOUND` — 상품 재고 미존재
+  - `404 NOT_FOUND` — 상품 재고 없음
   - `409 INVENTORY_NOT_ENOUGH` — 감소 수량이 현재 재고보다 큼
 - 정책:
   - `type`은 `INCREASE`, `DECREASE`를 지원한다.
@@ -857,8 +871,8 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK` — 최신순 최대 50건, 각 항목은 재고 수동 조정 응답과 동일
-- 에러:
-  - `404 NOT_FOUND` — 상품 미존재
+- 오류:
+  - `404 NOT_FOUND` — 상품 없음
 
 #### 2.3.6 스마트스토어 재고 연동 설정
 
@@ -1008,7 +1022,7 @@ Content-Type: application/json
 - `reviewVersion`은 필수다. 주문을 잠근 뒤 현재 검수 대상과 일치하는지 확인하며, 새 반품이 수집되거나 다른 관리자가 검수를 끝냈으면 재고·검수 기록을 바꾸지 않고 `409 CONFLICT`로 거절한다. 이전 검수를 끝낸 뒤 같은 수량의 새 반품이 생겨도 기존 확인값은 재사용할 수 없다.
 - 두 선택 모두 누적 검수 완료 수량을 저장한다. 재시도·재수집은 같은 수량을 다시 검수 대상으로 만들지 않으며, 추가 반품이 발생하면 새 반품 수량만 처리한다. 반품 뒤 다른 수량이 취소되어도 이전에 복원 없이 종료한 반품을 재고로 돌리지 않는다.
 - 성공: `200 OK` — 확인 사유를 해제한 주문 반환
-- 에러: 상품 주문 미존재 `404 NOT_FOUND`, 확인값 누락·빈 값 또는 현재 반품 확인 대상이 아닌 주문 `400 INVALID_INPUT`, 검수 대상 변경 `409 CONFLICT`
+- 오류: 상품 주문 없음 `404 NOT_FOUND`, 확인값 누락·빈 값 또는 현재 반품 확인 대상이 아닌 주문 `400 INVALID_INPUT`, 검수 대상 변경 `409 CONFLICT`
 - 확인값을 보내지 않는 구 관리자 화면은 검수 요청을 처리할 수 없다. 잘못된 재고 복원을 막기 위한 필수값 추가이므로 서버·관리자 화면·생성 클라이언트를 함께 배포한다. 충돌 시 목록만 새로 조회하며 검수 요청을 자동 재전송하지 않는다.
 
 ```http
@@ -1041,7 +1055,7 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK` — 네이버에서 현재 주문·발주·클레임 상태, 잔여 수량, 발송 기한·배송수단·택배사·운송장과 nullable 클레임 상세를 실시간 조회한다.
-- 조회는 로컬 주문 원장의 존재 여부와 관계없이 경로의 상품 주문 번호로 네이버에 요청하며 로컬 주문 원장과 마지막 변경 시각을 조회하거나 갱신하지 않는다. 연동 비활성은 `409 SMARTSTORE_DISABLED`, 네이버 주문 미존재는 `404 NOT_FOUND`다.
+- 조회는 로컬 주문 원장의 존재 여부와 관계없이 경로의 상품 주문 번호로 네이버에 요청하며 로컬 주문 원장과 마지막 변경 시각을 조회하거나 갱신하지 않는다. 연동 비활성은 `409 SMARTSTORE_DISABLED`, 네이버에서 주문을 찾을 수 없으면 `404 NOT_FOUND`다.
 
 ```http
 POST /api/v1/admin/smartstore-orders/actions/{historyId}/reconciliation
@@ -1149,7 +1163,7 @@ POST /api/v1/bookings/phone-verifications
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 전화번호 형식 불일치 (`^01[0-9]{8,9}$`)
   - `503 SERVICE_UNAVAILABLE` — 인증 코드를 저장했지만 SMS 발송이 실패하거나 발송 실행기가 요청을 수용하지 못함
 - 정책:
@@ -1199,8 +1213,8 @@ X-Access-Token: {accessToken}
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — bookingId 미존재 또는 token 불일치
+- 오류:
+  - `404 NOT_FOUND` — 예약 없음 또는 조회 토큰 불일치
 - `cancelPolicy.cancellable`은 고객이 현재 예약을 직접 취소할 수 있는지를 뜻한다. 잔금 결제가 완료된 유료 예약은 `false`며 관리자 정산이 필요하다.
 - `cancelPolicy.refundable`은 지금 취소하면 예약금 환불 또는 이용권 이용 횟수 복구가 가능한지를 뜻한다.
 - `cancelPolicy.deadlineAt`은 체험일 00:00 KST 기준 예약금 환불·이용권 횟수 복원 마감 시각이다.
@@ -1232,13 +1246,13 @@ X-Access-Token: {accessToken}
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 동일 슬롯 또는 다른 클래스의 슬롯으로 변경 시도
-  - `404 NOT_FOUND` — 예약 미존재 또는 token 불일치
+  - `404 NOT_FOUND` — 예약 없음 또는 조회 토큰 불일치
   - `409 CAPACITY_EXCEEDED` — 새 슬롯 정원 초과
   - `409 DUPLICATE_BOOKING` — 동일 전화번호 + 새 슬롯에 활성 예약이 이미 존재
   - `409 SLOT_NOT_AVAILABLE` — 새 슬롯 비활성
-  - `409 BOOKING_CONFLICT` — 낙관적 락 충돌
+  - `409 BOOKING_CONFLICT` — 낙관적 잠금 충돌
   - `422 CHANGE_NOT_ALLOWED` — 현재 슬롯 시작 1시간 이내
 - 정책:
   - 현재 슬롯 시작 1시간 전까지 횟수 제한 없이 변경 가능
@@ -1275,9 +1289,9 @@ X-Access-Token: {accessToken}
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 변경 인원이 1명 미만이거나 현재 인원 이상
-  - `404 NOT_FOUND` — 예약 미존재 또는 token 불일치
+  - `404 NOT_FOUND` — 예약 없음 또는 조회 토큰 불일치
   - `409 BOOKING_CONFLICT` — 인원 변경 중 예약 슬롯이 바뀌거나 동시 수정 충돌
   - `422 CHANGE_NOT_ALLOWED` — 예약금 환불 마감 경과, 잔금 결제 완료, 이용권 예약 또는 오프라인 예약금 예약
 - 정책:
@@ -1311,8 +1325,8 @@ X-Access-Token: {accessToken}
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — bookingId 미존재 또는 token 불일치
+- 오류:
+  - `404 NOT_FOUND` — 예약 없음 또는 조회 토큰 불일치
   - `400 INVALID_INPUT` — `BOOKED` 상태가 아닌 예약 취소 시도
   - `422 CHANGE_NOT_ALLOWED` — 잔금 결제가 완료되어 관리자 정산이 필요한 예약의 고객 취소 시도
 - 환불 정책:
@@ -1346,13 +1360,14 @@ Authorization: Bearer {token}
 ```json
 {
   "bookingId": 1,
-  "status": "NO_SHOW"
+  "status": "NO_SHOW",
+  "participantCount": 1
 }
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — bookingId 미존재
+- 오류:
+  - `404 NOT_FOUND` — 예약 없음
   - `400 INVALID_INPUT` — `BOOKED` 상태가 아니거나 수업 종료 전인 예약
 - 정책:
   - 서버 `Clock` 기준으로 슬롯 종료 시각에 도달한 뒤에만 처리할 수 있다.
@@ -1395,9 +1410,9 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `401 UNAUTHORIZED` — 관리자 인증 실패
-  - `404 NOT_FOUND` — 상세 `passId` 미존재
+  - `404 NOT_FOUND` — 해당 이용권 없음
 - 정책:
   - 검색어는 선택값이다. 이름·정규화한 전화번호는 HMAC 정확 일치, `PASS-{8자리 숫자}`는 ID 정확 일치를 지원한다. PK 인덱스를 사용할 수 없는 일반 숫자 ID 부분 검색은 제공하지 않는다.
   - `status`는 `ACTIVE`, `USED_UP`, `EXPIRED`, `REFUND_PENDING`, `REFUND_FAILED`, `REFUNDED` 중 하나다. 환불 이력이 있으면 환불 상태를 이용권 상태보다 우선한다.
@@ -1440,8 +1455,8 @@ Cookie: HG_SESSION={sessionToken}
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — passId 미존재
+- 오류:
+  - `404 NOT_FOUND` — 이용권 없음
   - `401 UNAUTHORIZED` — 회원 경로에 세션 없음
   - `422 PASS_EXPIRED` — 만료된 이용권 환불 요청. 남아 있던 이용 횟수는 `EXPIRE` 처리되고 환불·미래 예약 취소는 실행하지 않음
   - `429 TOO_MANY_REQUESTS` — 회원 환불 요청 처리율 제한 초과
@@ -1451,7 +1466,7 @@ Cookie: HG_SESSION={sessionToken}
   - `refundAmount = (totalPrice × refundCredits) / totalCredits` (원 단위 미만 버림, 전체 횟수 환불은 원결제액과 동일)
   - `REFUND` ledger 기록 후 `remaining_credits = 0`
   - `payment_key` 기반 PG 환불 요청 이력을 `refunds`에 `REQUESTED`로 남기고, 부모 트랜잭션 커밋 이후 PG 환불을 실행
-  - PG 결과는 비동기로 `SUCCEEDED`, `FAILED`, `RETRYABLE`, `RECONCILIATION_REQUIRED` 중 하나에 반영된다. 미완료 상태는 같은 멱등키로 자동 복구하며 운영자가 수동 재처리할 수도 있다.
+  - PG 결과는 비동기로 `SUCCEEDED`, `FAILED`, `RETRYABLE`, `RECONCILIATION_REQUIRED` 중 하나에 반영된다. 미완료 상태는 같은 멱등 키로 자동 복구하며 운영자가 수동 재처리할 수도 있다.
   - `200 OK`와 `refundStatus=REQUESTED`는 미래 예약 취소·이용 횟수 정산·환불 요청 접수 완료를 뜻한다. `refundAmount=0`이면 관리자 응답의 `refundId`와 두 응답의 `refundStatus`는 `null`이며 PG 환불은 실행하지 않는다.
   - 관리자 환불 응답의 `refundId`는 `GET /api/v1/admin/refunds/{refundId}`로 실제 PG 처리 상태를 조회한다. 회원은 관리자 API를 사용하지 않고 `GET /api/v1/me/passes` 또는 `GET /api/v1/me/passes/{passId}`의 `refund.amount`, `refund.status`로 자신의 환불 진행 상태를 확인한다.
   - 단가 = `totalPrice / totalCredits`
@@ -1494,15 +1509,15 @@ X-Access-Token: {accessToken}
   "orderId": 12,
   "orderNumber": "ORD-00000012",
   "status": "PAID_APPROVAL_PENDING",
-  "totalAmount": 111000,
+  "totalAmount": 121000,
   "productAmount": 118000,
   "shippingFee": 3000,
-  "couponDiscountAmount": 10000,
-  "rewardUsedAmount": 5000,
-  "pgPaidAmount": 106000,
-  "rewardEarnBase": 103000,
-  "issuedCouponId": 81,
-  "couponStatus": "REDEEMED",
+  "couponDiscountAmount": 0,
+  "rewardUsedAmount": 0,
+  "pgPaidAmount": 121000,
+  "rewardEarnBase": 118000,
+  "issuedCouponId": null,
+  "couponStatus": null,
   "paidAt": "2026-03-08T20:30:00",
   "approvalDeadlineAt": "2026-03-09T20:30:00",
   "items": [
@@ -1514,27 +1529,37 @@ X-Access-Token: {accessToken}
       "qty": 2,
       "unitPrice": 39000,
       "grossAmount": 78000,
-      "couponDiscountAmount": 6610,
-      "rewardUsedAmount": 3305,
-      "netPaidAmount": 68085,
+      "couponDiscountAmount": 0,
+      "rewardUsedAmount": 0,
+      "netPaidAmount": 78000,
       "specification": "소이 왁스 200g · 유리 용기",
       "careInstructions": "첫 사용은 표면 전체가 녹을 때까지 태워 주세요.",
-      "productionLeadDays": null
+      "productionLeadDays": null,
+      "productVariantId": null,
+      "basePrice": 39000,
+      "variantPriceAdjustment": 0,
+      "textOptionPriceAdjustment": 0,
+      "options": []
     },
     {
       "orderItemId": 22,
       "productId": 3,
       "productName": "우드 트레이",
-      "productType": "MADE_TO_ORDER",
+      "productType": "READY_STOCK",
       "qty": 1,
       "unitPrice": 40000,
       "grossAmount": 40000,
-      "couponDiscountAmount": 3390,
-      "rewardUsedAmount": 1695,
-      "netPaidAmount": 34915,
+      "couponDiscountAmount": 0,
+      "rewardUsedAmount": 0,
+      "netPaidAmount": 40000,
       "specification": "월넛 300×200mm",
       "careInstructions": "물에 오래 담가 두지 마세요.",
-      "productionLeadDays": 14
+      "productionLeadDays": null,
+      "productVariantId": null,
+      "basePrice": 40000,
+      "variantPriceAdjustment": 0,
+      "textOptionPriceAdjustment": 0,
+      "options": []
     }
   ],
   "fulfillment": {
@@ -1549,21 +1574,30 @@ X-Access-Token: {accessToken}
       "postalCode": "27360",
       "addressLine1": "충북 충주시 계명대로 1",
       "addressLine2": "101호"
-    }
+    },
+    "version": 0,
+    "carrierCode": null,
+    "trackingRegistrationStatus": null,
+    "trackingStatus": null,
+    "trackingStatusText": null,
+    "trackingUpdatedAt": null,
+    "trackingEvents": []
   },
-  "refund": null
+  "refund": null,
+  "receiptUrl": null
 }
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — orderId 미존재 또는 token 불일치
+- 오류:
+  - `404 NOT_FOUND` — 주문 없음 또는 조회 토큰 불일치
 - 정책:
   - 비회원 접근 토큰은 HMAC 서명과 만료 시각을 검증한 뒤 서명 토큰 전체의 SHA-256 해시를 DB 저장값과 비교한다. 서명 없는 32자 16진수 토큰은 허용하지 않으며, 신규 토큰에서 추출한 nonce만으로 서명·만료 검사를 우회할 수 없다.
   - 비회원·회원 주문 상세는 수령인 이름·전화·주소를 포함하므로 `Cache-Control: no-store`로 반환한다.
   - 신규 주문의 `fulfillment`는 결제 confirm 시 함께 생성되며 고객이 선택한 `type`, 예상 출고일, 픽업 마감, 배송 추적 정보와 배송지를 반환한다. 배송 출발 뒤에는 `carrierCode`, `carrier`, `trackingNumber`, 외부 배송조회 등록 상태, 현재 택배 상태·표시 문구·갱신 시각과 시간순 `trackingEvents`를 반환한다. 배송지는 소유권이 확인된 상세에서만 복호화하며 `PICKUP`은 `shippingAddress=null`이다.
   - `shippingFee`는 prepare 당시 서버 정책 스냅샷이다. `productAmount`는 할인 전 상품 합계, `totalAmount`는 상품 합계와 배송비에서 쿠폰만 차감한 금액, `pgPaidAmount`는 여기서 적립금까지 차감해 PG로 승인한 금액이다. 픽업 주문의 배송비는 0원이다.
-  - 쿠폰은 배송비를 제외한 상품 금액에 회원당 1장만 적용한다. `rewardEarnBase`는 상품 금액에서 쿠폰 할인과 적립금 사용을 뺀 신규 적립 기준이며, `issuedCouponId`는 쿠폰을 쓰지 않은 주문에서 `null`이다.
+  - 비회원 주문에는 쿠폰과 적립금을 사용할 수 없다. 위 예시에서 상품 합계 118,000원에 배송비 3,000원을 더한 121,000원이 PG 결제액이다. `rewardEarnBase`는 산정 기준 금액이며 실제 지급액을 뜻하지 않는다.
+  - 회원 주문에서 쿠폰은 배송비를 제외한 상품 금액에 회원당 1장만 적용한다. `rewardEarnBase`는 상품 금액에서 쿠폰 할인과 적립금 사용을 뺀 신규 적립 기준이며, `issuedCouponId`는 쿠폰을 쓰지 않은 주문에서 `null`이다.
   - `couponStatus`는 주문에 사용한 쿠폰의 현재 상태(`AVAILABLE`, `RESERVED`, `REDEEMED`, `EXPIRED`, `CANCELED`)이며 쿠폰 미사용 주문은 `null`이다. 미사용 상태의 쿠폰은 조회 시 유효기간과 사용 중지 여부도 반영하되 저장 상태를 변경하지 않는다. 환불 완료 화면은 이 값으로 재사용 가능 여부를 안내한다.
   - 각 항목의 `grossAmount`, `couponDiscountAmount`, `rewardUsedAmount`, `netPaidAmount`는 주문 전체 혜택을 원 단위로 비례 배분한 불변 스냅샷이다. 항목 합계는 주문의 상품·쿠폰·적립금·적립 기준 금액과 각각 일치한다.
   - 각 항목의 `productName`, `productType`, `unitPrice`, `specification`, `careInstructions`, `productionLeadDays`는 prepare 당시 스냅샷이다. `productType`은 항상 값이 있고, 기성품의 구매조건 필드는 `null`일 수 있다.
@@ -1597,14 +1631,20 @@ GET /api/v1/orders/policy
 회원:
 
 ```http
-GET|POST /api/v1/me/orders/{orderId}/claims
+GET /api/v1/me/orders/{orderId}/claims
+Cookie: HG_SESSION={sessionToken}
+
+POST /api/v1/me/orders/{orderId}/claims
 Cookie: HG_SESSION={sessionToken}
 ```
 
 비회원:
 
 ```http
-GET|POST /api/v1/orders/{orderId}/claims
+GET /api/v1/orders/{orderId}/claims
+X-Access-Token: {accessToken}
+
+POST /api/v1/orders/{orderId}/claims
 X-Access-Token: {accessToken}
 ```
 
@@ -1629,7 +1669,7 @@ POST 요청:
   - 응답은 클레임 상태, 관리자 메모, 품목명·단가·수량, 최대 환불액, nullable 환불 금액·상태·교환 배송 정보를 포함한다.
   - 상태는 `REQUESTED`, `REFUND_REQUESTED`, `EXCHANGE_APPROVED`, `REJECTED`, `COMPLETED`다.
 
-### 2.7 주문 Admin API
+### 2.7 관리자 주문 API
 
 #### 2.7.1 관리자 주문 목록 조회
 
@@ -1649,11 +1689,40 @@ Authorization: Bearer {token}
       "shippingFee": 3000,
       "fulfillmentType": "SHIPPING",
       "items": [
-        { "productId": 1, "productName": "시그니처 캔들", "productType": "READY_STOCK", "qty": 2, "unitPrice": 39000 },
-        { "productId": 3, "productName": "우드 트레이", "productType": "MADE_TO_ORDER", "qty": 1, "unitPrice": 40000 }
+        {
+          "productId": 1,
+          "productName": "시그니처 캔들",
+          "productType": "READY_STOCK",
+          "qty": 2,
+          "unitPrice": 39000,
+          "productVariantId": null,
+          "basePrice": 39000,
+          "variantPriceAdjustment": 0,
+          "textOptionPriceAdjustment": 0,
+          "options": [],
+          "specification": null,
+          "careInstructions": null,
+          "productionLeadDays": null
+        },
+        {
+          "productId": 3,
+          "productName": "우드 트레이",
+          "productType": "READY_STOCK",
+          "qty": 1,
+          "unitPrice": 40000,
+          "productVariantId": null,
+          "basePrice": 40000,
+          "variantPriceAdjustment": 0,
+          "textOptionPriceAdjustment": 0,
+          "options": [],
+          "productionLeadDays": null,
+          "specification": null,
+          "careInstructions": null
+        }
       ],
       "paidAt": "2026-03-24T11:32:10",
-      "createdAt": "2026-03-24T02:32:10Z"
+      "createdAt": "2026-03-24T02:32:10Z",
+      "approvalDeadlineAt": "2026-03-25T11:32:10"
     }
   ],
   "nextCursor": "MjAyNi0wMy0yNFQxMTozMjoxMHwxMjM",
@@ -1662,7 +1731,7 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — `size`가 1~100 범위를 벗어난 경우
 - 정책:
   - 상태 필터가 없으면 전체 주문을 `createdAt DESC, id DESC` 기준으로 조회한다.
@@ -1692,7 +1761,13 @@ Authorization: Bearer {token}
   "expectedShipDate": null,
   "pickupDeadlineAt": null,
   "carrier": null,
-  "trackingNumber": null
+  "trackingNumber": null,
+  "carrierCode": null,
+  "trackingRegistrationStatus": null,
+  "trackingStatus": null,
+  "trackingStatusText": null,
+  "trackingUpdatedAt": null,
+  "trackingEvents": []
 }
 ```
 
@@ -1842,9 +1917,9 @@ Authorization: Bearer {token}
     - 환불 요청과 `PICKUP_EXPIRED` 전이, `PICKUP_EXPIRED` 이력을 한 트랜잭션에 기록한다. 이력의 adminId는 Bearer 세션이면 관리자 ID, 로컬 API key면 `null`이다.
     - 응답의 `REQUESTED`는 환불 요청 접수 완료를 뜻하며 PG 환불 완료를 뜻하지 않는다.
 
-공통 에러:
+공통 오류:
 - `401 UNAUTHORIZED` — 관리자 인증 실패
-- `404 NOT_FOUND` — orderId 또는 관련 fulfillment 미존재
+- `404 NOT_FOUND` — 주문 또는 배송·픽업 정보 없음
 - `400 INVALID_INPUT` — 허용되지 않은 상태 전이
 - `409 ALREADY_REFUNDED` — 이미 환불된 주문에 대한 승인·거절 재시도
 
@@ -1890,8 +1965,8 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — orderId 미존재
+- 오류:
+  - `404 NOT_FOUND` — 주문 없음
   - `400 INVALID_INPUT` — `IN_PRODUCTION` 또는 `DELAY_ACCEPTED` 상태가 아닌 주문
 - 정책:
   - `IN_PRODUCTION` 또는 `DELAY_ACCEPTED` → `APPROVED_FULFILLMENT_PENDING`
@@ -1899,13 +1974,29 @@ Authorization: Bearer {token}
 
 #### 2.7.6 배송 흐름
 
+**배송 준비**
+
 ```http
 POST /api/v1/admin/orders/{id}/prepare-shipping
-POST /api/v1/admin/orders/{id}/mark-delivered
 Authorization: Bearer {token}
 ```
 
-배송 출발은 지원 택배사 코드와 운송장 번호를 함께 받는다.
+```json
+{
+  "orderId": 5,
+  "status": "SHIPPING_PREPARING",
+  "expectedShipDate": "2026-04-15",
+  "carrier": null,
+  "trackingNumber": null,
+  "carrierCode": null,
+  "trackingRegistrationStatus": null,
+  "trackingStatus": null,
+  "trackingStatusText": null,
+  "trackingUpdatedAt": null
+}
+```
+
+**배송 출발**
 
 ```http
 POST /api/v1/admin/orders/{id}/mark-shipped
@@ -1916,22 +2007,49 @@ Content-Type: application/json
 ```
 
 ```json
-{ "orderId": 5, "status": "SHIPPING_PREPARING", "expectedShipDate": "2026-04-15" }
+{
+  "orderId": 5,
+  "status": "SHIPPED",
+  "expectedShipDate": "2026-04-15",
+  "carrier": "CJ대한통운",
+  "carrierCode": "CJ_LOGISTICS",
+  "trackingNumber": "123456789012",
+  "trackingRegistrationStatus": "PENDING",
+  "trackingStatus": "PENDING",
+  "trackingStatusText": "배송조회 등록 대기",
+  "trackingUpdatedAt": null
+}
+```
+
+**배송 완료**
+
+관리자가 배송 완료를 확정해도 외부 배송조회 상태는 그대로 반환한다. 아래는 운송장 등록 전에 관리자가 배송 완료를 처리한 예시다.
+
+```http
+POST /api/v1/admin/orders/{id}/mark-delivered
+Authorization: Bearer {token}
 ```
 
 ```json
-{ "orderId": 5, "status": "SHIPPED", "expectedShipDate": "2026-04-15", "carrier": "CJ대한통운", "carrierCode": "CJ_LOGISTICS", "trackingNumber": "123456789012", "trackingRegistrationStatus": "PENDING", "trackingStatus": "PENDING", "trackingStatusText": "배송조회 등록 대기", "trackingUpdatedAt": null }
-```
-
-```json
-{ "orderId": 5, "status": "DELIVERED", "expectedShipDate": "2026-04-15" }
+{
+  "orderId": 5,
+  "status": "DELIVERED",
+  "expectedShipDate": "2026-04-15",
+  "carrier": "CJ대한통운",
+  "carrierCode": "CJ_LOGISTICS",
+  "trackingNumber": "123456789012",
+  "trackingRegistrationStatus": "PENDING",
+  "trackingStatus": "PENDING",
+  "trackingStatusText": "배송조회 등록 대기",
+  "trackingUpdatedAt": null
+}
 ```
 
 - 정책:
   - `APPROVED_FULFILLMENT_PENDING` → `SHIPPING_PREPARING` → `SHIPPED` → `DELIVERED` 순서만 허용한다.
   - 결제 시 고객이 `SHIPPING`을 선택한 주문만 배송 흐름을 시작할 수 있다. 픽업 주문은 상태 변경 전에 거절한다.
   - `mark-shipped`의 `carrierCode`는 지원 택배사 enum 필수값이고 `trackingNumber`는 공백일 수 없으며 최대 100자다. 응답의 `carrier` 표시명은 `carrierCode`에서 파생하며 자유 문자열 택배사는 받지 않는다.
-  - 출고는 배송조회 등록 대기 상태가 된다. 매분 25초 배치가 외부 서비스에 등록하고 일시 실패는 최대 10회 재시도한다. 연동 설정이 꺼져 있으면 출고 자체는 정상 처리하고 등록 대기를 유지한다.
+  - 출고는 배송조회 등록 대기 상태가 된다. 매분 25초 배치가 외부 서비스에 등록하고 일시 실패 시 1분부터 두 배씩 최대 60분까지 대기한다. 첫 등록을 포함해 10번째 시도도 실패하거나 재시도할 수 없는 오류가 발생하면 등록 상태를 `FAILED`로 변경한다. 연동 설정이 꺼져 있으면 출고 자체는 정상 처리하고 등록 대기를 유지한다.
   - 택배사 배송 완료 웹훅은 배송조회 상태와 이력만 갱신한다. 주문 `DELIVERED` 전이는 적립금과 후기 요청을 발생시키므로 관리자가 별도 API로 확정한다.
   - 각 전이는 `order_approvals` 이력에 `PREPARE_SHIPPING`, `SHIP`, `DELIVER`로 기록한다.
   - 이력의 adminId는 Bearer 세션이면 관리자 ID, 로컬 API key면 `null`이다.
@@ -2100,8 +2218,8 @@ GET /api/v1/notices/{id}
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — noticeId 미존재
+- 오류:
+  - `404 NOT_FOUND` — 공지 없음
 - 정책:
   - 상세 조회 시 DB 원자 갱신으로 `viewCount`를 1 증가시킨 뒤 최신 값을 반환한다.
     동시 조회의 증가분은 서로 유실되지 않고, 관리자 제목·본문 수정도 이미 반영된 조회수를 덮지 않는다.
@@ -2126,9 +2244,9 @@ GET /api/v1/notices/{id}
   - 관리자 목록에서 받은 현재 `version`을 필수 query parameter로 전달
   - 응답: `204 No Content`
 
-공통 에러:
+공통 오류:
 - `401 UNAUTHORIZED` — 관리자 인증 실패
-- `404 NOT_FOUND` — noticeId 미존재
+- `404 NOT_FOUND` — 공지 없음
 - `409 CONFLICT` — 조회 응답의 `version`과 수정·삭제 요청의 `expectedVersion`이 다르거나,
   비교 직후 다른 관리자 변경이 먼저 반영된 동시 처리 충돌
 - 관리자 화면은 `409 CONFLICT`가 발생하면 상세를 다시 조회한다. 사용자의 편집 초안은 유지한 채
@@ -2276,8 +2394,8 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — bookingId 미존재
+- 오류:
+  - `404 NOT_FOUND` — 예약 없음
   - `400 INVALID_INPUT` — 취소 또는 결석 예약
 - 정책:
   - `BOOKED`와 `COMPLETED` 예약의 현장 잔금 결제를 기록한다.
@@ -2295,9 +2413,9 @@ Content-Type: application/json
 ```
 
 - 성공: `200 OK` + 2.9.3과 같은 정산 응답
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 결제 완료 잔금을 미수로 설정하거나 취소·결석 예약을 변경
-  - `404 NOT_FOUND` — bookingId 미존재
+  - `404 NOT_FOUND` — 예약 없음
 - 정책:
   - `true`와 `false`를 모두 명시적으로 설정할 수 있다.
   - 미결제 예약을 완료하려면 먼저 `arrears=true`로 미수를 확인해야 한다.
@@ -2310,10 +2428,10 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK` + 2.9.3과 같은 정산 응답 (`status=COMPLETED`)
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — BOOKED가 아니거나, 수업 종료 전이거나, 미결제 잔금을 미수로 표시하지 않음
-  - `404 NOT_FOUND` — bookingId 미존재
-  - `409 BOOKING_CONFLICT` — 동시에 같은 예약을 변경해 낙관적 락 충돌
+  - `404 NOT_FOUND` — 예약 없음
+  - `409 BOOKING_CONFLICT` — 동시에 같은 예약을 변경해 낙관적 잠금 충돌
 - 정책:
   - `booking_history`에 `COMPLETED`를 기록한다.
   - 이미 진행된 수업을 닫는 상태 전이이므로 슬롯 정원과 버퍼 차단 수는 변경하지 않는다.
@@ -2342,10 +2460,10 @@ Content-Type: application/json
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 사유가 비었거나 200자를 초과함, 또는 `BOOKED` 상태가 아님
   - `401 UNAUTHORIZED` — 관리자 인증 실패
-  - `404 NOT_FOUND` — bookingId 미존재
+  - `404 NOT_FOUND` — 예약 없음
   - `409 BOOKING_CONFLICT` — 동시 변경 충돌
 - 정책:
   - 고객 취소 마감과 무관하게 슬롯 정원과 버퍼를 반납하고 예약을 `CANCELED`로 전이한다.
@@ -2376,10 +2494,10 @@ Content-Type: application/json
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 사유가 비었거나 200자를 초과함, 또는 슬롯이 관리자 비활성 상태가 아님
   - `401 UNAUTHORIZED` — 관리자 인증 실패
-  - `404 NOT_FOUND` — slotId 미존재
+  - `404 NOT_FOUND` — 슬롯 없음
   - `409 BOOKING_CONFLICT` — 잠금 전 대상 확인 뒤 예약·이용권 연결이 동시에 변경됨
 - 정책:
   - 운영자는 먼저 슬롯을 비활성화해 신규 접수를 중단해야 한다. 버퍼 때문에 일시적으로 예약 불가능할 뿐 `adminActive=true`인 슬롯은 회차 취소 대상이 아니다.
@@ -2394,28 +2512,49 @@ GET /api/v1/admin/bookings/cancellation-tasks
 Authorization: Bearer {token}
 ```
 
+```json
+[
+  {
+    "taskId": 501,
+    "bookingId": 15,
+    "bookingNumber": "BK-00000015",
+    "type": "MANUAL_COMPENSATION",
+    "status": "PENDING",
+    "className": "가죽공예 원데이",
+    "startAt": "2026-08-10T14:00:00",
+    "balanceAmount": 0,
+    "compensationAmount": 0,
+    "reason": "공방 일정 변경",
+    "createdAt": "2026-08-01T10:00:00",
+    "completedByAdminId": null,
+    "completedAt": null
+  }
+]
+```
+
 ```http
 POST /api/v1/admin/bookings/cancellation-tasks/{taskId}/complete
 Authorization: Bearer {token}
 ```
 
-GET 응답 항목:
-
 ```json
 {
-  "taskId": 501,
-  "bookingId": 15,
-  "bookingNumber": "BK-00000015",
-  "type": "MANUAL_COMPENSATION",
-  "status": "PENDING",
-  "className": "가죽공예 원데이",
-  "startAt": "2026-08-10T14:00:00",
-  "balanceAmount": 0,
-  "compensationAmount": 15000,
-  "reason": "공방 일정 변경",
-  "createdAt": "2026-08-01T10:00:00",
-  "completedByAdminId": null,
-  "completedAt": null
+  "task": {
+    "taskId": 501,
+    "bookingId": 15,
+    "bookingNumber": "BK-00000015",
+    "type": "MANUAL_COMPENSATION",
+    "status": "COMPLETED",
+    "className": "가죽공예 원데이",
+    "startAt": "2026-08-10T14:00:00",
+    "balanceAmount": 0,
+    "compensationAmount": 0,
+    "reason": "공방 일정 변경",
+    "createdAt": "2026-08-01T10:00:00",
+    "completedByAdminId": 3,
+    "completedAt": "2026-08-01T11:00:00"
+  },
+  "changed": true
 }
 ```
 
@@ -2475,7 +2614,7 @@ GET 응답 항목:
 - `top-products.sort` 기본값은 `REVENUE`이며 `REVENUE`, `QUANTITY`를 지원한다.
 - `order-status`는 전체 운영 상태 분포를 반환하고, 나머지 API는 `from`, `to`를 필수로 받는다.
 
-### 2.11 운영 조치 관리 Admin API
+### 2.11 관리자 운영 조치 API
 
 #### 2.11.1 조치 필요 환불 목록 조회
 
@@ -2537,7 +2676,7 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK`
-- 에러: `404 NOT_FOUND` — refundId 미존재
+- 오류: `404 NOT_FOUND` — 환불 내역 없음
 - 주문 거절·지연 거절 취소·이용권 환불 시작 응답의 `refundId`로 실제 처리 상태를 조회한다. `amount`는 고객 반환 총액이고, `pgRefundAmount`와 `rewardRestoreAmount`의 합과 일치한다. `rewardRevokeAmount`는 환불 상품에서 이미 지급된 적립금 회수액이다.
 
 #### 2.11.3 환불 재시도
@@ -2562,15 +2701,16 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK`
-- 에러:
-  - `404 NOT_FOUND` — refundId 미존재
+- 오류:
+  - `404 NOT_FOUND` — 환불 내역 없음
   - `400 INVALID_INPUT` — 조치 필요 상태가 아닌 환불 재시도
 - 정책:
   - `FAILED`, `RETRYABLE`, `RECONCILIATION_REQUIRED` 상태를 재처리할 수 있다.
-  - 성공 시 `SUCCEEDED`, 명시적 거절 시 `FAILED`, 실행 전 일시 실패 시 `RETRYABLE`, 결과 불명 시 `RECONCILIATION_REQUIRED`가 된다.
-  - `RECONCILIATION_REQUIRED`는 Toss cancel을 바로 다시 호출하지 않는다. `paymentKey`로 결제와 취소 내역을 조회해 취소 사유에 포함한 최초 멱등키, 요청 금액, `DONE` 상태, `transactionKey`, 결제 상태 `CANCELED|PARTIAL_CANCELED`가 모두 일치하면 `SUCCEEDED`로 변경한다.
-  - 해당 멱등키의 취소 내역이 없고 결제 상태가 미취소로 명확하면 `RETRYABLE`로 바꾼다. 다음 실행부터 최초 멱등키로 cancel을 호출한다. 식별자·금액·상태 모순이나 조회 실패는 `RECONCILIATION_REQUIRED`를 유지해 중복 취소를 피한다.
-  - PG 조회 응답의 `paymentKey`, 취소 사유 멱등키, 취소 금액, `transactionKey`가 저장 요청과 일치하는지 결과 저장 전에 다시 확인한다.
+  - `200 OK`는 재처리 요청을 처리했다는 뜻이다. 환불 완료 여부는 응답의 `status`로 확인한다. PG 호출 용량을 확보하지 못하면 외부 요청 없이 현재 상태를 반환한다.
+  - 환불 성공 시 `SUCCEEDED`, 명시적 거절 시 `FAILED`, 실행 전 일시 실패 시 `RETRYABLE`, 결과 불명 시 `RECONCILIATION_REQUIRED`가 된다.
+  - `RECONCILIATION_REQUIRED`는 Toss cancel을 바로 다시 호출하지 않는다. `paymentKey`로 결제와 취소 내역을 조회해 취소 사유에 포함한 최초 멱등 키, 요청 금액, `DONE` 상태, `transactionKey`, 결제 상태 `CANCELED|PARTIAL_CANCELED`가 모두 일치하면 `SUCCEEDED`로 변경한다.
+  - 미환불이 확실하고 재호출이 가능한 경우에만 `RETRYABLE`로 변경한다. 다음 실행에서도 같은 멱등 키를 사용한다. 재호출 제한과 수동 확인 기준은 [환불 처리 정책](../../ADR/0018_환불_이력_트랜잭션_분리/adr.md)을 따른다. 식별자·금액·상태 모순이나 조회 실패는 `RECONCILIATION_REQUIRED`를 유지해 중복 취소를 피한다.
+  - PG 조회 응답의 `paymentKey`, 취소 사유 멱등 키, 취소 금액, `transactionKey`가 저장 요청과 일치하는지 결과 저장 전에 다시 확인한다.
   - PG 호출 전 선점과 호출 후 결과 저장은 부모 주문/예약 트랜잭션 및 PG 네트워크 구간과 분리된 짧은 `REQUIRES_NEW` 트랜잭션으로 처리한다.
   - `paymentAttemptId`가 있으면 PG 승인 후 주문·예약·이용권 생성에 실패한 결제의 보상 환불이다.
   - 최초 환불과 자동·수동 재처리는 같은 `refunds.idempotency_key`를 Toss `Idempotency-Key` 헤더로 사용한다.
@@ -2578,18 +2718,18 @@ Authorization: Bearer {token}
 #### 2.11.4 실패 알림 목록과 재처리
 
 - `GET /api/v1/admin/notifications/failed`
-  - 자동 재시도를 모두 소진한 `FAILED` outbox를 오래된 순서로 최대 100건 반환한다.
+  - `FAILED` 상태의 알림을 생성 시각과 ID 오름차순으로 최대 100건 반환한다. 재시도 한도에 도달한 건과 영구 실패·발송 결과 불명으로 즉시 종료된 건을 모두 포함한다.
   - 현재 도메인 상태와 맞지 않아 발송 없이 종결된 `OBSOLETE` 리마인드는 실패 목록에 포함하지 않는다.
   - `aggregateType`·`aggregateId`는 회원 알림함(2.12.7)과 같은 대상 종류·ID이며 대상이 없는 알림은 null이다.
   - `createdAt`은 UTC 오프셋을 포함한 ISO-8601 시각으로 반환한다.
 - `POST /api/v1/admin/notifications/{outboxId}/retry`
   - 성공: `200 OK`, 기존 outbox를 `PENDING`으로 다시 연 결과를 반환한다.
-  - 에러: `404 NOT_FOUND`, `400 INVALID_INPUT`(최종 실패가 아닌 outbox)
+  - 오류: `404 NOT_FOUND`, `400 INVALID_INPUT`(최종 실패가 아닌 outbox)
 
-재처리는 새 알림 요청을 만들지 않고 기존 outbox와 멱등키를 그대로 사용한다. 다음 scheduler 주기 또는 dispatcher가 발송을 다시 시도한다.
+재처리는 새 알림 요청을 만들지 않고 기존 outbox와 멱등 키를 그대로 사용한다. 실패 횟수를 0으로 초기화하고 다음 발송 대상에 포함한다. 결과 불명 건은 중복 발송을 피하기 위해 제공자의 발송 이력을 먼저 확인한다.
 `OBSOLETE`는 재처리할 수 없고 기존과 동일하게 `400 INVALID_INPUT`으로 거절한다.
 다만 일정 재변경·마감 연장으로 같은 시간 의존 리마인드가 미래 유효 구간에 다시 들어온 경우에는 정기 배치가
-같은 outbox와 멱등키를 자동으로 `PENDING`으로 재활성화하며, 이는 관리자 API 동작이 아니다.
+같은 outbox와 멱등 키를 자동으로 `PENDING`으로 재활성화하며, 이는 관리자 API 동작이 아니다.
 
 #### 2.11.5 결제 대사 목록과 PG 조회
 
@@ -2607,11 +2747,11 @@ Authorization: Bearer {token}
 ```
 
 - 성공: `200 OK`, `attemptId`, 최종 또는 유지 상태, 생성된 `domainId`, 처리 메시지를 반환한다.
-- 에러: `404 NOT_FOUND`, `400 INVALID_INPUT`(대사 대상이 아님), `409 CONFLICT`(동시 상태 변경), PG 조회 결과와 저장 요청의 식별자·금액 불일치
+- 오류: `404 NOT_FOUND`, `400 INVALID_INPUT`(대사 대상이 아님), `409 CONFLICT`(동시 상태 변경), PG 조회 결과와 저장 요청의 식별자·금액 불일치
 - 정책:
   - 저장된 `orderId`로 PG 상태를 조회하며 조회 네트워크 구간에는 DB 트랜잭션을 열지 않는다.
   - `DONE`이면 저장된 paymentKey·orderId·amount를 모두 확인한 뒤 기존 주문·예약·이용권 처리를 재개한다.
-  - Toss가 `NOT_FOUND_PAYMENT`로 승인 없음(결제 미존재)을 명시한 경우에만 `FAILED`로 확정한다. 다른 404를 포함해 결과를 자동 판정할 수 없으면 `RECONCILIATION_REQUIRED`를 유지한다.
+  - Toss가 `NOT_FOUND_PAYMENT`로 승인 없음(결제 내역 없음)을 명시한 경우에만 `FAILED`로 확정한다. 다른 404를 포함해 결과를 자동 판정할 수 없으면 `RECONCILIATION_REQUIRED`를 유지한다.
 
 #### 2.11.6 PG 정산 불일치 목록
 
@@ -2640,7 +2780,20 @@ Authorization: Bearer {token}
 
 ### 2.12 회원 API (`/api/v1/me`)
 
-회원 인증은 `HG_SESSION` HttpOnly 쿠키 기반이며, Spring Security의 회원 principal로 검증한다.
+회원은 `HG_SESSION` HttpOnly 쿠키로 인증한다. 서버는 Spring Security의 인증 객체에서 회원 ID를 확인한다.
+
+**이메일 로그인과 로그아웃**
+
+- `POST /api/v1/auth/login`에 `email`과 `password`를 보낸다. 성공하면 세션 쿠키를 발급하고 `200 OK`로 회원 정보(`id`, `email`, `name`, `phone`, `phoneVerified`, `localPasswordEnabled`)를 반환한다.
+- `POST /api/v1/auth/logout`은 현재 세션을 해제하고 `204 No Content`를 반환한다. 회원 화면은 성공 응답을 받은 뒤 로그인 상태를 초기화한다.
+
+**비회원 주문·예약을 회원 계정에 연결**
+
+1. 휴대폰 인증을 마친 회원은 `GET /api/v1/me/guest-claims/preview`로 등록한 번호에 연결된 비회원 내역을 조회한다. 응답은 `phoneVerified`, `orders`, `bookings`를 포함한다.
+2. 번호 인증이 필요하면 `GUEST_CLAIM` 용도로 받은 SMS 인증번호를 `POST /api/v1/me/guest-claims/verify`의 `verificationCode`로 보낸다. 인증에 성공하면 같은 형식의 목록을 반환한다. 이 단계에서는 내역을 이관하지 않는다.
+3. `POST /api/v1/me/guest-claims`에 선택한 `orderIds`와 `bookingIds`를 보낸다. 각 배열은 양수 ID를 최대 100개까지 받으며 생략하거나 null이면 빈 배열로 처리한다. 서버는 중복 ID를 제거하고 한 트랜잭션에서 소유권을 변경한다. 성공 시 `200 OK`로 `claimedOrderCount`와 `claimedBookingCount`를 반환한다.
+
+미인증 상태에서 목록 조회나 이관을 시도하면 `422 PHONE_VERIFICATION_REQUIRED`, 이관할 예약이 기존 활성 예약과 충돌하면 `409 DUPLICATE_BOOKING`을 반환한다. 비회원 조회 정보를 복구하는 절차는 2.18절을 따른다.
 
 #### 2.12.0.0 현재 정책 버전 조회
 
@@ -2708,7 +2861,7 @@ POST /api/v1/auth/signup
 ```
 
 - 성공: `201 Created`, `HG_SESSION` HttpOnly 쿠키 발급
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 요청 형식 불일치
   - `400 PHONE_VERIFICATION_FAILED` — 같은 전화번호의 미소모·유효 인증 코드가 아님
   - `409 EMAIL_ALREADY_EXISTS` — 이미 가입한 이메일
@@ -2732,7 +2885,7 @@ GET /api/v1/auth/social/authorization/{provider}
 
 - `{provider}`: `google`, `naver`, `kakao`
 - 성공: `302 Found`, `Location`은 해당 제공자의 authorization endpoint
-- 에러:
+- 오류:
   - `429 TOO_MANY_REQUESTS` — 로그인 시작 IP 버킷 분당 10회 초과
 - 정책:
   - 브라우저는 JSON URL 발급 API를 먼저 호출하지 않고 이 경로로 직접 이동한다.
@@ -2767,7 +2920,7 @@ X-XSRF-TOKEN: {csrfToken}
 
 - `operationId`: `startSocialSignup`
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `403 FORBIDDEN` — CSRF 토큰 누락 또는 불일치
   - `422 POLICY_CONSENT_REQUIRED` — 현재 정책 버전·명시적 동의가 아님
   - `429 TOO_MANY_REQUESTS` — 로그인 시작 IP 버킷 초과
@@ -2813,7 +2966,7 @@ X-XSRF-TOKEN: {csrfToken}
 GET /api/v1/auth/social/callback/{provider}?code=...&state=...
 ```
 
-- 이 경로는 Google/Naver/Kakao가 호출하는 backend callback이며 프런트가 직접 호출하지 않는다.
+- 이 경로는 Google/Naver/Kakao가 호출하는 backend callback이며 프론트엔드가 직접 호출하지 않는다.
 - 성공: `302 Found` → `/auth/callback?newUser=true|false`
 - 실패: `302 Found` → `/auth/callback?error=SOCIAL_LOGIN_FAILED`
 - 신규 회원 동의 누락·버전 불일치: `302 Found` → `/auth/callback?signupAttempt={opaqueId}`. 짧은 동의 화면에서 가입을 완료한다.
@@ -2830,7 +2983,7 @@ GET /api/v1/auth/social/callback/{provider}?code=...&state=...
   - 성공 시 세션 ID를 한 번 회전하고 `customerUserId`, `customerCredentialVersion`, `userId:credentialVersion` 형식의 principal 인덱스를 장기 인증 상태로 저장한다.
   - OAuth `SecurityContext`, access token, refresh token은 세션에 저장하지 않는다. 다음 요청은 기존 `CustomerAuthenticationFilter`가 `customerUserId`로 회원 principal을 다시 구성한다.
   - 성공 후 기존 CSRF 토큰이 폐기되므로 클라이언트는 새 CSRF 토큰을 발급받는다.
-  - `newUser=true`이면 프런트는 마이페이지의 최초 전화번호 등록 온보딩을 연다. callback 상태를 잃고 마이페이지에 직접 진입해도 현재 회원의 `phone=null`이면 같은 온보딩을 연다.
+  - `newUser=true`이면 프론트엔드는 마이페이지의 최초 전화번호 등록 온보딩을 연다. callback 상태를 잃고 마이페이지에 직접 진입해도 현재 회원의 `phone=null`이면 같은 온보딩을 연다.
   - 소셜 로그인 시작과 callback은 서로 분리된 IP 버킷으로 각각 분당 10회 제한한다.
 
 #### 2.12.0.4 소셜 계정 연결 관리
@@ -2881,7 +3034,7 @@ X-XSRF-TOKEN: {csrfToken}
 - 소셜 재인증 시작 성공: `200 OK`, 현재 회원에게 이미 연결된 provider만 허용
 - 연결 시작 성공: `200 OK`, 브라우저가 응답의 일회성 `linkAttempt`가 포함된 same-origin `authorizationUrl`로 이동
 - 연결 해제 성공: `204 No Content`, 현재 세션을 포함한 기존 회원 세션 폐기
-- 에러:
+- 오류:
   - `401 UNAUTHORIZED` — 회원 세션 없음
   - `403 FORBIDDEN` — 재인증하려는 provider가 현재 회원에게 연결되어 있지 않음
   - `403 REAUTHENTICATION_REQUIRED` — 최근 본인 확인이 없거나 만료됨
@@ -2920,7 +3073,7 @@ Cookie: HG_SESSION={sessionToken}
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 요청 형식 또는 전화번호 형식 불일치
   - `400 PHONE_VERIFICATION_FAILED` — 같은 전화번호의 미소모·유효 인증 코드가 아님
   - `401 UNAUTHORIZED` — 회원 세션 없음
@@ -2935,7 +3088,7 @@ Cookie: HG_SESSION={sessionToken}
     해당 회원의 `BOOKED` 예약 `owner_phone_hmac`을 같은 트랜잭션에서 저장한다.
     활성 예약 중복 제약과 충돌하면 전화번호와 예약 식별자 변경을 모두 롤백한다.
   - 전화번호가 없는 소셜 회원의 최초 등록과 기존 회원의 번호 변경에 같은 API를 사용한다. `users.phone_hmac`은 null 외 값에 UNIQUE 제약을 적용한다.
-  - 비회원 주문·예약 가져오기는 `/api/v1/me/guest-claims/**` 계약을 사용하며 번호 변경만으로 자동 이관하지 않는다.
+  - 비회원 주문·예약은 2.12절의 계정 연결 API로 이관하며 번호 변경만으로 자동 이관하지 않는다.
   - `GET /api/v1/me`의 `phone`은 최초 등록 전 `null`일 수 있다.
 
 #### 2.12.0.5.1 비밀번호 최근 본인 확인
@@ -2951,13 +3104,13 @@ X-XSRF-TOKEN: {csrfToken}
 ```
 
 - 성공: `204 No Content`, 현재 세션·회원 ID·자격 버전에 결합된 최근 본인 확인을 10분간 기록
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 빈 값 또는 UTF-8 72바이트 초과
   - `401 INVALID_CREDENTIALS` — 현재 비밀번호 불일치 또는 로컬 비밀번호가 없음
   - `401 UNAUTHORIZED` — 회원 세션 없음
   - `429 TOO_MANY_REQUESTS` — IP 또는 회원 ID별 시도 초과
 - 정책:
-  - 비밀번호 불일치는 회원 세션 만료가 아니므로 프런트가 자동 로그아웃하지 않는다.
+  - 비밀번호 불일치는 회원 세션 만료가 아니므로 프론트엔드가 자동 로그아웃하지 않는다.
   - IP와 회원 ID 제한은 Redis 장애 시 fail-closed한다.
 
 #### 2.12.0.5.2 기준 이메일 소유 확인과 최초 등록
@@ -2990,7 +3143,7 @@ Content-Type: application/json
 ```
 
 - 두 요청의 성공: `204 No Content`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 이메일 형식·254자 상한 또는 6자리 숫자 코드 형식 불일치
   - `400 EMAIL_VERIFICATION_FAILED` — 발송 성공이 확인된 미소모·유효 코드가 아님
   - `401 UNAUTHORIZED` — 회원 세션이 없거나 세션의 자격 버전이 현재 회원과 다름
@@ -3003,9 +3156,9 @@ Content-Type: application/json
   - 두 요청 모두 현재 회원 ID·`credential_version`에 결합된 최근 10분의 비밀번호 또는 연결된 소셜 계정 재인증과 SPA CSRF를 요구한다.
   - 이메일은 앞뒤 공백을 제거하고 소문자로 통일한다. 6자리 코드는 5분 유효하며 회원 ID·자격 버전·정규화 이메일에 결합한다.
   - 두 경로는 하나의 IP 버킷으로 합산해 5회/1분으로 제한한다. 발송은 회원 ID와 정규화 이메일별 각각 3회/10분, 등록 시도는 각각 5회/10분으로 제한하며 Redis 장애 시 fail-closed한다.
-  - 서버는 인증 행을 먼저 커밋하고 DB 트랜잭션 밖에서 전용 SMTP를 호출한다. 발송 성공이 기록된 같은 회원의 가장 최근 코드만 사용할 수 있고, 실패한 새 발송은 이전 정상 코드를 무효화하지 않는다. 일반 알림 outbox와 이메일 fallback은 사용하지 않으며 자동 재발송 대신 사용자가 다시 요청한다.
+  - 서버는 인증 행을 먼저 커밋하고 DB 트랜잭션 밖에서 전용 SMTP를 호출한다. 발송 성공이 기록된 같은 회원의 가장 최근 코드만 사용할 수 있고, 실패한 새 발송은 이전 정상 코드를 무효화하지 않는다. 일반 알림 outbox와 이메일 대체 발송은 사용하지 않으며 자동 재발송 대신 사용자가 다시 요청한다.
   - DB에는 이메일·코드 HMAC과 보호된 행 복원 및 local 조회에 필요한 코드 AES-GCM 암호문만 저장한다. 검증에 성공한 코드는 한 번 소비한다.
-  - 등록은 회원 행을 잠근 뒤 이메일 유일 제약을 `saveAndFlush`로 최종 확인한다. 성공하면 `credential_version`을 증가시키고 현재 요청 세션을 포함한 기존 회원 세션을 폐기해 새 이메일로 다시 로그인하게 한다.
+  - 등록은 회원 행을 잠근 뒤 이메일 고유 제약을 `saveAndFlush`로 최종 확인한다. 성공하면 `credential_version`을 증가시키고 현재 요청 세션을 포함한 기존 회원 세션을 폐기해 새 이메일로 다시 로그인하게 한다.
   - 이메일 등록만으로 로컬 비밀번호를 자동 생성하지 않는다. 검증된 휴대폰도 등록한 회원은 2.12.0.7의 SMS 비밀번호 재설정으로 최초 로컬 비밀번호를 설정할 수 있다.
 
 #### 2.12.0.6 로그인 비밀번호 변경
@@ -3021,7 +3174,7 @@ Cookie: HG_SESSION={sessionToken}
 ```
 
 - 성공: `204 No Content`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 비밀번호 길이 또는 요청 형식 불일치
   - `401 INVALID_CREDENTIALS` — 현재 비밀번호 불일치
   - `401 UNAUTHORIZED` — 회원 세션 없음
@@ -3046,7 +3199,7 @@ POST /api/v1/auth/password/reset
 ```
 
 - 성공: `204 No Content`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — 이메일·비밀번호·인증코드 요청 형식 불일치
   - `400 PASSWORD_RESET_FAILED` — 이메일, 저장된 검증 전화번호 또는 인증코드 불일치
   - `422 PASSWORD_UNCHANGED` — 기존 로컬 비밀번호와 새 비밀번호가 같음
@@ -3067,7 +3220,7 @@ Cookie: HG_SESSION={sessionToken}
 ```
 
 - 성공: `204 No Content`, 현재 세션을 포함한 기존 회원 세션 폐기
-- 에러:
+- 오류:
   - `401 UNAUTHORIZED` — 회원 세션 없음
   - `403 REAUTHENTICATION_REQUIRED` — 최근 본인 확인이 없거나 현재 자격 버전과 다름
   - `422 ACCOUNT_WITHDRAWAL_BLOCKED` — 미종결 결제 시도·주문·클레임·예약, 미완료 예약 취소 후속 작업·환불, 사용 가능한 미만료 이용권, 결제에 사용 중이거나 회수할 적립금이 있음
@@ -3092,6 +3245,8 @@ Cookie: HG_SESSION={sessionToken}
 - `GET /api/v1/me/bookings` — 회원 예약 목록
 - `GET /api/v1/me/bookings/page?cursor={cursor}&size=20` — 회원 예약 커서 페이지
 - `GET /api/v1/me/bookings/{id}` — 회원 예약 상세
+- `PATCH /api/v1/me/bookings/{id}/reschedule` — 본인 예약을 `newSlotId`로 지정한 회차로 변경한다. 성공 시 `200 OK`와 변경된 예약 요약(`MyBookingSummary`)을 반환한다.
+- `DELETE /api/v1/me/bookings/{id}` — 본인 예약 전체를 취소한다. 성공 시 `200 OK`와 취소 결과(`CancelResponse`)를 반환한다. 예약 취소 상태와 환불 진행 상태는 각각 `status`와 `refund`로 확인한다.
 - `PATCH /api/v1/me/bookings/{id}/participants` — 예약 인원 부분취소
 - `GET /api/v1/me/vacancy-alerts` — 회원의 대기 신청과 빈자리 발생 내역
 - `GET /api/v1/me/orders` — 회원 주문 목록
@@ -3188,9 +3343,9 @@ Cookie: HG_SESSION={sessionToken}
 ```
 
 - 성공: `201 Created`
-- 에러:
+- 오류:
   - `401 UNAUTHORIZED` — 회원 세션 없음
-  - `404 NOT_FOUND` — 상품 미존재
+  - `404 NOT_FOUND` — 상품 없음
 - 정책:
   - 작성 주체는 회원(User)만 허용한다.
   - `title`은 공백이 아닌 200자 이하, `content`는 공백이 아닌 16,000자 이하로 제한한다.
@@ -3221,7 +3376,7 @@ Cookie: HG_SESSION={sessionToken}
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `401 UNAUTHORIZED` — 회원 세션 없음
   - `404 NOT_FOUND` — Q&A가 없거나 URL의 상품·현재 회원 소유와 일치하지 않음
 - 정책:
@@ -3244,7 +3399,7 @@ Cookie: HG_SESSION={sessionToken}
 ```
 
 - 성공: 생성 `201 Created`, 조회 `200 OK`
-- 에러:
+- 오류:
   - `401 UNAUTHORIZED` — 회원 세션 없음
 - 정책:
   - 문의 작성/조회는 본인 리소스로만 제한한다.
@@ -3287,9 +3442,9 @@ Cookie: HG_SESSION={sessionToken}
   - `expectedCustomerId`, 각 항목의 `productId`, `qty`는 필수다. 직접입력이 없으면 `textInputs`를 생략하거나 빈 배열로 보낸다.
   - `items`는 1~100건이다.
   - 응답: `204 No Content`
-  - 로그인 직전의 비회원 장바구니를 한 번에 합친다. 같은 회원과 멱등키의 재요청은 수량을 다시 더하지 않는다.
+  - 로그인 직전의 비회원 장바구니를 한 번에 합친다. 같은 회원과 멱등 키의 재요청은 수량을 다시 더하지 않는다.
   - `expectedCustomerId`가 현재 인증된 회원과 다르면 세션 전환 경합으로 보고 `409 CONFLICT`로 거절한다. 클라이언트는 요청 전·후의 세션 스냅샷도 함께 확인해 이전 회원의 병합 결과를 현재 화면에 적용하지 않는다.
-  - 같은 회원과 멱등키로 다른 상품·수량을 보내면 `409 CONFLICT`로 거절한다.
+  - 같은 회원과 멱등 키로 다른 상품·수량을 보내면 `409 CONFLICT`로 거절한다.
 - `PUT /api/v1/me/cart/items/{cartItemId}`
   - 요청: `{ "qty": 3 }`
   - `qty`는 필수다.
@@ -3305,13 +3460,13 @@ Cookie: HG_SESSION={sessionToken}
 - 장바구니는 회원 전용이며 `상품 + variant + 정규화된 직접입력값` 단위로 중복 없이 관리한다. 같은 SKU라도 각인 문구가 다르면 별도 `cartItemId`를 가진다.
 - 같은 회원의 모든 장바구니 변경은 소유자 잠금을 먼저 획득한다. 최초 추가가 동시에 실행돼 기존 항목 행이 아직 없어도 한 행에 수량을 합산한다.
 - 추가·수정·병합 수량은 SKU별 1~99개다. 직접입력값이 달라 행이 여러 개여도 같은 SKU 수량을 합산하며, 변경 후 합계가 현재 재고를 넘으면 `409 INVENTORY_NOT_ENOUGH`로 거절한다. 이 검증은 재고를 예약하지 않으므로 결제 prepare·confirm에서도 재검증한다.
-- 비회원 장바구니 병합의 멱등키 기록과 회원 장바구니 수량 변경은 같은 DB 트랜잭션으로 처리한다.
+- 비회원 장바구니 병합의 멱등 키 기록과 회원 장바구니 수량 변경은 같은 DB 트랜잭션으로 처리한다.
 - 장바구니 병합 멱등 응답은 요청 생성 후 7일간 보장한다. 클라이언트는 이 기간을 넘겨 같은 키를 재사용하지 않으며 서버는 보존 배치에서 오래된 기록을 정리한다.
 - 비회원 장바구니 화면은 로컬 항목의 `productId`·variant·직접입력값과 최신 공개 상품 상세를 조립해 상품명·옵션·단가·소계·구매 가능 여부를 표시한다. 서로 다른 직접입력 문구는 각각 수량 변경·삭제하고, 주문은 로그인 후 병합이 완료된 회원 장바구니에서 진행한다.
 - 비회원 추가·수량 증가는 공개 상품의 `stockQuantity` 또는 선택한 `variants[].quantity`와 같은 SKU 합산 99개 한도를 저장 직전에 확인한다. 재고 감소로 초과한 항목은 수량 조정을 안내하며 감소·삭제는 허용한다.
 - 회원 수량 감소·유지는 소유권과 수량 범위만 확인하며 현재 판매 옵션·재고 검증은 증가에 적용한다. 관리자가 옵션 표시 순서를 바꿔도 동일 각인은 기존 행에 합산한다. V163 이전 중복 행은 ID·수량을 보존하고 이후 추가·병합은 입력이 같은 최소 ID 행을 사용한다.
-- 상품 상세의 회원 다건 담기도 `/api/v1/me/cart/merge`를 사용한다. 선택한 모든 항목을 한 요청으로 전송하고 결과가 불명확한 재시도에는 같은 멱등키를 사용한다. 비회원은 한 번의 로컬 장바구니 잠금·저장으로 반영한다.
-- 클라이언트는 병합 응답을 확인할 때까지 회원·멱등키·상품 스냅샷을 바꾸지 않는다. 로컬 항목은 요청 당시 계보를 함께 보존하고 성공 후 같은 계보의 스냅샷 수량만 차감한다. 도중에 추가된 수량은 새 멱등키로 이어서 병합하며, 로그아웃 뒤 상품을 삭제하고 다시 담아 새 계보가 된 수량은 이전 계정의 늦은 성공 응답이 차감하지 않는다. 계보 식별자는 브라우저 내부 값이며 API 요청에는 보내지 않는다.
+- 상품 상세의 회원 다건 담기도 `/api/v1/me/cart/merge`를 사용한다. 선택한 모든 항목을 한 요청으로 전송하고 결과가 불명확한 재시도에는 같은 멱등 키를 사용한다. 비회원은 한 번의 로컬 장바구니 잠금·저장으로 반영한다.
+- 클라이언트는 병합 응답을 확인할 때까지 회원·멱등 키·상품 스냅샷을 바꾸지 않는다. 로컬 항목은 요청 당시 계보를 함께 보존하고 성공 후 같은 계보의 스냅샷 수량만 차감한다. 도중에 추가된 수량은 새 멱등 키로 이어서 병합하며, 로그아웃 뒤 상품을 삭제하고 다시 담아 새 계보가 된 수량은 이전 계정의 늦은 성공 응답이 차감하지 않는다. 계보 식별자는 브라우저 내부 값이며 API 요청에는 보내지 않는다.
 - 같은 브라우저의 여러 탭은 비회원 장바구니 추가·수량 변경·삭제와 병합의 최신 로컬 조회부터 성공분 제거까지를 같은 탭 간 잠금으로 직렬화한다. 한 탭의 로컬 변경은 다른 탭에도 반영하며, 병합 응답 뒤 보류 요청이 이미 정리됐더라도 응답을 받은 탭은 자신이 전송한 계보 스냅샷을 제거한다.
 - 상품이 `ACTIVE`가 아니거나 같은 SKU의 장바구니 합산 수량보다 재고가 적으면 관련 항목을 모두 `available=false`로 표시한다. `totalAmount`는 `available=true`인 행의 소계 합계다. 선택 ID를 생략한 기존 checkout은 이 기준으로 구매 가능한 항목만 주문으로 전환한다.
 - `availableQuantity`는 필수·non-null인 0 이상의 정수이며 현재 판매 가능한 상품·옵션 조합의 수량이다. 판매 중지·변경된 옵션·재고 없음은 0이다. 선택 구매 화면은 `available` 대신 각 행 수량과 `availableQuantity`로 선택 가능 여부를 판단하고, 선택한 SKU별 합계를 다시 비교한다. 선택 금액은 선택된 행의 `subtotal` 합계로 계산한다.
@@ -3369,7 +3524,7 @@ Cookie: HG_SESSION={sessionToken}
 - 알림 팝오버는 모바일 화면 폭을 넘지 않으며 trigger의 펼침 상태·연결 대상을 노출하고 Escape로 닫은 뒤 trigger로 포커스를 돌린다.
 - 발송 완료, 발송 조건을 충족하지 않아 발송 없이 종료된 `OBSOLETE` 리마인드와 최종 실패 outbox는 각각 `processed_at`부터 180일 뒤 채널 감사 로그와 함께 보존 배치에서 삭제한다. 재시도 가능한 `PENDING`과 실행 중인 `PROCESSING` outbox는 이 정책으로 삭제하지 않는다.
 
-### 2.13 공개 Product Q&A API
+### 2.13 공개 상품 문의 API
 #### 2.13.1 상품 Q&A 목록 조회
 
 ```http
@@ -3394,9 +3549,9 @@ GET /api/v1/products/{productId}/qna/{id}
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `403 FORBIDDEN` — 비밀글 공개 상세 조회
-  - `404 NOT_FOUND` — Q&A 미존재 또는 URL의 상품에 속하지 않음
+  - `404 NOT_FOUND` — Q&A 없음 또는 URL의 상품에 속하지 않음
 - 정책:
   - `secret=false`인 일반글의 제목·본문·답변을 비밀번호 없이 반환한다.
   - `secret=true`인 비밀글은 이 경로에서 상세를 반환하지 않는다. 작성자는 회원 상세 API를 사용한다.
@@ -3415,7 +3570,7 @@ GET /api/v1/products/{productId}/qna/{id}
 - 답변 작성 시 `replyContent`, `repliedAt`, `repliedBy`를 기록한다.
 - `replyContent`는 공백이 아닌 16,000자 이하로 제한한다.
 - 이미 답변이 있는 글에 재답변을 시도하면 `409 CONFLICT`로 거절하고 기존 답변과 알림 outbox를 변경하지 않는다.
-- 답변 저장과 `PRODUCT_QNA_ANSWERED` 회원 알림 outbox insert를 같은 트랜잭션으로 처리한다. 멱등키는 회원·이벤트·`PRODUCT_QNA`·Q&A ID 조합이다.
+- 답변 저장과 `PRODUCT_QNA_ANSWERED` 회원 알림 outbox insert를 같은 트랜잭션으로 처리한다. 멱등 키는 회원·이벤트·`PRODUCT_QNA`·Q&A ID 조합이다.
 - 관리자 화면은 답변 성공 뒤 관리자 목록뿐 아니라 같은 상품의 공개·회원 Q&A 목록과 상세 캐시를 상품 접두사로 함께 무효화한다.
 
 #### 2.14.2 관리자 1:1 문의 조회/답변
@@ -3429,7 +3584,7 @@ GET /api/v1/products/{productId}/qna/{id}
 - 목록 응답은 `{content, nextCursor, hasMore}`이고 `size` 범위는 1~100이다.
 - `replyContent`는 공백이 아닌 16,000자 이하로 제한한다.
 - 이미 답변이 있는 문의에 재답변을 시도하면 `409 CONFLICT`로 거절하고 기존 답변과 알림 outbox를 변경하지 않는다.
-- 답변 저장과 `INQUIRY_ANSWERED` 회원 알림 outbox insert를 같은 트랜잭션으로 처리한다. 외부 Alimtalk/SMS 발송은 커밋 뒤 실행하며 같은 문의의 중복 발송 요청은 멱등키로 합친다.
+- 답변 저장과 `INQUIRY_ANSWERED` 회원 알림 outbox insert를 같은 트랜잭션으로 처리한다. 외부 Alimtalk/SMS 발송은 커밋 뒤 실행하며 같은 문의의 중복 발송 요청은 멱등 키로 합친다.
 
 #### 2.14.3 상품·클래스 후기 API
 
@@ -3523,7 +3678,7 @@ GET /api/v1/products/{productId}/qna/{id}
 - 상품 후기는 현재 회원 소유 주문 품목의 주문이 `DELIVERED`, `PICKED_UP`, `COMPLETED`일 때만 `201 Created`다.
 - 클래스 후기는 현재 회원 소유 예약이 `COMPLETED`일 때만 `201 Created`다.
 - 다른 회원의 작성 근거나 후기는 `404 NOT_FOUND`, 미완료 근거는 `422 REVIEW_NOT_ALLOWED`다.
-- 주문·예약별 내 후기 조회도 먼저 현재 회원 소유를 확인한다. 본인 원천에 후기가 없을 때만 빈 배열을 반환하고, 타인·미존재 원천은 `404 NOT_FOUND`다.
+- 주문·예약별 내 후기 조회도 먼저 현재 회원 소유를 확인한다. 본인의 주문·예약에 후기가 없을 때만 빈 배열을 반환하고, 주문·예약이 없거나 다른 회원 소유이면 `404 NOT_FOUND`다.
 - 작성 상태는 `AVAILABLE`, `REVIEW_EXISTS`, `RECREATION_BLOCKED`, `NOT_REVIEWABLE`이다. 화면은 이 서버 값으로 작성 폼 노출을 결정한다.
 - 작성 기회는 실제 배송·픽업·예약 완료 시각의 역순으로 정렬하고, `(completedAt,targetType,sourceId)`를 포함한 opaque cursor와 `content`, `nextCursor`, `hasMore`를 반환한다. 예전 이용 내역도 페이지를 계속 열어 누락 없이 조회할 수 있다.
 - 같은 주문 품목·예약에 활성 후기가 있으면 `409 REVIEW_ALREADY_EXISTS`다. 한 번이라도 숨겨졌던 후기를 삭제한 원천은 `409 REVIEW_RECREATION_BLOCKED`다.
@@ -3607,10 +3762,10 @@ Content-Type: application/json
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — payload context와 `context` 필드 불일치, 항목 누락, 상품별 수량 1~99 범위 위반, 주문 금액 안전 정수 범위 초과 또는 overflow, 회원/비회원 정보 불일치 등
   - `400 PHONE_VERIFICATION_FAILED` — 비회원 전화번호와 인증 코드가 일치하지 않거나, 코드가 만료·소모됨
-  - `404 NOT_FOUND` — 상품/슬롯 미존재
+  - `404 NOT_FOUND` — 상품/슬롯 없음
   - `409 CART_SNAPSHOT_CHANGED` — 장바구니 결제의 `expectedCartVersion`이 현재 장바구니와 다름
   - `409 CONFLICT` — 이미 예약·사용된 쿠폰, 중복 쿠폰 발급 또는 동시 혜택 변경 충돌
   - `422 CHANGE_NOT_ALLOWED` — 만료·비활성·최소 주문 금액 미달 등 현재 주문에 적용할 수 없는 쿠폰
@@ -3758,9 +3913,9 @@ Content-Type: application/json
 ```
 
 - 성공: `200 OK`
-- 에러:
+- 오류:
   - `400 INVALID_INPUT` — prepare 시점 amount와 불일치, payload 인증 정보 불일치
-  - `404 NOT_FOUND` — `payment_attempt` 미존재 또는 prepare 소유권 불일치
+  - `404 NOT_FOUND` — `payment_attempt` 없음 또는 prepare 소유권 불일치
   - `409 INVENTORY_NOT_ENOUGH` — 결제 직전 재고 부족
   - `409 CAPACITY_EXCEEDED` — 결제 직전 슬롯 정원 초과
   - `409 DUPLICATE_BOOKING` — 동일 전화번호 + 동일 슬롯에 활성 예약 중복
@@ -3778,7 +3933,7 @@ Content-Type: application/json
   - 서버는 `PENDING/RETRYABLE -> PROCESSING`을 새 processing token과 함께 짧은 트랜잭션으로 선점한 뒤 DB 트랜잭션 밖에서 PG `confirm`을 호출한다. stale 재선점 뒤 이전 token의 실패 결과는 상태에 반영하지 않지만, 늦게 도착한 PG 성공은 같은 요청임을 재검증한 뒤 `APPROVED`로 변경한다.
   - Toss `Idempotency-Key`는 prepare에서 생성한 `orderId`를 사용하며 같은 결제 재시도에서 변경하지 않는다.
   - 브라우저 기본 결제는 Toss `CARD` 통합창이며, 네이버페이·카카오페이를 선택하면 같은 SDK의 해당 간편결제 자체창을 연다. 이 선택은 prepare/confirm 요청 계약을 바꾸지 않는다. 예약의 최종 `paymentMethod`는 prepare 화면값이 아니라 PG 승인·조회 응답의 실제 `method`로 저장한다.
-  - Toss 승인 응답의 `paymentKey`, `orderId`는 confirm 요청값과 모두 같아야 한다. 다르면 성공으로 저장하지 않고 같은 멱등키로 재확인 가능한 실패로 처리한다.
+  - Toss 승인 응답의 `paymentKey`, `orderId`는 confirm 요청값과 모두 같아야 한다. 다르면 성공으로 저장하지 않고 같은 멱등 키로 재확인 가능한 실패로 처리한다.
   - PG 성공은 별도 트랜잭션으로 `APPROVED`에 저장하고, 이후 도메인 저장과 `CONFIRMED` 전이는 한 트랜잭션으로 처리한다.
   - 비회원 주문·예약 fulfillment는 내부 proof의 HMAC을 현재 또는 이전 게스트 토큰 키로 검증하고, proof의 context·orderId·정규화 전화번호가 현재 `PaymentAttempt` 및 저장 payload와 모두 일치할 때만 Guest와 도메인을 생성한다. 원 인증 코드가 prepare 뒤 만료되어도 이미 소비된 결제 귀속 증거는 해당 결제 시도에서 유효하다.
   - 이미 `CONFIRMED`인 결제를 같은 인증 주체·금액·paymentKey로 재호출하면 PG와 도메인 생성을 반복하지 않고 최초 `context`, `domainId`, `accessToken`을 그대로 반환한다.
@@ -3787,7 +3942,7 @@ Content-Type: application/json
   - 결제창 인증 취소·실패 후 구매 화면 복귀는 고객 세션 귀속 `hg_payment_return_hint`의 `returnPath`, prepare에서 받은 `orderId`를 사용한다. 콜백에 주문번호가 없어도 저장된 ID로 결제 종료 후 복귀한다. 종료 실패 시 화면에 머물러 현재 상태를 조회하며 조회 자격은 보존한다. SDK가 오류를 반환해도 같은 종료를 시도한다. 로그인 복귀와 같은 내부 주소 확인을 사용하며 고객 세션이 다르거나 저장 정보가 없으면 복귀 버튼을 표시하지 않는다. 결제 준비·승인 API는 자동 호출하지 않는다.
   - PG 최종 거절은 `FAILED`, 타임아웃·서킷 오픈 같은 일시 실패는 `RETRYABLE`로 저장한다. `FAILED`로 종결된 결제의 동일 confirm 재호출은 PG를 다시 호출하지 않고 저장된 실패 사유의 `502 PAYMENT_FAILED`를 반환한다.
   - PG 승인 후 도메인 저장이 실패하면 `paymentAttemptId` 기반 보상 환불을 요청하고 기존 환불 자동·수동 복구 경로로 처리한다. amount=0 내부 승인 실패는 외부 결제가 없으므로 보상 환불을 만들지 않는다.
-  - PG 승인 상태 또는 보상 환불 요청 저장까지 실패해 `PROCESSING`·`RETRYABLE`·`APPROVED`가 1분 이상 남으면, 서버 배치가 매분 최대 10건을 자동 재개한다. `PROCESSING/RETRYABLE`은 저장된 요청과 같은 `orderId` 멱등키로 PG confirm을 재확인하고, `APPROVED`는 PG 호출 없이 fulfillment를 재개한다. 마지막 복구 시각을 저장해 건별 1분 backoff와 후보 순환을 적용한다. 생성 후 14일이 지난 유료 미확정 PG 호출은 자동·사용자 재승인 모두 막고 `RECONCILIATION_REQUIRED`로 격리하며, PG를 호출하지 않는 0원 결제는 기간과 무관하게 내부 처리를 재개한다. 내부 복구는 저장 payload의 결제 주체를 사용하는 전용 명령으로만 인증 검증을 우회한다. 공개 confirm은 회원 세션 소유자 또는 비회원 `X-Payment-Status-Token`이 prepare 소유권과 일치해야 한다.
+  - PG 승인 상태 또는 보상 환불 요청 저장까지 실패해 `PROCESSING`·`RETRYABLE`·`APPROVED`가 1분 이상 남으면, 서버 배치가 매분 최대 10건을 자동 재개한다. `PROCESSING/RETRYABLE`은 저장된 요청과 같은 `orderId` 멱등 키로 PG confirm을 재확인하고, `APPROVED`는 PG 호출 없이 fulfillment를 재개한다. 마지막 복구 시각을 저장해 건별 1분 backoff와 후보 순환을 적용한다. 생성 후 14일이 지난 유료 미확정 PG 호출은 자동·사용자 재승인 모두 막고 `RECONCILIATION_REQUIRED`로 격리하며, PG를 호출하지 않는 0원 결제는 기간과 무관하게 내부 처리를 재개한다. 내부 복구는 저장 payload의 결제 주체를 사용하는 전용 명령으로만 인증 검증을 우회한다. 공개 confirm은 회원 세션 소유자 또는 비회원 `X-Payment-Status-Token`이 prepare 소유권과 일치해야 한다.
   - confirm 요청 `paymentKey`는 `payment_attempt.payment_key`, PG 승인 응답의 `paymentKey`는 `payment_attempt.confirmed_payment_key`와 생성된 도메인 레코드의 `payment_key`에 저장한다. 이후 환불은 승인 응답의 `paymentKey`를 PG cancel 호출의 원결제 식별자로 사용한다.
   - 환불 이력은 원결제 식별자인 Toss `paymentKey`를 `refunds.payment_key`, 환불 거래 식별자인 Toss cancel `transactionKey`를 `refunds.refund_transaction_key`에 분리해 저장한다. PG port의 성공 결과와 도메인의 `SUCCEEDED` 전이는 공백이 아닌 `transactionKey`를 필수로 검증하고, 잘못된 성공 응답은 성공으로 저장하지 않고 대사 대상으로 격리한다. 자동·수동 재처리는 `refunds.payment_key`와 최초 `idempotency_key`를 다시 사용한다.
   - 비회원 경로의 `accessToken`은 HMAC-SHA256 서명과 기본 30일 만료 시각을 포함한다. 주문·예약에는 서명 토큰 전체의 SHA-256 해시만 저장하며, 서명 없는 토큰은 허용하지 않는다. 응답 유실 뒤 동일 confirm 재호출을 위해 원문 토큰은 `payment_attempt`에 AES-GCM 암호문으로 저장한다. 재호출 시에도 토큰 서명·만료와 현재 주문·예약의 비회원 소유권·저장 해시를 다시 확인한다. 이미 회원에게 귀속됐거나 토큰이 교체·만료된 경우 `accessToken=null`, `accessRecoveryRequired=true`를 반환한다. 회원 경로는 두 값이 각각 `null`, `false`다.
@@ -3820,7 +3975,7 @@ X-Payment-Status-Token: {prepareStatusToken}      # 비회원
 
 - 회원은 prepare 당시 저장한 `owner_user_id`와 현재 세션 사용자 ID가 같아야 한다.
 - 비회원은 prepare 응답 또는 SMS 결제 상태 복구에서 받은 서명 토큰을 헤더로 보내며, 서명·만료 검증 뒤 토큰 전체 해시가 저장값과 같아야 한다. `orderId`만으로는 조회하지 않는다.
-- 결제 미존재와 소유권 불일치는 모두 `404 NOT_FOUND`로 응답해 결제 존재 여부를 노출하지 않는다.
+- 결제 내역이 없거나 소유자가 다르면 `404 NOT_FOUND`로 응답해 결제 존재 여부를 노출하지 않는다.
 - 고객 상태는 `READY`, `CONFIRMING`, `RETRYABLE`, `COMPLETED`, `FAILED`, `REVIEW_REQUIRED`, `REFUNDING`, `REFUNDED`, `SUPPORT_REQUIRED`, `EXPIRED`다.
 - `COMPLETED`만 `domainId`를 반환한다. 비회원 완료 결제는 응답 유실 복구를 위해 현재 주문·예약의 비회원 소유권과 저장 해시까지 일치하는 유효한 `accessToken`만 반환한다. 토큰을 안전하게 복원할 수 없으면 `accessRecoveryRequired=true`로 휴대폰 인증 복구가 필요함을 알린다.
 - PG 승인 시 저장한 영수증 URL이 있으면 `receiptUrl`을 반환한다. 결제 소유권 검증에 성공한 고객만 조회할 수 있으며 URL을 서버에서 재구성하지 않는다.
@@ -3836,7 +3991,7 @@ X-Payment-Status-Token: {prepareStatusToken}      # 비회원
 ```
 
 - `operationId`: `abandonPayment`, 요청 본문 없음, 성공 `204 No Content`.
-- 결제 상태 조회와 같은 소유권 검증을 적용한다. 미존재·다른 소유자는 `404 NOT_FOUND`다.
+- 결제 상태 조회와 같은 소유권 검증을 적용한다. 결제 내역이 없거나 소유자가 다르면 `404 NOT_FOUND`다.
 - confirm과 같은 결제 행 잠금 아래 `PENDING`만 `CANCELED`로 종료하고 payload 제거와 쿠폰·적립금 예약 해제를 한 트랜잭션으로 처리한다. PG 승인·환불은 호출하지 않는다.
 - 이미 `CANCELED`이면 `204`를 재응답한다. 나머지 상태는 `409 CONFLICT`로 변경 없이 거절한다.
 - 종료한 결제의 confirm은 기존 `410 PAYMENT_ATTEMPT_EXPIRED`, 상태 조회는 `EXPIRED`를 사용한다. 고객 화면은 만료·직접 종료를 함께 뜻하는 ‘결제 준비가 종료되었습니다’로 안내한다.
@@ -3873,7 +4028,7 @@ Content-Type: application/json
 - SMS 인증 코드를 검증·소모한 뒤 같은 휴대폰 소유의 생성 30일 이내 최종 결제와 미종결 결제를 함께 복구한다. `orderId`를 요청에 요구하지 않으므로 브라우저 탭 저장소 전체 유실도 복구할 수 있다.
 - 서버는 대상 결제를 ID 순서로 잠그고 공통 새 `statusToken` 해시로 교체한다. 응답 뒤에는 이전 prepare·복구 토큰이 모두 즉시 무효다.
 - `expiresAt`은 공통 토큰 자체의 만료 시각이다. 개별 최종 결제는 생성 30일 보존 경계가 먼저 오면 해당 행의 조회 토큰 해시가 제거되어 더 일찍 조회가 끝날 수 있다.
-- 결제 미존재와 휴대폰 소유 불일치는 모두 `404 NOT_FOUND`로 응답하며, SMS 코드는 두 경우 모두 먼저 소모한다.
+- 결제 내역이 없거나 휴대폰 번호가 일치하지 않으면 `404 NOT_FOUND`로 응답하며, SMS 코드는 두 경우 모두 먼저 소모한다.
 - `payments[].status`는 고객 결제 상태 조회와 같은 enum을 사용한다. 실패 원인, PG 식별자와 환불 내부 ID는 반환하지 않는다.
 - IP·휴대폰별 복구 처리율 제한을 적용하고 성공 응답은 `Cache-Control: no-store`로 반환한다.
 
@@ -3986,7 +4141,7 @@ Content-Type: application/json
 - 복구 토큰 기본 수명은 24시간이다. 복구한 모든 대상에 같은 `X-Access-Token`을 사용하며 교체 직후 이전 토큰은 무효다.
 - 응답의 `accessToken`, `expiresAt`은 항상 존재한다. 응답에는 주문·예약 목록을 넣지 않는다.
 - 복구 이력은 같은 토큰을 `X-Access-Token`으로 보내 `GET /api/v1/guest-records/recovery/orders?cursor={cursor}&size=20`와 `GET /api/v1/guest-records/recovery/bookings?cursor={cursor}&size=20`에서 `{content,nextCursor,hasMore}`로 조회한다. `size`는 1~100이고 `(createdAt,id)` 내림차순 커서를 사용한다.
-- 토큰 교체는 주문·예약 엔티티를 전부 로드하지 않고 guest ID 기준 bulk update로 수행하며 낙관적 락 버전도 함께 증가시킨다. 하나의 복구 토큰은 같은 비회원의 여러 이력에 공유되므로 DB는 토큰을 UNIQUE로 제한하지 않고 `(access_token,created_at,id)` 조회 인덱스를 둔다.
+- 토큰 교체는 주문·예약 엔티티를 전부 로드하지 않고 guest ID 기준 bulk update로 수행하며 낙관적 잠금 버전도 함께 증가시킨다. 하나의 복구 토큰은 같은 비회원의 여러 이력에 공유되므로 DB는 토큰을 UNIQUE로 제한하지 않고 `(access_token,created_at,id)` 조회 인덱스를 둔다.
 - 프론트는 복구 결과와 토큰을 만료 시각까지만 현재 브라우저 탭의 `sessionStorage`에 보관하고 현재 고객 세션 경계에 결합한다. 저장 도중 로그인·로그아웃·계정 전환으로 경계가 바뀌면 방금 저장한 값과 일치할 때만 compare-and-delete로 제거하며 메모리의 복구 화면도 폐기한다. 주문·예약 ID는 URL 쿼리로 전달하고 토큰은 URL에 넣지 않아, 같은 고객 세션의 목록 이동과 새로고침 뒤에만 복구 세션을 이어간다.
 - 같은 전화번호의 비회원이 없어도 존재 여부 오류 대신 새 토큰을 반환하고, 커서 API는 빈 목록을 반환한다.
 - IP와 전화번호별 처리율 제한은 Redis 장애 시 fail-closed로 동작한다.
@@ -4045,13 +4200,12 @@ file={JPEG|PNG|WebP binary}
 
 ```json
 {
-  "fileName": "21ad89d4-73ca-43af-a11e-d7953851acb0.jpg",
   "url": "/api/v1/media/images/21ad89d4-73ca-43af-a11e-d7953851acb0.jpg"
 }
 ```
 
 - 비어 있지 않은 JPEG, PNG, WebP 파일만 허용하며 요청 MIME과 파일 시그니처를 함께 확인한다. 파일 상한은 5MiB다.
-- UUID 파일명으로 원자 저장하고 상품·클래스 `imageUrl`에는 반환된 경로를 사용한다.
+- 서버는 UUID로 파일명을 정하고 응답에 `url`만 반환한다. 상품·클래스의 `imageUrl`에 이 경로를 그대로 사용한다.
 - `GET /api/v1/admin/media/images/{fileName}`은 계정 기반 Bearer 관리자 인증 뒤 업로드 직후 아직 참조되지 않은 파일과 비활성·미게시 자산의 파일을 미리보기 위해 실제 이미지 MIME으로 반환한다. local API key는 후기 사진 보호 경계를 우회하지 못하게 `403 FORBIDDEN`이고, 응답은 `Cache-Control: no-store`다.
 - `GET /api/v1/media/images/{fileName}`은 현재 `ACTIVE` 상품·클래스, 게시 상태이고 종료 전인 이벤트 또는 공개 후기에서 참조하는 파일만 인증 없이 실제 이미지 MIME으로 반환한다. 기존 로컬 저장값에 query나 fragment가 남아 있어도 URI path가 같으면 같은 공개 참조로 인정한다. 참조가 없거나 비활성 상품·클래스, 미게시·종료 이벤트, 숨김·삭제 후기, 보존 증거에만 남은 파일은 `404 NOT_FOUND`이며 응답은 `Cache-Control: no-store`다.
 - 허용된 UUID 파일명 형식이 아니거나 파일이 없으면 `404 NOT_FOUND`다.
@@ -4162,9 +4316,9 @@ file={JPEG|PNG|WebP binary}
 
 ---
 
-## 3. API 에러 계약
+## 3. API 오류 처리 규칙
 
-### 3.1 에러 응답 포맷
+### 3.1 오류 응답 포맷
 
 ```json
 {
@@ -4179,9 +4333,9 @@ file={JPEG|PNG|WebP binary}
   내려주고, 없거나 형식이 안전하지 않으면 `RequestIdFilter`가 새 UUID를 생성한다.
   배치 실행 오류는 `batch-*` 형식 `requestId`를 사용한다.
 
-### 3.2 HTTP 상태코드 × 에러 코드 목록
+### 3.2 HTTP 상태 코드 × 오류 코드 목록
 
-| HTTP | 에러 코드 | 발생 상황 |
+| HTTP | 오류 코드 | 발생 상황 |
 |------|----------|----------|
 | 400 | `INVALID_INPUT` | 요청 바디/파라미터 검증 실패 또는 요청 JSON 형식 오류 |
 | 400 | `PHONE_VERIFICATION_FAILED` | 인증 코드 불일치 또는 만료 |
@@ -4191,7 +4345,7 @@ file={JPEG|PNG|WebP binary}
 | 401 | `INVALID_CREDENTIALS` | 로그인 자격 증명 또는 현재 비밀번호 불일치 |
 | 403 | `FORBIDDEN` | 인증은 됐지만 요청 권한이 없거나 CSRF 토큰이 없거나 일치하지 않음 |
 | 403 | `REAUTHENTICATION_REQUIRED` | 민감한 계정 변경 전에 필요한 최근 본인 확인이 없거나 만료됨 |
-| 404 | `NOT_FOUND` | 주문·예약·이용권·상품 미존재 |
+| 404 | `NOT_FOUND` | 요청한 리소스 없음 |
 | 405 | `METHOD_NOT_ALLOWED` | 존재하는 경로에 허용되지 않은 HTTP 메서드 요청 |
 | 406 | `NOT_ACCEPTABLE` | 요청한 응답 미디어 타입을 제공할 수 없음 |
 | 409 | `ALREADY_REFUNDED` | 이미 환불된 주문에 승인·거절 시도 |
@@ -4199,7 +4353,7 @@ file={JPEG|PNG|WebP binary}
 | 409 | `CAPACITY_EXCEEDED` | 클래스별 슬롯 정원 초과 예약 시도 |
 | 409 | `DUPLICATE_BOOKING` | 동일 예약자 + 동일 슬롯 활성 예약 중복 |
 | 409 | `SLOT_NOT_AVAILABLE` | 비활성 슬롯 예약 시도 |
-| 409 | `BOOKING_CONFLICT` | 낙관적 락 충돌에 의한 동시 변경 요청 |
+| 409 | `BOOKING_CONFLICT` | 낙관적 잠금 충돌에 의한 동시 변경 요청 |
 | 409 | `CART_SNAPSHOT_CHANGED` | 장바구니 결제의 `expectedCartVersion`과 현재 장바구니 스냅샷이 다름 |
 | 409 | `PAYMENT_CONFIRM_IN_PROGRESS` | 동일 결제의 confirm 요청이 이미 처리 중 |
 | 409 | `PAYMENT_RECONCILIATION_REQUIRED` | PG 승인 여부가 불명확해 운영자 확인이 필요하며 새 결제를 시작하면 안 됨 |
@@ -4213,7 +4367,7 @@ file={JPEG|PNG|WebP binary}
 | 409 | `SMARTSTORE_DISABLED` | 스마트스토어 연동이 꺼진 환경에서 상품 연결·반영, 채널 주문, 문의, 상품 공지, 정산 회계 조회를 요청 |
 | 409 | `CONFLICT` | 주문 승인/픽업/배치, 문의·Q&A 중복 답변 등 현재 상태와 충돌하는 요청 |
 | 409 | `LOCAL_PASSWORD_NOT_SET` | 소셜 전용 회원이 현재 비밀번호 변경을 요청 |
-| 409 | `PHONE_ALREADY_IN_USE` | 회원가입 또는 휴대폰 변경 번호를 다른 회원이 이미 사용 중 |
+| 409 | `PHONE_ALREADY_IN_USE` | 가입하거나 번호를 변경할 때 입력한 휴대폰 번호를 다른 회원이 이미 사용 중 |
 | 409 | `EMAIL_ALREADY_EXISTS` | 회원가입·기준 이메일 등록 주소 중복 |
 | 410 | `PAYMENT_ATTEMPT_EXPIRED` | 결제 준비 후 30분 안에 confirm을 시작하지 않음 |
 | 410 | `PAYMENT_RESULT_RETENTION_EXPIRED` | 최종 결제 결과의 30일 재조회 보존 기간이 지남 |
@@ -4227,7 +4381,7 @@ file={JPEG|PNG|WebP binary}
 | 422 | `REWARD_BALANCE_INSUFFICIENT` | 주문에 요청한 적립금이 현재 사용 가능 잔액보다 큼 |
 | 422 | `CLASS_INACTIVE` | 비활성 클래스로 회차 조회 또는 예약·결제 시도 |
 | 422 | `PAYMENT_METHOD_NOT_ALLOWED` | 계좌이체(`BANK_TRANSFER`)로 예약금 결제 시도 |
-| 422 | `PHONE_VERIFICATION_REQUIRED` | 회원 휴대폰이 없거나 소유 확인이 완료되지 않아 결제를 시작할 수 없음 |
+| 422 | `PHONE_VERIFICATION_REQUIRED` | 휴대폰 인증이 필요한 결제·비회원 내역 연결·알림 신청 등을 진행할 수 없음 |
 | 422 | `PASSWORD_UNCHANGED` | 현재와 같은 비밀번호로 변경·재설정 시도 |
 | 422 | `POLICY_CONSENT_REQUIRED` | 현재 이용약관·개인정보처리방침 버전 동의가 없거나 일치하지 않음 |
 | 422 | `ACCOUNT_WITHDRAWAL_BLOCKED` | 미종결 결제 시도·주문·클레임·예약·예약 취소 후속 작업·환불, 사용 가능한 이용권, 예약 적립금 또는 적립금 부채가 있어 탈퇴할 수 없음 |
@@ -4244,12 +4398,12 @@ file={JPEG|PNG|WebP binary}
 | 503 | `SERVICE_UNAVAILABLE` | fail-closed 처리율 제한 저장소 장애 또는 인증 SMS·이메일 SMTP 등 필수 외부 작업을 시작·완료할 수 없음 |
 
 Spring MVC가 확정한 `Allow`, content negotiation 등 표준 응답 헤더는 위 `ErrorResponse` 형식으로
-본문을 바꿔도 보존한다. 이름과 업무 의미를 아는 DB 유일 제약만 해당 400/409 코드로 번역하며,
+본문을 바꿔도 보존한다. 이름과 업무 의미를 아는 DB 고유 제약만 해당 400/409 코드로 번역하며,
 알 수 없는 무결성 위반은 입력 오류로 추측하지 않고 원인을 기록한 `500 INTERNAL_ERROR`로 처리한다.
 
 ---
 
-문서 끝.
+## 4. 주문·재고·회원 기능별 API
 
 ### 배송지 수정
 
@@ -4288,7 +4442,7 @@ Spring MVC가 확정한 `Allow`, content negotiation 등 표준 응답 헤더는
 
 접수 본문: 필수 `organization`·`preferredSchedule`·`location`·`classInterest`(각 200자 이하), `contactName`(100자 이하), `phone`(국내 휴대폰), `headcount`(1~500); `email`·`message`는 누락/null 가능하며 추가 요청은 2000자 이하이다. 회원 ID와 출처는 본문으로 받지 않는다. 본인 이력과 관리자 목록은 연락처·메모를 제외한 요약이며 상세·상담 이력은 관리자에게만 반환한다.
 
-상태는 `RECEIVED`, `CONSULTING`, `CONFIRMED`, `CLOSED`, `CANCELED`, 출처는 `WEBSITE`, `EXTERNAL`이다. 접수→상담 중/종료, 상담 중→확정/종료, 확정→상담 중/종료, 종료→상담 중 전환과 같은 상태의 메모 추가를 허용한다. 버전·상태 충돌은 409, 잘못된 입력·커서는 400, 미존재 문의는 404다. 공개 접수는 동일 IP 5회/10분을 공유하고 초과 429, 제한 저장소 장애 503을 반환한다.
+상태는 `RECEIVED`, `CONSULTING`, `CONFIRMED`, `CLOSED`, `CANCELED`, 출처는 `WEBSITE`, `EXTERNAL`이다. 접수→상담 중/종료, 상담 중→확정/종료, 확정→상담 중/종료, 종료→상담 중 전환과 같은 상태의 메모 추가를 허용한다. 버전·상태 충돌은 409, 잘못된 입력·커서는 400, 존재하지 않는 문의는 404다. 공개 접수는 동일 IP 5회/10분을 공유하고 초과 429, 제한 저장소 장애 503을 반환한다.
 
 ### 회원 주문 목록 상품 검색
 
@@ -4298,15 +4452,15 @@ Spring MVC가 확정한 `Allow`, content negotiation 등 표준 응답 헤더는
 
 ### 회원 기본 배송지
 
-- `GET /api/v1/me/default-shipping-address`: `{version, shippingAddress}`. 미등록이면 `shippingAddress=null`, 최초 변경 번호는 0이다.
-- `PUT` 같은 경로: `{version, shippingAddress}`로 저장하고 204 반환. `DELETE` 같은 경로: 필수 쿼리 `version`으로 삭제하고 204 반환. 오래된 변경 번호는 409 `CONFLICT`. 저장·삭제마다 변경 번호를 증가시킨다.
+- `GET /api/v1/me/default-shipping-address`: `{version, shippingAddress}`. 미등록이면 `shippingAddress=null`, 최초 버전 번호는 0이다.
+- `PUT /api/v1/me/default-shipping-address`에 `{version, shippingAddress}`를 보내 저장한다. `DELETE /api/v1/me/default-shipping-address`는 쿼리 파라미터 `version`이 필수다. 두 요청 모두 성공하면 204를 반환한다. 오래된 버전 번호는 409 `CONFLICT`. 저장·삭제마다 버전 번호를 증가시킨다.
 - 회원 세션의 본인 주소만 접근한다. CSRF 보호를 유지하며 주소 형식은 주문 배송지와 동일하다.
 
 ### 단체 문의 다음 연락일
 
 - `PUT /api/v1/admin/group-inquiries/{id}/next-contact`: `{version, nextContactOn}`. 서울 기준 `YYYY-MM-DD`, 생략·null은 연락일 해제다. 관리자 상세 응답에 필수 nullable `nextContactOn`을 추가한다.
 - `GET /api/v1/admin/group-inquiries/follow-ups?cursor&size`: 오늘 또는 이전 연락일이 지정된 종료·고객 취소를 제외한 문의를 연락일·ID 오름차순 커서 페이지로 조회한다. 응답 `{content:[{id,organization,status,nextContactOn}],nextCursor,hasMore}`. 기본 20, 최대 100. 연락처와 상담 메모는 목록에 포함하지 않는다.
-- 종료한 상담은 연락일 지정을 400으로 거절하고 먼저 상담을 다시 열도록 안내한다. 오래된 변경 번호는 409. 기존 상담 상태·메모 수정 API는 유지한다.
+- 종료한 상담은 연락일 지정을 400으로 거절하고 먼저 상담을 다시 열도록 안내한다. 오래된 버전 번호는 409. 기존 상담 상태·메모 수정 API는 유지한다.
 
 ### 관리자 재입고 대기 현황
 
@@ -4315,7 +4469,7 @@ Spring MVC가 확정한 `Allow`, content negotiation 등 표준 응답 헤더는
 ### 회원 상품·클래스 찜
 
 - `GET /api/v1/me/favorites?type&cursor&size`: 본인 찜을 저장 시각·ID 최신순 커서 페이지로 조회한다. `type`은 선택 `PRODUCT`·`CLASS`, 기본 크기 20·최대 100. `{content:[{id,targetType,targetId,name,active,createdAt}],nextCursor,hasMore}`를 반환한다.
-- `GET /api/v1/me/favorites/{type}/{targetId}`: `{saved}`로 저장 여부를 조회한다. `PUT` 같은 경로는 저장, `DELETE`는 해제하고 모두 204를 반환한다. 중복 저장과 반복 해제는 한 번 수행한 결과를 유지한다.
+- `GET /api/v1/me/favorites/{type}/{targetId}`: `{saved}`로 저장 여부를 조회한다. `PUT /api/v1/me/favorites/{type}/{targetId}`로 저장하고 `DELETE /api/v1/me/favorites/{type}/{targetId}`로 해제한다. 둘 다 성공하면 204를 반환한다. 중복 저장과 반복 해제는 한 번 수행한 결과를 유지한다.
 - 현재 활성 상품·클래스만 신규 저장할 수 있다. 저장 이후 중지된 항목은 내 목록에 `active=false`로 표시하며 해제할 수 있다. 대상을 물리 삭제하면 찜도 함께 삭제된다.
 - 회원 세션과 CSRF 보호를 적용하고 요청 본문으로 다른 회원 ID를 받지 않는다. 찜은 전화번호 인증 없이 로그인 회원에게 제공한다.
 

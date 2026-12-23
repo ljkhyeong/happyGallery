@@ -2,11 +2,11 @@
 
 **날짜**: 2026-03-06  
 **최종 갱신**: 2026-08-08
-**상태**: Accepted
+**상태**: 채택
 
 ---
 
-## 컨텍스트
+## 배경
 
 무제한 API 호출은 애플리케이션, DB와 외부 PG 자원을 고갈시켜 정상 요청까지 지연시킨다. 인증 코드 발송, 로그인, 결제, 비밀번호 확인과 쓰기 API는 호출 비용이나 남용 위험이 특히 크다.
 
@@ -95,7 +95,7 @@ DB connection을 점유하지 않게 한다.
 ### 5. 초과 응답 계약을 통일한다
 
 - HTTP `429 TOO_MANY_REQUESTS`
-- 에러 코드 `TOO_MANY_REQUESTS`
+- 오류 코드 `TOO_MANY_REQUESTS`
 - `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining` 헤더
 - `Duration` 설정은 밀리초 정밀도로 Redis TTL에 전달하고 `Retry-After`만 올림한 초 단위 정수로 반환한다.
 - IP 제한은 필터가 직접 응답하고 subject 제한은 `GlobalExceptionHandler`가 같은 계약으로 응답한다.

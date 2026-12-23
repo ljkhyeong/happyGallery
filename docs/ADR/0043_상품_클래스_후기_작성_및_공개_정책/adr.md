@@ -1,7 +1,7 @@
 # ADR-0043: 상품·클래스 후기 작성 및 공개 정책
 
 **날짜**: 2026-08-08
-**상태**: Accepted (`ADR-0044`가 삭제·감사·상호작용 정책을 개정함)
+**상태**: 채택 (`ADR-0044`가 삭제·감사·상호작용 정책을 개정함)
 
 ## 배경
 
@@ -36,7 +36,7 @@
 - 입력 모양은 Bean Validation, 저장 불변식은 도메인 엔티티, 소유권과 거래 상태는 application 서비스가 검증한다.
 - 목록은 기존 `(createdAt,id)` 커서와 Spring Data projection을 사용한다.
 - 공개 작성자 이름은 기존 `MaskingUtil`을 사용한다.
-- Controller와 DTO를 기준으로 OpenAPI와 TypeScript client를 생성하며 생성 파일을 직접 편집하지 않는다.
+- Controller와 DTO를 기준으로 OpenAPI와 TypeScript 클라이언트를 생성하며 생성 파일을 직접 편집하지 않는다.
 
 ## 결과
 

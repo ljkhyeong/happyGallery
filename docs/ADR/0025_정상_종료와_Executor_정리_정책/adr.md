@@ -2,11 +2,11 @@
 
 **날짜**: 2026-03-19  
 **최종 갱신**: 2026-08-02
-**상태**: Accepted
+**상태**: 채택
 
 ---
 
-## 컨텍스트
+## 배경
 
 현재 애플리케이션은 다음과 같은 비동기/백그라운드 실행 경로를 가진다.
 
@@ -100,12 +100,12 @@ MDC 전용 `ContextRegistry`를 사용한다. `clearMissing(true)`로 요청 MDC
   `DurableSignalExecutorQueueHigh`, 최근 거절을 `DurableSignalExecutorRejected`로 알린다.
 
 `CallerRunsPolicy`는 커밋을 끝낸 요청 스레드가 외부 후속 처리를 대신 수행하게 해 응답 격리와 타임아웃을
-깨므로 사용하지 않는다. 반대로 PG·알림 transport용 timeout executor는 호출 시작 전 포화를
+깨므로 사용하지 않는다. 반대로 PG·알림 transport용 타임아웃 전용 실행기는 호출 시작 전 포화를
 상위 결과로 분류해야 하므로 아래의 `AbortPolicy`를 그대로 사용한다.
 
 ### 5. 외부 호출 timeout용 `ThreadPoolTaskExecutor`는 제한 큐와 빠른 정리를 사용한다
 
-`BoundedExecutorFactory`는 PG와 알림 채널 timeout executor에 공통으로 적용할 생성 설정을 관리한다.
+`BoundedExecutorFactory`는 PG와 알림 채널 타임아웃 전용 실행기에 공통으로 적용할 생성 설정을 관리한다.
 
 - Boot `ThreadPoolTaskExecutorBuilder` 기반 Spring bean lifecycle
 - core/max pool 크기가 같은 고정 thread pool
@@ -126,7 +126,7 @@ MDC 전용 `ContextRegistry`를 사용한다. `clearMissing(true)`로 요청 MDC
 3. 미종료 시 `shutdownNow()`
 4. `InterruptedException` 발생 시 interrupt 복구 후 `shutdownNow()`
 
-timeout executor는 업무 후처리용 `notificationExecutor`와 다르게, 진행 중 작업을 끝까지 보존하는 것보다 보호용 thread를 빨리 정리하는 쪽이 우선이다.
+타임아웃 전용 실행기는 업무 후처리용 `notificationExecutor`와 다르게, 진행 중 작업을 끝까지 보존하는 것보다 보호용 thread를 빨리 정리하는 쪽이 우선이다.
 
 이유:
 
@@ -143,8 +143,8 @@ timeout executor는 업무 후처리용 `notificationExecutor`와 다르게, 진
 | `notificationExecutor` | task completion 대기 | 30초 |
 | `refundExecutor` | task completion 대기, 미실행 건은 DB 복구 | 30초 |
 | Spring `taskScheduler` | 새 실행 거절·주기 작업 즉시 취소 | 대기 없음 |
-| PG timeout executor | 제한 큐, 빠른 정리 후 강제 종료 허용 | 2초 |
-| 알림 채널 timeout executor | 채널별 제한 큐, 빠른 정리 후 강제 종료 허용 | 2초 |
+| PG 타임아웃 전용 실행기 | 제한 큐, 빠른 정리 후 강제 종료 허용 | 2초 |
+| 알림 채널 타임아웃 전용 실행기 | 채널별 제한 큐, 빠른 정리 후 강제 종료 허용 | 2초 |
 
 모든 executor에 같은 종료 정책을 쓰지 않는다.
 종료 시 무엇을 보호해야 하는지에 따라 대기 시간을 다르게 둔다.
@@ -172,7 +172,7 @@ Redis 연결 종료 뒤 남아 shutdown을 지연하지 않게 한다.
 - `adapter-out-external/src/main/java/com/personal/happygallery/adapter/out/external/notification/NotificationResilienceConfig.java`
   - 채널별 알림 executor 설정과 빈 조립
 - `adapter-out-external/src/main/java/com/personal/happygallery/adapter/out/external/resilience/BoundedExecutorFactory.java`
-  - Boot builder 기반 timeout executor의 Spring 수명주기 구성
+  - Boot builder 기반 타임아웃 전용 실행기의 Spring 수명주기 구성
   - 제한 큐·daemon thread·즉시 거절·2초 종료·거절 메트릭과 추적 문맥 전파 공용화
   - 큐·pool·completed 표준 메트릭은 Spring Boot `TaskExecutorMetricsAutoConfiguration`이 빈 이름을 `name`
     태그로 삼아 등록하도록 소유권 분리
@@ -193,7 +193,7 @@ Redis 연결 종료 뒤 남아 shutdown을 지연하지 않게 한다.
 ### 단점
 
 - 30초를 넘는 알림 작업은 정상 종료를 보장하지 못한다.
-- PG timeout executor는 종료 시점 일부 작업을 포기할 수 있다.
+- PG 타임아웃 전용 실행기는 종료 시점 일부 작업을 포기할 수 있다.
 - 향후 비동기 작업 종류가 늘어나면 executor별 정책을 다시 분리해야 한다.
 
 ---

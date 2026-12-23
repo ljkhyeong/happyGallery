@@ -1,4 +1,4 @@
 interface:
-  display_name: HG GitHub Flows
-  short_description: happyGallery PR·CI 실패 분석·리뷰 대응·병합 절차
-  default_prompt: $happygallery-github-flows 스킬을 사용해 happyGallery PR·CI 작업을 진행해줘.
+  display_name: "HG · GitHub PR과 CI"
+  short_description: "PR 작성과 병합, GitHub Actions 실패 분석 및 리뷰 대응"
+  default_prompt: "$happygallery-github-flows 스킬로 대상 PR이나 실행 ID에서 검사 결과를 확인하고 실패 원인과 다음 조치를 정리해줘."

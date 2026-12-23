@@ -1,6 +1,6 @@
 ---
 name: happygallery-identity-flows
-description: happyGallery의 가입·로그인·Google/Naver OAuth·재인증·휴대폰 소유 확인·탈퇴를 변경할 때 사용한다. 인증 후 회원 데이터 API는 member 스킬을 사용한다.
+description: happyGallery에서 가입·로그인·OAuth·재인증·휴대폰 소유 확인·탈퇴를 변경할 때 사용한다. 인증 SMS 전달만 바꾸면 제외한다.
 ---
 
 # happyGallery 회원 인증·휴대폰 확인

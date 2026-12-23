@@ -1,0 +1,172 @@
+---
+- name: 백업 시각과 변경 로그 간격 검증
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -I
+      - "{{ playbook_dir }}/settings.py"
+    stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/../k3s/host-settings.yml') }}"
+  delegate_to: localhost
+  check_mode: false
+  changed_when: false
+  register: parsed
+
+- name: 변경 로그 도구 경로 확인
+  ansible.builtin.stat:
+    path: /opt/happygallery-ops/current/deploy/k3s/scripts/binlog_archive.py
+    get_checksum: false
+  register: published
+
+- name: 예약만 변경할 때 미설치 스크립트 실행 방지
+  ansible.builtin.stat:
+    path: "{{ state_dir }}/binlogs/binlog_archive.py"
+  register: local_archive
+  failed_when: not local_archive.stat.isreg | default(false)
+  when: "'schedule' in ansible_run_tags and not published.stat.isreg | default(false)"
+
+- name: 기존 예약과 비교하고 차이만 반영
+  vars:
+    settings: "{{ parsed.stdout | from_json }}"
+    timer: happygallery-daily-backup.timer
+    timer_dir: "/etc/systemd/system/{{ timer }}.d"
+    override: "{{ timer_dir }}/40-schedule.conf"
+    clock: "{{ settings.daily_backup_time }}:00 Asia/Seoul"
+    minute: "*/{{ settings.binlog_interval_minutes }}"
+    label: happygallery-binlog
+    marker: "#Ansible: {{ label }}"
+    archive_path: "{{ published.stat.path if published.stat.isreg | default(false) else '$HOME/.local/state/happygallery/binlogs/binlog_archive.py' }}"
+    command_line: >-
+      /usr/bin/timeout 270 /usr/bin/python3 -I "{{ archive_path }}"
+      archive --notify 2>&1 | /usr/bin/logger -t happygallery-binlog
+    job: "{{ minute }} * * * * {{ command_line }}"
+    jobs: "{{ before.stdout_lines | select('match', '^(?! *#).*binlog_archive[.]py') | list }}"
+    admin: "{{ not ansible_check_mode }}"
+    running: "{{ not ansible_check_mode and ansible_facts.service_mgr == 'systemd' }}"
+  block:
+    - name: 기존 변경 로그 예약 보관
+      ansible.builtin.command: "crontab -l"
+      environment:
+        LC_ALL: C
+      register: before
+      check_mode: false
+      changed_when: false
+      no_log: true
+      failed_when: before.rc != 0 and not (before.rc == 1 and 'no crontab for' in before.stderr)
+      when: manage_cron
+
+    - name: 중복 또는 수동 변경된 명령 보호
+      ansible.builtin.assert:
+        that:
+          - jobs | length <= 1
+          - before.stdout_lines | select('equalto', marker) | list | length <= 1
+          - >-
+            (marker not in before.stdout_lines and (not jobs or jobs[0] == job)) or
+            (marker in before.stdout_lines and jobs and marker + '\n' + jobs[0] in before.stdout)
+        fail_msg: 기존 binlog_archive.py 예약 또는 관리 주석을 확인하세요.
+      when: manage_cron
+
+    - name: 전체 백업 시간 설정 보관
+      when: manage_timer
+      become: "{{ admin }}"
+      block:
+        - name: 타이머 설정 확인
+          ansible.builtin.stat:
+            path: "{{ override }}"
+          register: old
+
+        - name: 기존 설정 보관
+          ansible.builtin.slurp:
+            src: "{{ override }}"
+          when: old.stat.exists
+          register: saved
+
+        - name: 전용 디렉터리 준비
+          ansible.builtin.file:
+            path: "{{ timer_dir }}"
+            state: directory
+            mode: '0755'
+
+    - name: 백업 예약 적용과 검증
+      block:
+        - name: 전체 백업 시각 일치 여부 확인
+          become: "{{ admin }}"
+          when: manage_timer
+          block:
+            - name: 전체 백업 시각 설정
+              ansible.builtin.copy:
+                dest: "{{ override }}"
+                mode: '0644'
+                content: |
+                  [Timer]
+                  OnCalendar=
+                  OnCalendar=*-*-* {{ clock }}
+              register: updated
+
+            - name: 실제 타이머 시각 읽기
+              ansible.builtin.command: "systemctl show -p TimersCalendar --value {{ timer }}"
+              changed_when: false
+              when: running
+              register: actual
+
+            - name: 변경된 타이머만 다시 읽기
+              ansible.builtin.command: "systemctl {{ item }}"
+              loop: ['daemon-reload', "try-restart {{ timer }}"]
+              when: running and (updated.changed or clock not in actual.stdout)
+
+        - name: 변경 로그 예약 적용
+          ansible.builtin.cron:
+            name: "{{ label }}"
+            minute: "{{ minute }}"
+            job: "{{ command_line }}"
+          when: manage_cron
+          no_log: true
+          register: cron_update
+
+        - name: 변경 로그 예약 확인
+          ansible.builtin.command: crontab -l
+          register: after
+          changed_when: false
+          no_log: true
+          when: manage_cron and not ansible_check_mode
+          failed_when: after.rc != 0 or after.stdout_lines | select('equalto', job) | list | length != 1
+
+        - name: 전체 백업 시각 확인
+          ansible.builtin.command: "systemctl show -p TimersCalendar --value {{ timer }}"
+          register: final_time
+          changed_when: false
+          when: manage_timer and running
+          failed_when: final_time.rc != 0 or clock not in final_time.stdout
+
+      rescue:
+        - name: 변경 로그 예약 복원
+          ansible.builtin.command: "crontab -"
+          args:
+            stdin: "{{ before.stdout }}"
+          when: cron_update is defined and cron_update.changed
+          no_log: true
+
+        - name: 전체 백업 예약 복원
+          become: "{{ admin }}"
+          when: manage_timer and updated is defined and updated.changed
+          block:
+            - name: 이전 설정 복구
+              ansible.builtin.copy:
+                dest: "{{ override }}"
+                mode: '0644'
+                content: "{{ saved.content | b64decode }}"
+              when: old.stat.exists
+
+            - name: 새 설정 제거
+              ansible.builtin.file:
+                path: "{{ override }}"
+                state: absent
+              when: not old.stat.exists
+
+            - name: 이전 타이머 재적용
+              ansible.builtin.command: "systemctl {{ item }}"
+              loop: ['daemon-reload', "try-restart {{ timer }}"]
+              when: running
+
+        - name: 예약 적용 실패 보고
+          ansible.builtin.fail:
+            msg: 백업 예약 적용에 실패했습니다. 기존 예약과 타이머 상태를 확인하세요.

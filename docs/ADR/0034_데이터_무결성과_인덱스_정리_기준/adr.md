@@ -1,12 +1,12 @@
 # ADR-0034: 데이터 무결성과 인덱스 정리 기준
 
 **날짜**: 2026-07-17
-**상태**: Accepted
+**상태**: 채택
 **갱신**: 2026-08-11
 
 ---
 
-## 컨텍스트
+## 배경
 
 애플리케이션의 중복 선조회는 읽기와 쓰기 사이에 다른 트랜잭션이 끼어드는 경쟁 조건을 막지 못한다.
 반대로 조회 조건이 기존 복합 인덱스의 왼쪽 선두 컬럼으로 완전히 대체되는데도 단일 인덱스를 함께 두면
@@ -25,13 +25,13 @@
 - `pass_purchases(expires_at)`는 `(expires_at, remaining_credits)`가 현재 모든 만료 조회를 대체하므로 제거한다.
 - 결제 시도 복구용 `(status, created_at)`과 기간·마감·발송·구매 시각 인덱스는 현재 조회 의미가 있으므로 유지한다.
 - `phone_verifications(expires_at, id)`는 만료 후 보존 기간이 지난 인증 행을 삭제할 때 전체 스캔과 실시간 인증 행 잠금 범위를 줄이므로 유지한다.
-- `cart_merge_requests(created_at, user_id, idempotency_key)`는 7일 멱등 보장 기간이 지난 기록을 작은 묶음으로 삭제할 때 사용한다. 기본 키는 사용자·멱등키 조회만 지원하므로 시간 선두 인덱스를 별도로 유지한다.
+- `cart_merge_requests(created_at, user_id, idempotency_key)`는 7일 멱등 보장 기간이 지난 기록을 작은 묶음으로 삭제할 때 사용한다. 기본 키는 사용자·멱등 키 조회만 지원하므로 시간 선두 인덱스를 별도로 유지한다.
 - 최신순이 실제로 삽입 순번을 뜻하는 작은 목록은 쿼리 계약을 `id DESC`로 바꾼 뒤 별도 시간 인덱스를 제거할 수 있다.
   현재 시간 커서와 기간 조회는 `ORDER BY time DESC, id DESC`를 유지하며 ID를 동률 해소 키로 사용한다.
 - 주문 클레임 작업함은 상태 없는 전체 조회와 상태별 조회를 모두 제공하므로
   `(requested_at DESC, id DESC)`와 `(status, requested_at DESC, id DESC)`를 각각 유지한다.
 - `notification_outbox(event_type, aggregate_type, aggregate_id)`는 예약·이용권·픽업 리마인드가
-  멱등키 문자열 형식과 무관하게 이미 접수된 aggregate를 제외할 때 사용한다. 반복 가능한 다른 알림 이벤트도
+  멱등 키 문자열 형식과 무관하게 이미 접수된 aggregate를 제외할 때 사용한다. 반복 가능한 다른 알림 이벤트도
   같은 의미 컬럼 조합을 가질 수 있으므로 UNIQUE로 만들지 않고, 쓰기 멱등성은 기존 `idempotency_key` UNIQUE가 담당한다.
 
 ### 공개 후기 정렬 인덱스
@@ -79,10 +79,10 @@
 
 ### 금전·원장
 
-- 현재 환불은 예약·직접 주문·주문 클레임·이용권·결제 시도 보상 원본당 환불 요청 한 건을 만들고 같은 행과 멱등키로 재시도한다.
+- 현재 환불은 예약·직접 주문·주문 클레임·이용권·결제 시도 보상 원본당 환불 요청 한 건을 만들고 같은 행과 멱등 키로 재시도한다.
   직접 주문은 generated `direct_order_id`, 주문 클레임은 `order_claim_id`, 나머지는 각 source FK를 UNIQUE로 둔다.
   하나의 클레임을 다시 분할 환불하는 모델을 도입할 때는 이 결정을 다시 검토한다.
-- 환불 요청 멱등키와 PG가 반환한 취소 거래 식별자는 각각 환불 전체에서 한 건에만 귀속되어야 하므로
+- 환불 요청 멱등 키와 PG가 반환한 취소 거래 식별자는 각각 환불 전체에서 한 건에만 귀속되어야 하므로
   `idempotency_key`, `refund_transaction_key`를 UNIQUE로 둔다. nullable 거래 식별자는 성공 전까지 여러 `NULL`을 허용한다.
 - 예약 한 건의 이용권 `USE`와 예약 취소 `REFUND`는 타입별 한 번만 허용하므로
   `UNIQUE(related_booking_id, type)`으로 원장 중복을 막는다.

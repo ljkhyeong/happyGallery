@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Payment Flows
-  short_description: happyGallery 결제·환불 실행 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-payment-flows 스킬을 사용해 happyGallery 결제·환불 실행 작업을 진행해줘.
+  display_name: "HG · 결제와 PG 환불"
+  short_description: "Toss 승인과 환불의 멱등성 및 응답 유실 시 복구 검증"
+  default_prompt: "$happygallery-payment-flows 스킬로 PG 호출 전후 저장 상태를 추적하고 중복 요청과 응답 유실 시 처리 결과를 검증해줘."

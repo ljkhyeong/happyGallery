@@ -4,13 +4,13 @@
 **최종 갱신**: 2026-10-06
 **상태**: 채택 — 보유 노트북에 먼저 설치·검증, 운영 개시는 실환경 검증 후 결정
 
-2026-09-05에 [ADR-0049의 클라우드 VM](../0049_저예산_클라우드_운영_기준/adr.md)을 비교한 뒤, 운영자가 i5-8250U·RAM 16GB 노트북의 Windows 삭제와 Linux 설치를 허용했다. 24시간 가동은 가능하며 BE3600 공유기에 Wi-Fi로 연결할 예정이다. 무선랜 호환성·재접속·공유기 관리 가능 여부는 확인 중이다. 현재는 이 노트북에 먼저 설치해 운영 가능성을 검증하고 VM 구매는 보류한다. 호스트 설치와 확인 절차는 [노트북 설치 준비](../../../deploy/laptop/README.md)를 따른다. 운영 백업은 집 전원·회선과 분리된 원격 저장소에 보관하며, Secret·암호화·복원·이미지·스키마 조건은 유지한다.
+2026-09-05에 [ADR-0049의 클라우드 VM](../0049_저예산_클라우드_운영_기준/adr.md)을 비교한 뒤, 운영자가 i5-8250U·RAM 16GB 노트북의 Windows 삭제와 Linux 설치를 허용했다. 24시간 가동은 가능하며 2026-09-12에 Ubuntu Server 설치, 무선 연결, SSH 재접속과 DHCP 주소 예약을 확인했다. 장시간 연결과 정전 후 복구는 [점검 계획](../../../plan.md)을 따른다. 현재는 이 노트북에 먼저 설치해 운영 가능성을 검증하고 VM 구매는 보류한다. 호스트 설치와 확인 절차는 [노트북 설치와 점검](../../../deploy/laptop/README.md)를 따른다. 운영 백업은 집 전원·회선과 분리된 원격 저장소에 보관하며, Secret·암호화·복원·이미지·스키마 조건은 유지한다.
 
-다른 개인 프로젝트를 같은 k3s에서 운영하는 안은 [프로젝트별 구성과 격리 검토](../../../deploy/laptop/multi-project.md)에 정리했다. 현재는 권고 단계이며, 이 ADR이나 기존 namespace·컨테이너 제한만으로 프로젝트 전체 자원·통신·디스크 격리가 완료됐다고 판단하지 않는다.
+다른 개인 프로젝트를 같은 k3s에서 운영하는 안은 [프로젝트별 구성과 격리 검토](../../Idea/0042_노트북_여러_프로젝트_공동_운영_검토/idea.md)에 정리했다. 현재는 권고 단계이며, 이 ADR이나 기존 namespace·컨테이너 제한만으로 프로젝트 전체 자원·통신·디스크 격리가 완료됐다고 판단하지 않는다.
 
 ---
 
-## 컨텍스트
+## 배경
 
 기존 운영 기준은 CloudFront, S3, ALB, ECS Fargate, RDS와 ElastiCache를 조합한 AWS 배포였다. 현재는 비용과 운영 통제 범위를 다시 정리하면서 AWS 배포를 폐기하고, 소유한 단일 노트북에서 서비스를 자가 호스팅하기로 했다.
 
@@ -59,7 +59,7 @@
 - Redis에는 세션과 처리율 제한처럼 재생성 가능한 상태만 저장한다. Redis 데이터를 별도 백업하지 않으며, 유실 시 전체 세션 로그아웃과 처리율 버킷 초기화를 허용한다.
 - 백업 주기, 보존 기간, 무결성 확인과 복원 훈련 절차를 운영 manifest와 함께 확정한다.
 - 운영 복구 백업은 정기 timer로 실행하지 않고 배포마다 실행한다. 같은 배포 시각의 MySQL 논리 백업과 미디어 볼륨 archive를 하나의 복구 묶음으로 관리한다. RPO는 배포 간격에 따라 달라지며, 더 짧은 RPO가 필요해지면 DB는 binlog 외부 연속 보관과 PITR로 전환하고 미디어는 증분 복제를 함께 검토한다.
-- 배포와 Flyway migration 전에는 복구 가능한 백업을 확인한다. 컨테이너 이미지 롤백이 데이터베이스 스키마를 되돌리지는 않는다.
+- 배포와 Flyway 마이그레이션 전에는 복구 가능한 백업을 확인한다. 컨테이너 이미지 롤백이 데이터베이스 스키마를 되돌리지는 않는다.
 - V102는 휴대폰 인증 HMAC에 `purpose`를 결합하고 기존 미완료 인증을 폐기한다. 적용 전 app 쓰기를 중단하고 복구 묶음을 확인하며, 적용 뒤에는 이전 binary를 현재 DB에 연결하지 않는다. 실패 시에는 forward fix를 우선하고, 이전 release로 돌아가야 하면 V102 적용 전 DB와 그 시점의 image를 함께 복원한다.
 
 #### 4.1 이미지 저장과 공개 계약
@@ -79,12 +79,12 @@
 - 배포 백업은 AppDown 경보를 silence하지 않는다. 백업 실패·실행 제한 초과는 기존 실패 알림으로 감시하며, 정기 timer와 로컬 heartbeat watchdog은 사용하지 않는다. SIGKILL·전원 장애로 미디어 삭제 보호가 남으면 다음 배포 백업도 중단하며, 운영자가 실행 종료를 확인한 뒤 소유 marker를 정리한다. 일반 백업에서는 운영 DB의 CHECK TABLE을 생략하고 복원 훈련에서 검사한다.
 - 같은 UTC 시각으로 만든 DB 암호문, 미디어 암호문과 `happygallery-<시각>.recovery.env`를 하나의 복구 단위로 취급한다. 두 archive는 평문 파일을 남기지 않고 각각 `gzip -> age`로 외부 mount에 기록하며 SHA-256 sidecar를 검증한다. 백업은 모든 archive와 sidecar를 먼저 완성하고 `recovery.env`를 마지막에 원자적으로 게시한다. 이 commit marker가 없으면 중단된 불완전 묶음으로 보고 rollout과 복원에 사용하지 않는다. rollout은 marker, DB·미디어, 호환 release metadata·manifest·runtime image metadata·image archive의 sidecar 전체를 검증한다. 서로 다른 시각의 DB와 미디어를 임의로 조합해 복원하지 않는다.
 - 외부 백업 위치는 `BACKUP_DIR`로 지정한 USB, NAS 또는 원격 mount다. marker 파일이 없으면 백업을 중단해 외부 매체가 빠진 상태에서 노트북의 빈 mountpoint에 기록하는 일을 막는다.
-- 복원은 app replica와 잔여 Pod가 모두 0인 상태에서만 수행한다. 묶음의 DB·미디어 checksum, age·gzip·tar 무결성, 호환 이미지 digest, Flyway version과 키링 fingerprint를 확인하고 DB와 `app-media` PVC를 같은 묶음으로 교체한 뒤 Redis 세션·처리율 상태를 비운다. 데이터 복원 진입점은 app을 자동 기동하지 않는다.
+- 복원은 app replica와 잔여 Pod가 모두 0인 상태에서만 수행한다. 묶음의 DB·미디어 checksum, age·gzip·tar 무결성, 호환 이미지 다이제스트, Flyway version과 키링 fingerprint를 확인하고 DB와 `app-media` PVC를 같은 묶음으로 교체한 뒤 Redis 세션·처리율 상태를 비운다. 데이터 복원 진입점은 app을 자동 기동하지 않는다.
 - 운영자는 app이 중지된 상태에서 복원 시점 이후의 PG 결제, 알림 제공자 발송 결과, 저장소 밖 개인정보 요청 접수대장을 복원 DB와 대사한다. 복원 진입점은 검증한 `BACKUP_CREATED_AT`과 `recovery.env` SHA-256을 결합한 대사 토큰을 성공한 복원에만 발급한다. 세 항목의 완료 확인을 이 토큰에 결합해 입력한 경우에만 별도 활성화 스크립트가 marker를 `pending -> 실행별 고유 activating -> consumed`로 일회 소비하고 app을 1 replica로 기동한다. 경쟁 실행에서는 `pending -> activating` 이동에 성공한 실행만 자기 실행 ID가 포함된 marker로 소유권과 실패 정리 책임을 증명한다. marker 이동 직후 신호가 와도 파일 존재로 소유권을 판별하며, 활성화 실패 후 app 중지를 확인한 경우에만 `pending`으로 되돌려 같은 복원을 재시도한다. 검증 또는 대사 중 하나라도 실패하거나 미완료이면 app을 중지 상태로 유지한다.
 
 ### 5. secret은 저장소와 이미지 밖에서 주입한다
 
-- DB 자격증명, `ENCRYPT_KEY`, `HMAC_KEY`, Toss, OAuth, 알림, Sentry와 관리자 초기 설정 값은 Git, 이미지와 일반 manifest에 평문으로 넣지 않는다.
+- DB 자격 증명, `ENCRYPT_KEY`, `HMAC_KEY`, Toss, OAuth, 알림, Sentry와 관리자 초기 설정 값은 Git, 이미지와 일반 manifest에 평문으로 넣지 않는다.
 - Kubernetes Secret은 저장 형식 자체가 암호화가 아니므로 노트북 파일 권한, k3s 접근 권한과 백업 접근 권한을 함께 제한한다.
 - Secret 생성 스크립트는 MySQL, Redis, 애플리케이션 파일별 허용 키만 받는다. Pod의 운영 모드, `prod` 프로필, 처리율 제한, Secure cookie, management port와 전달 헤더 전략은 Secret보다 우선하는 명시적 `env`로 고정한다.
 - 애플리케이션은 config data가 반영된 직후의 환경 후처리 단계에서 운영 모드 또는 `prod` 프로필의 `prod` 단일 활성 프로필, 관리자 API key 비활성화, MFA 등록 강제, 처리율 제한 활성화와 Secure cookie를 검증한다. 하나라도 어긋나면 Spring context, DataSource와 Flyway를 만들기 전에 거부해 운영 데이터에 local 설정을 연결하지 않는다.
@@ -114,7 +114,7 @@
 - frontend 정적 파일은 전용 Retain PVC에 불변 파일로 누적한다. 기존·신규 assets를 게시하고 별도 Ingress 경로를 검증한 뒤 SSR을 교체한다. 저장소가 사라지면 보존한 frontend 이미지에서 해당 release 파일을 복구하며 initContainer가 현재 버전을 다시 게시한다. 과거 열린 탭까지 복구할 필요가 있으면 해당 과거 이미지도 게시한다. 실행 절차는 `deploy/k3s/rolling-deployments.md`를 따른다.
 - `main` 대상 PR은 Dependency Review, npm audit, ESLint·React Hooks와 app/frontend 컨테이너 Trivy HIGH/CRITICAL 검사를 실행한다. 실제 운영 반입 스크립트도 운영 설정으로 다시 빌드한 app/frontend 이미지의 HIGH/CRITICAL과 EOL OS를 import 전에 차단한다. 프런트 런타임 이미지는 운영 의존성 설치 후 서버 실행에 쓰지 않는 npm/npx와 npm CLI 내부 패키지를 제거한다. Gradle Wrapper 배포 ZIP은 저장소에 고정한 SHA-256으로 검증하고 CI는 wrapper JAR도 검증한다. 실행 가능한 `bootJar` 경로는 `bootstrap/build/libs/happygallery-app.jar`로 고정해 CI artifact, Docker와 운영 반입 스크립트가 wildcard로 다른 JAR을 선택하지 않게 한다. Gradle 모듈 간 테스트 classpath에 필요한 `*-plain.jar`는 유지하지만 배포 입력으로 사용하지 않는다. Renovate는 Gradle·npm·GitHub Actions·Docker·Kubernetes·Python 의존성의 갱신 PR을 생성한다. HIGH/CRITICAL Java/npm 보안 수정 중 같은 마이너의 정식 패치만 전체 CI와 변경 범위 검사 후 자동 병합한다. 운영 연결은 `deploy/k3s/dependency-updates.md`를 따른다. 2026-10-06에 main보다 뒤처져 같은 보안 패치를 두 번 반영하게 만들던 검토 브랜치 `codexReview`를 폐지했다.
 - 직전 이미지와 manifest를 보존해 애플리케이션을 롤백한다. Flyway가 적용된 경우에는 데이터 호환성과 복원 필요 여부를 별도로 판단한다.
-- 현재 release의 app/frontend와 MySQL·Redis·Prometheus·Alertmanager·Grafana image archive, digest metadata와 manifest를 commit SHA별 한 번 off-device 백업에 보존한다. runtime image parser가 보존된 release manifest의 workload·container 목록과 metadata key 정의를 소유하는 유일한 registry이며, 백업·복원·검증 스크립트는 parser가 출력한 inventory를 순회한다. 이미지 참조는 별도 버전 상수로 복제하지 않고 manifest에서 정확히 추출하며, containerd의 실제 digest를 함께 기록하고 검증한다. 각 암호화 DB 백업은 Flyway version·active 암호화 키 ID·active/previous keyring fingerprint·키 회전 단계와 호환 release 경로를 기록한다. 복원 진입점은 키링을 대조하고, archive를 containerd에 가져온 뒤 모든 필수 이미지 digest를 확인한 다음에만 기존 DB를 교체한다. fingerprint만 기록하고 키 원문은 기존 분리 복구 저장소에 둔다.
+- 현재 release의 app/frontend와 MySQL·Redis·Prometheus·Alertmanager·Grafana image archive, digest metadata와 manifest를 commit SHA별 한 번 off-device 백업에 보존한다. runtime image parser가 보존된 release manifest의 workload·container 목록과 metadata key 정의를 소유하는 유일한 registry이며, 백업·복원·검증 스크립트는 parser가 출력한 inventory를 순회한다. 이미지 참조는 별도 버전 상수로 복제하지 않고 manifest에서 정확히 추출하며, containerd의 실제 digest를 함께 기록하고 검증한다. 각 암호화 DB 백업은 Flyway version·active 암호화 키 ID·active/previous keyring fingerprint·키 회전 단계와 호환 release 경로를 기록한다. 복원 진입점은 키링을 대조하고, archive를 containerd에 가져온 뒤 모든 필수 이미지 다이제스트를 확인한 다음에만 기존 DB를 교체한다. fingerprint만 기록하고 키 원문은 기존 분리 복구 저장소에 둔다.
 - Prometheus, Alertmanager, Grafana는 각각 Retain PVC와 `Recreate` 단일 인스턴스를 사용한다. Grafana는 외부 Ingress 없이 cluster 내부 Viewer로만 두고 운영자가 port-forward로 접근한다.
 - 유동 공인 IPv4 갱신은 Cloudflare DNS API와 `favonia/cloudflare-ddns`를 사용한다. `happygallery-ops`의 독립 addon으로 배포하고 도메인 한 개의 DNS 토큰만 주입한다. 기존 DNS only·Traefik TLS 경로를 유지한다.
 - 배포 백업 성공은 service의 성공 기록과 R2 복구 묶음 검증으로 확인하고, 성공 후 단계의 HTTPS heartbeat로 외부에 알린다. 정기 systemd watchdog은 사용하지 않는다. 같은 노트북의 전원·호스트 장애는 HetrixTools 무료 외부 웹·API 감시로 확인한다. 운영 애플리케이션에는 감시 SDK를 넣지 않는다. 활성화와 복구는 [무료 외부 연동](../../../deploy/k3s/free-integrations.md)을 따른다.
@@ -188,4 +188,4 @@
 
 ## API·Worker 실행 분리 보완 (2026-12-09)
 
-같은 이미지·DB의 별도 Worker Deployment를 준비한다. 기본은 합본이며 자원 확인 뒤 `background-mode.json`으로 전환한다. API의 업무 스케줄러·커밋 후 발송을 끄고 Worker가 DB의 미처리 작업을 회수한다. Worker는 업무 HTTP 포트 없이 내부 관리 포트와 공유 PVC 잠금을 사용한다. 배포·복원·회전은 두 프로세스의 중지·버전 일치를 확인한다. 전환 절차와 자원 예산은 `deploy/k3s/worker.md`가 소유한다.
+API와 Worker는 같은 이미지와 DB를 사용하되 각각 별도의 Deployment로 배포한다. [배포 설정](../../../deploy/k3s/background-mode.json)에서 분리 모드를 사용한다. API의 업무 스케줄러·커밋 후 발송을 끄고 Worker가 DB의 미처리 작업을 회수한다. Worker는 업무 HTTP 포트 없이 내부 관리 포트와 공유 PVC 잠금을 사용한다. 배포·복원·회전은 두 프로세스의 중지·버전 일치를 확인한다. 전환 절차와 리소스 산정 기준은 [Worker 운영 가이드](../../../deploy/k3s/worker.md)를 따른다.

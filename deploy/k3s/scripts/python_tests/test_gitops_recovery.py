@@ -119,6 +119,24 @@ class RecoveryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '새 배포'):
                 recovery.publish(self.root, self.failed, self.previous)
 
+    def test_예약만_추가_게시되어도_앱_복구가_최신_예약을_보존한다(self):
+        schedule = self.repo / 'schedule'
+        schedule.mkdir()
+        (schedule / 'host-settings.yml').write_text('daily_backup_time: "04:30"')
+        git(self.repo, 'add', 'schedule')
+        git(self.repo, 'commit', '-qm', 'schedule')
+        latest = git(self.repo, 'rev-parse', 'HEAD')
+        git(self.repo, 'push', 'origin', 'HEAD:' + recovery.REF)
+        self.app['status']['sync']['revision'] = latest
+        self.assertEqual((self.failed, self.previous), recovery.failed_pair(self.app))
+        with patch.object(recovery, 'ORIGIN', str(self.remote)):
+            commit = recovery.publish(self.root, self.failed, self.previous)
+        self.assertEqual(latest, git(self.repo, 'rev-parse', commit + '^'))
+        self.assertEqual(self.old, recovery.release_at(commit))
+        self.assertEqual(git(self.repo, 'rev-parse', latest + ':schedule'),
+                         git(self.repo, 'rev-parse', commit + ':schedule'))
+        self.assertFalse(recovery.same_app(self.failed, commit))
+
     def test_실패_요청부터_이전_트리_재배포와_배치_재개_완료까지(self):
         import gitops_control
         home = self.root / 'home'

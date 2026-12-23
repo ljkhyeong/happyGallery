@@ -14,7 +14,11 @@ GitOps 게시 시 [허용 목록](scripts/sync_host_tools.py)의 상대 경로�
 
 각 서비스가 시작한 디렉터리에 공유 잠금을 잡는다. 전환할 때 현재·직전 버전은 유지하고 사용 중인 구버전은 다음 전환 때 다시 정리한다. 백업과 보존 정리는 하나의 잠금 안에서 실행한다. R2 업로드 캐시 도구도 포함한다. 새 의존 파일을 추가하면 허용 목록과 호스트 설치기를 함께 갱신한다.
 
+백업 예약은 [서버 설정 YAML](host-settings.yml)에서 관리한다. 앱 배포용 PostSync는 예약을 바꾸지 않는다. [예약 전용 Argo CD 앱 등록](../ansible/README.md#백업-예약-변경) 후 main 병합 → CI 성공 → `gitops-production` 게시 순으로 자동 반영된다.
+
 ## 최초 설치
+
+기존 Ubuntu 서버는 아래 선행 조건을 확인한 후 [Ansible 초기 전환](../ansible/README.md#기존-서버의-백업-도구-최초-전환)으로 설치 단계 2~4를 실행할 수 있다. IndexNow나 서버별 변경이 있으면 수동 전환 절차로 확인한다.
 
 기존 [호스트 실행기](cicd.md#3-호스트-실행기-설치)가 동작하는 Ubuntu 서버에서 진행한다. 예시 계정은 ronaldo다. root 서비스가 이 코드를 실행하므로 main·gitops-production과 **happygallery 네임스페이스의 app Deployment 변경 권한**을 운영 관리자와 승인된 자동화로 제한한다. root 소유 설치 경로, sudoers, systemd unit은 자동 교체하지 않는다.
 
@@ -65,7 +69,7 @@ sudo systemctl show happygallery-backup.service -p WorkingDirectory -p ExecStart
 ## 장애 대응
 
 - HTTPS 검사나 설치가 실패하면 먼저 원인을 해결하고 동일한 요청의 complete를 재시도한다. 해시가 없는 구버전으로 복귀하면서 운영 도구까지 변경해야 한다면 먼저 아래 절차로 자동 전환을 해제한다.
-- 긴급히 이전 도구로 돌아가려면 배포를 멈추고 previous 대상이 정상인지 확인한 후 아래 명령을 실행한다. 다음 complete는 배포된 버전을 다시 선택한다.
+- 링크만 수동으로 바꾸면 예약 설정은 유지된다. 변경 로그 스크립트가 없는 버전을 가리키면 예약이 실패하므로 먼저 해당 파일과 cron 경로를 확인한다. 긴급히 이전 도구로 돌아가려면 배포를 멈추고 previous 대상이 정상인지 확인한 후 아래 명령을 실행한다. 다음 complete는 배포된 버전을 다시 선택한다.
 
 ```bash
 cd /opt/happygallery-ops

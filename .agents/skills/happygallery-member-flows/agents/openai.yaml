@@ -1,5 +1,4 @@
 interface:
-  display_name: HG Member Flows
-  short_description: happyGallery 회원 API·기록 연결 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-member-flows 스킬을 사용해 happyGallery 회원 API·기록 연결 작업을
-    진행해줘.
+  display_name: "HG · 회원 데이터"
+  short_description: "회원 전용 API 접근 제어와 비회원 기록 연결 조건 검증"
+  default_prompt: "$happygallery-member-flows 스킬로 회원 식별과 기록 소유권을 추적하고 다른 회원의 데이터가 차단되는지 확인해줘."

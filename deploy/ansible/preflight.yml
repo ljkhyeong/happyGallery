@@ -1,0 +1,45 @@
+---
+- name: 운영 인벤토리와 다른 작업의 혼합 실행 차단
+  ansible.builtin.assert:
+    that:
+      - ansible_host | default(inventory_hostname) == 'hg-rebuild'
+      - ansible_run_tags | difference(['rebuild']) | length == 0
+      - ansible_facts.architecture == 'x86_64'
+      - ansible_facts.service_mgr == 'systemd'
+      - not ansible_check_mode
+    fail_msg: 새 Ubuntu amd64 서버 전용 rebuild-inventory.yml과 --tags rebuild를 사용하세요.
+
+- name: 첫 구축인지 중단된 설치의 재개인지 확인
+  become: true
+  block:
+    - name: 이 플레이북의 설치 진행 표식 확인
+      ansible.builtin.stat:
+        path: /root/.happygallery-rebuilding
+      register: progress
+
+    - name: 기존 클러스터 또는 운영 서버에서 실행 차단
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        get_checksum: false
+      register: occupied
+      failed_when: occupied.stat.exists
+      loop: >-
+        {{ ['/etc/happygallery/app.env', '/etc/happygallery/backup.env',
+            '/home/ronaldo/.local/state/happygallery/releases/current']
+           + ([] if progress.stat.isreg | default(false) else
+             ['/etc/rancher/k3s', '/var/lib/rancher/k3s', '/usr/local/bin/k3s',
+              '/etc/systemd/system/k3s.service', '/etc/happygallery', '/opt/happygallery',
+              '/usr/local/lib/happygallery', '/opt/happygallery-ops', '/opt/happygallery-install']) }}
+
+    - name: 첫 설치 이후 중단 시 재개 허용
+      ansible.builtin.copy:
+        dest: /root/.happygallery-rebuilding
+        content: "rebuild\n"
+        mode: '0600'
+
+    - name: 서버 필수 도구 준비
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        name: [docker.io, ruby, rclone, iptables, kmod, apparmor, openssl]
+        state: present

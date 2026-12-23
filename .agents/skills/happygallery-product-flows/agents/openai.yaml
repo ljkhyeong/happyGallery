@@ -1,4 +1,4 @@
 interface:
-  display_name: HG Product Flows
-  short_description: happyGallery 상품·재고 변경에 필요한 작업 규칙과 검증 안내
-  default_prompt: $happygallery-product-flows 스킬을 사용해 happyGallery 상품·재고 작업을 진행해줘.
+  display_name: "HG · 상품과 재고"
+  short_description: "상품 정보와 문의 처리 및 자사 재고 차감과 복원 검증"
+  default_prompt: "$happygallery-product-flows 스킬로 상품 변경 경로와 재고 반영 시점을 확인하고 영향받는 조회와 실패 조건을 검증해줘."

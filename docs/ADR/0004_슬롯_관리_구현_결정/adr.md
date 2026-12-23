@@ -1,6 +1,6 @@
-# ADR-0004: 슬롯 관리 구현 수준 설계 선택
+# ADR-0004: 슬롯 생성과 예약 가능 여부 판정
 
-- **상태**: 확정
+- **상태**: 채택
 - **날짜**: 2026-02-22
 - **관련 파일**:
   - `application/build.gradle`
@@ -19,7 +19,7 @@
 
 ---
 
-## Decision 1: `application` 조회 port는 영속성 pagination 타입을 노출하지 않는다
+## 결정 1 — `application` 조회 포트에서 영속성 계층의 페이지 타입을 노출하지 않는다
 
 ### 배경
 `application` 모듈에서 `@Transactional`을 사용하려면 `spring-tx`가 필요하다.
@@ -39,7 +39,7 @@ Spring Data repository 또는 persistence adapter가 이 값을 `PageRequest`로
 - port에서 `Pageable` 유지 → adapter 코드는 짧지만 application 경계가 Spring Data에 결합된다.
 - 별도 범용 pagination value object 추가 → 현재 조회는 정렬과 방향이 메서드 의도로 고정돼 있어 불필요한 추상화다.
 
-### 트레이드오프 / 위험
+### 장단점과 위험 요소
 - 새로운 조회가 임의 정렬이나 양방향 페이지 이동을 실제로 요구하면 application 의미에 맞는
   요청 모델을 별도로 설계한다. persistence의 `Pageable` 자체를 다시 노출하지 않는다.
 - JPA 관련 설정(`spring.jpa.*`)은 `bootstrap` 모듈의 `application.yml`에서 관리한다.
@@ -53,7 +53,7 @@ Spring Data repository 또는 persistence adapter가 이 값을 `PageRequest`로
 
 ---
 
-## Decision 2: `SlotResponse.from(slot)` — OSIV 비활성화(`open-in-view=false`) 기준 유지
+## 결정 2 — `SlotResponse.from(slot)` — OSIV 비활성화(`open-in-view=false`) 기준 유지
 
 ### 배경
 현재 애플리케이션은 `spring.jpa.open-in-view=false`를 기본으로 사용한다.
@@ -72,7 +72,7 @@ OSIV에 의존하지 않는 것을 전제로 한다.
 - `FetchType.EAGER`로 변경 → 모든 Slot 조회에서 BookingClass도 함께 로딩. 불필요한 조인 발생
 - `@EntityGraph` 사용 → 특정 쿼리에서만 eager 로딩. 구현 추가 필요
 
-### 트레이드오프 / 위험
+### 장단점과 위험 요소
 - `SlotResponse`에 `BookingClass`의 추가 필드(예: name/category)를 노출하기 시작하면
   컨트롤러 변환 시 `LazyInitializationException` 위험이 생긴다.
 - 이 경우 서비스 레이어에서 DTO를 조립하거나,
@@ -81,10 +81,10 @@ OSIV에 의존하지 않는 것을 전제로 한다.
 
 ---
 
-## Decision 3: 자동 회차 구체화 — 클래스 잠금 + DB 유일 제약
+## 결정 3 — 회차 자동 생성 — 클래스 잠금 + DB 고유 제약
 
 ### 배경
-공개 캘린더 조회가 필요한 날짜 범위의 회차를 자동으로 구체화하므로 관리자 요청으로 회차를 따로 만들지 않는다.
+공개 캘린더 조회가 필요한 날짜 범위의 회차를 자동으로 생성하므로 관리자 요청으로 회차를 따로 만들지 않는다.
 동시에 같은 클래스와 날짜를 조회해도 동일 시작 시각의 슬롯 행은 하나만 존재해야 하며, 종료 시각과 버퍼 상태는
 항상 현재 클래스 정책으로 계산해야 한다.
 
@@ -92,17 +92,17 @@ OSIV에 의존하지 않는 것을 전제로 한다.
 - 공개 회차 조회는 `classes` 행을 먼저 잠그고 조회 범위의 기존 시작 시각을 한 번 읽는다.
 - 캘린더 규칙에 필요하지만 없는 시작 시각만 `Slot`으로 만들며, `endAt`은 클래스의 `durationMin`으로 계산하고 `capacity`는 클래스 등록값을 복사한다.
 - 기존 예약과 수업·정리 구간이 겹치는 새 회차는 생성 시점부터 버퍼 차단 수를 반영한다.
-- `(class_id, start_at)` DB 유일 제약은 애플리케이션 밖의 쓰기와 잠금 경계 누락에 대한 최후 방어선으로 유지한다.
+- `(class_id, start_at)` DB 고유 제약은 애플리케이션 밖의 쓰기와 잠금 경계 누락에 대한 최후 방어선으로 유지한다.
 - 관리자 단건·일괄 생성 API와 애플리케이션 선행 중복 조회는 제거한다.
 
-### 트레이드오프 / 위험
-- 같은 클래스의 자동 회차 구체화와 예약·반납은 짧은 클래스 행 잠금 경계에서 직렬화된다.
+### 장단점과 위험 요소
+- 같은 클래스의 회차 자동 생성과 예약·반납은 짧은 클래스 행 잠금 경계에서 직렬화된다.
 - 클래스별로만 직렬화하므로 서로 다른 클래스 작업은 병렬 처리된다.
 - DB를 애플리케이션 밖에서 직접 변경하는 경우에는 UNIQUE 제약이 최후 방어선으로 남는다.
 
 ---
 
-## Decision 4: 충돌 슬롯 차단 수 갱신 — 도메인 변경 후 `saveAll()`
+## 결정 4 — 충돌 슬롯 차단 수 갱신 — 도메인 변경 후 `saveAll()`
 
 ### 배경
 `SlotCapacitySupport`는 원인 슬롯의 첫 예약에서 수업·정리 구간이 겹치는 슬롯의 `bufferBlockCount`를 증가시키고,
@@ -112,13 +112,13 @@ OSIV에 의존하지 않는 것을 전제로 한다.
 잠긴 충돌 슬롯은 도메인 메서드로 차단 수를 변경한 뒤 `saveAll()` 한 번으로 저장한다. 자동 캘린더의 시작 간격이
 클래스 소요 시간보다 짧아 한 예약이 여러 후보 회차를 막을 수 있으므로 개별 저장 호출을 반복하지 않는다.
 
-### 트레이드오프 / 위험
+### 장단점과 위험 요소
 - 각 엔티티 변경은 Hibernate dirty checking과 배치 설정을 사용한다. 실제 SQL 배치가 성능 기준을 넘으면 원자적
   `@Modifying` 쿼리를 검토하되, 0 미만 방지 조건을 DB 쿼리에도 유지한다.
 
 ---
 
-## Decision 5: 공개 예약 가능 시각과 최종 확정 시각을 이중 검증
+## 결정 5 — 공개 예약 가능 시각과 최종 확정 시각을 이중 검증
 
 ### 배경
 
@@ -138,7 +138,7 @@ OSIV에 의존하지 않는 것을 전제로 한다.
 
 ---
 
-## Decision 6: 관리자 활성 상태는 양방향으로 변경한다
+## 결정 6 — 관리자 활성 상태는 양방향으로 변경한다
 
 ### 배경
 
@@ -154,7 +154,7 @@ DB에서 직접 수정해야 한다.
 
 ---
 
-## Decision 7: 회차 취소는 슬롯 비활성화와 예약 취소를 분리한다
+## 결정 7 — 회차 취소는 슬롯 비활성화와 예약 취소를 분리한다
 
 ### 배경
 
@@ -173,7 +173,7 @@ DB에서 직접 수정해야 한다.
 
 ---
 
-## Decision 8: 운영 캘린더는 기본 개방하고 슬롯은 조회 시 자동 구체화한다
+## 결정 8 — 운영 캘린더는 기본 개방하고 조회할 때 슬롯을 자동 생성한다
 
 ### 배경
 
@@ -217,8 +217,8 @@ DB에서 직접 수정해야 한다.
 
 ---
 
-## References
+## 참고 자료
 
 - `docs/PRD/0001_기준_스펙/spec.md` §4.1 (슬롯 정원, 버퍼)
-- ADR-0003 (비관적 락 — `reserveCapacity()` 트랜잭션 계약)
+- ADR-0003 (비관적 잠금 — `reserveCapacity()` 트랜잭션 계약)
 - `application/src/main/java/com/personal/happygallery/application/booking/DefaultSlotManagementService.java`
