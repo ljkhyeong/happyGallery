@@ -35,6 +35,20 @@ def desired():
     return git(REPO, 'ls-remote', '--exit-code', 'origin', REF).split()[0]
 
 
+def same_app(expected, actual):
+    # 예약만 게시한 후속 커밋은 배포의 변경으로 취급하지 않는다.
+    if expected == actual:
+        return True
+    if not all(re.fullmatch('[a-f0-9]{40}', sha or '') for sha in (expected, actual)):
+        return False
+    if run('git', '-C', REPO, 'cat-file', '-e', actual, check=False).returncode:
+        git(REPO, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', REF)
+    if run('git', '-C', REPO, 'merge-base', '--is-ancestor', expected, actual, check=False).returncode:
+        return False
+    paths = git(REPO, 'diff', '--no-renames', '--name-only', expected, actual).splitlines()
+    return all(path.startswith('schedule/') for path in paths)
+
+
 def failed_pair(app):
     status = app['status']
     operation = status.get('operationState', {})
@@ -48,7 +62,7 @@ def failed_pair(app):
     failed = operation['syncResult']['revision']
     previous = status['history'][-1]['revision']
     require(all(re.fullmatch('[a-f0-9]{40}', sha) for sha in (failed, previous)), '잘못된 GitOps revision')
-    require(failed == status['sync']['revision'] and failed != previous, '실패 대상과 현재 배포 대상이 다릅니다.')
+    require(same_app(failed, status['sync']['revision']) and failed != previous, '실패 대상과 현재 배포 대상이 다릅니다.')
     return failed, previous
 
 
@@ -90,11 +104,15 @@ def publish(state, failed, previous):
     require(git(REPO, 'remote', 'get-url', 'origin') == ORIGIN, 'origin 불일치')
     require(git(REPO, 'remote', 'get-url', '--push', 'origin') == ORIGIN, '게시 원격 불일치')
     git(REPO, 'fetch', '--no-tags', 'origin', REF)
-    require(desired() == failed, '새 배포가 게시되어 복구 중단')
+    parent = desired()
+    require(same_app(failed, parent), '새 배포가 게시되어 복구 중단')
     data = candidate(state, failed, previous)
-    tree = git(REPO, 'rev-parse', previous + '^{tree}')
+    # 이전 정상 앱만 복원하고 현재 예약과 그 밖의 경로는 유지한다.
+    entries = [line for line in git(REPO, 'ls-tree', parent).splitlines() if not line.endswith('\tproduction')]
+    entries.append(git(REPO, 'ls-tree', previous, '--', 'production'))
+    tree = git(REPO, 'mktree', input='\n'.join(entries) + '\n')
     commit = git(REPO, '-c', 'user.name=happyGallery recovery', '-c', 'user.email=recovery@localhost',
-                 'commit-tree', tree, '-p', failed, input=f'Fix: 실패한 배포 {failed}을 {previous} 상태로 복구\n')
+                 'commit-tree', tree, '-p', parent, input=f'Fix: 실패한 배포 {failed}을 {previous} 상태로 복구\n')
     # 응답 유실 시에도 실제 원격 HEAD를 검사하기 전에는 후속 배포를 허용하지 않는다.
     atomic_write(state / 'cd/recovery.json', json_text(dict(data, commit=commit)))
     git(REPO, 'push', 'origin', commit + ':' + REF)
@@ -126,7 +144,7 @@ def recover_phase(state, phase, release):
     data = read(marker)
     releases = state / 'releases'
     active = releases / 'gitops-active'
-    require(data['target'] == release and desired() == data['commit'], '복구 요청 또는 GitOps HEAD 불일치')
+    require(data['target'] == release and same_app(data['commit'], desired()), '복구 요청 또는 GitOps HEAD 불일치')
     require(Path(active.read_text().strip()).resolve(strict=True) == Path(data['active']), '복구 대상 변경')
     barrier_check(REPO, release['source_sha'], releases)
     require(manifest_digest(Path(data['baseline']) / 'manifests.yaml') == release['manifest_sha256'], '정상 버전 기록 변경')
@@ -135,7 +153,7 @@ def recover_phase(state, phase, release):
     healthy_pods(release)
     scripts = state / 'cd/gitops-source/deploy/k3s/scripts'
     run('sh', str(scripts / 'verify.sh'), 'happy-gallery.com', env={'KUBECTL_BIN': KUBE})
-    require(desired() == data['commit'], '검사 도중 배포 대상 변경')
+    require(same_app(data['commit'], desired()), '검사 도중 배포 대상 변경')
     if 'resumed' not in data:
         kube('-n', 'happygallery', 'exec', 'deployment/app', '--', 'sh', '-ec',
              'cd "$1"; test "$(cat owner)" = "$2"; rm owner; cd ..; rmdir "$1"', 'sh', GUARD, data['owner'])
@@ -148,7 +166,7 @@ def recover_phase(state, phase, release):
     else:
         raise ValueError('배치 재개 후 3분 내 결제·환불 배치 성공 미확인')
     healthy_pods(release)
-    require(desired() == data['commit'], '복구 중 새 버전 게시')
+    require(same_app(data['commit'], desired()), '복구 중 새 버전 게시')
     link = releases / ('.current-' + data['commit'])
     link.unlink(missing_ok=True)
     link.symlink_to(data['baseline'])
@@ -170,9 +188,9 @@ def monitor(state, app, notify):
     done = cd / 'recovered.json'
     if pending.exists():
         data = read(pending)
-        if desired() != data['commit']:
+        if not same_app(data['commit'], desired()):
             notify(data['commit'], '복구 게시 확인 실패', '원격 버전과 복구 요청이 다릅니다. 운영자 확인 필요')
-        elif (operation.get('syncResult', {}).get('revision') == data['commit']
+        elif (same_app(data['commit'], operation.get('syncResult', {}).get('revision'))
               and operation.get('phase') in ('Failed', 'Error') and operation.get('finishedAt')):
             notify(data['commit'], '자동 복구 실패', '추가 롤백을 중단했습니다. 배치 잠금과 실행 기록 확인 필요')
         elif time.time() - pending.stat().st_mtime > 1800:
@@ -180,8 +198,8 @@ def monitor(state, app, notify):
         else:
             notify(data['commit'], '배포 실패 · 자동 복구 시작', f"실패 {data['failed']} → 정상 기록 {data['previous']}")
         return
-    if (done.exists() and read(done)['commit'] == status['sync']['revision']
-            and operation.get('syncResult', {}).get('revision') == status['sync']['revision']):
+    if (done.exists() and same_app(read(done)['commit'], status['sync']['revision'])
+            and same_app(operation.get('syncResult', {}).get('revision'), status['sync']['revision'])):
         data = read(done)
         if (operation.get('phase') == 'Succeeded' and status['sync']['status'] == 'Synced'
                 and status['health']['status'] == 'Healthy'):
@@ -221,11 +239,11 @@ def check_event(state, release, app, notify):
         if time.time() - pending.stat().st_mtime > 1800:
             notify(data['commit'], '자동 복구 지연', '30분 내 복구 검증이 끝나지 않았습니다.')
             return True
-        if waiting or revision != data['commit']:
+        if waiting or not same_app(data['commit'], revision):
             return False
     elif waiting:
         return False
-    elif done.exists() and read(done)['commit'] == revision:
+    elif done.exists() and same_app(read(done)['commit'], revision):
         if operation.get('phase') == 'Succeeded' and (
                 status['sync']['status'] != 'Synced' or status['health']['status'] != 'Healthy'):
             return False

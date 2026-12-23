@@ -1,0 +1,22 @@
+---
+- name: 새 클러스터에 데이터 복원 대상만 생성
+  hosts: home-server
+  gather_facts: false
+  tasks:
+    - name: 재구축 전용 인벤토리와 서버의 복원 파일 확인
+      ansible.builtin.assert:
+        that:
+          - ansible_host | default(inventory_hostname) == 'hg-rebuild'
+          - release_manifest | default('') is match('^/[a-zA-Z0-9_./-]+/manifests[.]yaml$')
+          - not ansible_check_mode
+
+    - name: 재구축 완료 표식 확인
+      ansible.builtin.stat:
+        path: /opt/happygallery-install/cluster-ready
+      register: ready
+      failed_when: not ready.stat.isreg | default(false) or ready.stat.uid != 0
+
+    - name: 검증된 복원 파일에서 DB와 Redis를 시작하고 앱은 중지 상태로 생성
+      ansible.builtin.script: "prepare-restore.py {{ release_manifest | quote }}"
+      args:
+        executable: /usr/bin/python3

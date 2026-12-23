@@ -12,6 +12,8 @@ import tempfile
 
 ROOT = Path('/opt/happygallery-ops')
 ANNOTATION = 'happygallery.io/host-tools-sha256'
+SETTINGS = 'host-settings.yml'
+SCHEDULE_FILES = (SETTINGS, 'scripts/binlog_archive.py')
 FILES = (
     'scripts/backup-mysql.sh', 'scripts/backup-data-online.sh', 'scripts/prune-backups.sh',
     'scripts/rclone-backup.sh', 'scripts/cache-verified-backup.sh',
@@ -23,7 +25,9 @@ FILES = (
 
 def collect(directory):
     contents = {}
-    for name in FILES:
+    # 초기 전환 전의 배포 기록에는 예약 파일이 없고 이전 해시를 그대로 사용한다.
+    names = FILES + SCHEDULE_FILES if (directory / SETTINGS).exists() else FILES
+    for name in names:
         path = directory / name
         if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(directory.resolve()):
             raise ValueError('운영 파일 누락 또는 잘못된 경로: ' + name)
@@ -32,7 +36,8 @@ def collect(directory):
 
 
 def digest(contents):
-    if contents.keys() != set(FILES) or not all(isinstance(v, str) for v in contents.values()):
+    if contents.keys() not in (set(FILES), set(FILES + SCHEDULE_FILES)) or not all(
+            isinstance(v, str) for v in contents.values()):
         raise ValueError('운영 도구 파일 목록이 다릅니다.')
     return hashlib.sha256(json.dumps(contents, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 

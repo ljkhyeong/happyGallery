@@ -10,6 +10,7 @@ import threading
 import unittest
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ci_compatibility as ci
 import gitops_control as control
 import gitops_release as release
 import sync_host_tools as tools
@@ -201,6 +202,53 @@ class GitopsPublicationTest(unittest.TestCase):
         git(self.source, 'merge-base', '--is-ancestor', previous, current)
         git(self.source, 'merge-base', '--is-ancestor', second, current)
         self.assertNotEqual(previous, current)
+
+    def test_앱과_예약을_함께_게시한_뒤_한쪽만_바꾸면_다른_트리를_유지한다(self):
+        source = self.source / 'deploy/k3s'
+        for name in publication.SCHEDULE_FILES:
+            file = source / name
+            file.parent.mkdir(exist_ok=True, parents=True)
+            file.write_text(name)
+        git(self.source, 'add', 'deploy')
+        first = self.commit('both')
+        self.assertTrue(publication.publish(self.output, first, schedule=True))
+        initial = self.desired()
+        self.assertEqual(set(publication.SCHEDULE_FILES), set(publication.schedule_files(initial, 'schedule')))
+        path = source / 'host-settings.yml'
+        path.write_text('different')
+        git(self.source, 'add', 'deploy')
+        second = self.commit('schedule')
+        with patch.object(ci, 'has_release', return_value=True):
+            self.assertEqual((True, True), ci.publication_scope('push', second, ['deploy/k3s/host-settings.yml']))
+            self.assertEqual((False, True), ci.publication_scope('push', second, ['app.java']))
+            self.assertTrue(publication.publish(None, second, schedule=True))
+            scheduled = self.desired()
+            self.assertEqual((True, False), ci.publication_scope('push', second, ['README.md']))
+            self.assertEqual((True, True), ci.publication_scope('push', first, []))
+        self.assertEqual('different', git(self.source, 'show', scheduled + ':schedule/host-settings.yml'))
+        self.assertEqual(git(self.source, 'rev-parse', initial + ':production'),
+                         git(self.source, 'rev-parse', scheduled + ':production'))
+        (self.output / 'release.json').write_text('next')
+        third = self.commit('app')
+        self.assertTrue(publication.publish(self.output, third))
+        self.assertEqual(git(self.source, 'rev-parse', scheduled + ':schedule'),
+                         git(self.source, 'rev-parse', self.desired() + ':schedule'))
+
+    def test_게시_직전_다른_실행이_갱신한_GitOps를_덮어쓰지_않는다(self):
+        first = self.commit('first')
+        publication.publish(self.output, first)
+        previous = self.desired()
+        second = self.commit('second')
+        concurrent = git(self.source, 'commit-tree', previous + '^{tree}', '-p', previous, '-m', 'concurrent')
+
+        def race(*args, **kwargs):
+            if args[0] == 'push':
+                git(self.source, 'push', 'origin', concurrent + ':refs/heads/gitops-production')
+            return self.command(*args, **kwargs)
+
+        with patch.object(publication, 'git', race), self.assertRaises(RuntimeError):
+            publication.publish(self.output, second)
+        self.assertEqual(concurrent, self.desired())
 
     def test_commit_생성_중_main이_바뀌면_push하지_않는다(self):
         first = self.commit('first')

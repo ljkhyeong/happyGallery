@@ -1,0 +1,13 @@
+# 예약 전용 Argo CD Application. 앱 manifest는 계속 base/에서 렌더링한다.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: happygallery-schedule
+resources:
+  - argocd/schedule-job.yaml
+configMapGenerator:
+  - name: happygallery-schedule
+    files:
+      - host-settings.yml
+      - scripts/gitops_hook.js
+generatorOptions:
+  disableNameSuffixHash: true

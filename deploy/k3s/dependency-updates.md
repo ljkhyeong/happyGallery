@@ -49,6 +49,13 @@
 
 심각도 누락, LOW/MODERATE, minor/major, 0.x는 수동 검토한다. 변경 범위 검사가 막으면 허용 범위를 넓히지 말고 별도 일반 PR로 수정·검증한다. Renovate가 받지 못한 Trivy·npm 감사 결과는 아래 자동 이슈로 추적한다.
 
+### Java·npm 보안 패치 연결
+
+- main에서 Gradle 설정이 바뀌면 [Gradle Dependency Submission](../../.github/workflows/gradle-dependencies.yml)이 실제로 해석된 간접 의존성까지 GitHub에 제출한다. 첫 병합 후 Actions에서 성공 여부와 Insights → Dependency graph의 tomcat-embed-core 버전을 확인한다. 실패하면 main에서 같은 워크플로를 수동 실행한다. 경보 생성에는 GitHub가 검토한 해당 버전의 보안 권고가 필요하다.
+- Renovate가 루트 build.gradle의 Tomcat·Netty·HttpCore 5·Jackson 2/3 고정 버전을 Maven 패키지로 읽는다. 이들 패치와 frontend/package.json의 정식 패치는 패키지별로 분리한다. 보안 경보를 직접 받은 경우 위의 예외가 적용된다.
+- 매일 03:30 [Security Scan](../../.github/workflows/security-scan.yml)이 백엔드 Trivy와 npm audit 결과를 [공식 Dashboard](https://github.com/ljkhyeong/happyGallery/issues/198)와 대조한다. HIGH·CRITICAL 중 같은 계열의 수정 버전 이상인 일정 대기 패치만 체크한다. npm은 루트에 설치된 직접 선언 또는 override만 대상이다. npm이 수정 가능 여부만 알려주면 동일 계열 패치를 요청하고 PR의 npm audit로 해결 여부를 검사한다.
+- 일정 요청은 다음 Renovate 실행에서 처리한다. 일반 패치의 출시 후 7일 대기와 PR 수 제한을 유지한다. 목록에 후보가 없거나 승인이 필요한 경우에는 요청하지 않는다. 자동 처리가 막히면 검사 이슈와 #198의 경고를 확인하고 긴급 패치를 별도 검토한다. 보안 검사 자체는 PR을 만들거나 병합하지 않는다.
+
 ### Trivy와 Renovate 인프라 패치 연결
 
 - Security Scan은 [#215](https://github.com/ljkhyeong/happyGallery/issues/215)에 직전 유효 결과와 비교한 신규·증가·기존·해소 건수를 남긴다. 미해결 위험이 있으면 기존 실패 판정은 유지한다.

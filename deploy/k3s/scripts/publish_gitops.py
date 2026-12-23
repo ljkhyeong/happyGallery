@@ -1,4 +1,4 @@
-"""최신 main의 검증된 이미지를 게시하고 대체된 소스는 정상 생략한다."""
+"""CI를 통과한 앱과 예약을 같은 GitOps 커밋의 독립 경로에 게시한다."""
 import argparse
 import os
 from pathlib import Path
@@ -25,26 +25,50 @@ def current_source(source_sha):
     return True
 
 
-def publish(directory, source_sha):
+SCHEDULE_FILES = ('host-settings.yml', 'kustomization.yaml', 'argocd/schedule-job.yaml', 'scripts/gitops_hook.js')
+
+
+def schedule_files(revision, prefix):
+    paths = [prefix + '/' + name for name in SCHEDULE_FILES]
+    result = {}
+    for line in git('ls-tree', '-r', revision, '--', *paths).splitlines():
+        mode, kind, blob, path = line.split()
+        if mode != '100644' or kind != 'blob' or path not in paths:
+            raise ValueError('예약 게시 파일은 일반 파일이어야 합니다.')
+        result[path[len(prefix) + 1:]] = blob
+    if prefix == 'deploy/k3s' and set(result) != set(SCHEDULE_FILES):
+        raise ValueError('예약 게시에 필요한 파일 누락')
+    return result
+
+
+def publish(directory, source_sha, *, schedule=False):
     if not current_source(source_sha):
         return False
     branch = 'refs/heads/' + BRANCH
     previous = git('ls-remote', 'origin', branch).split()
     if previous:
         git('fetch', '--no-tags', 'origin', branch)
+        if git('rev-parse', 'FETCH_HEAD') != previous[0]:
+            raise ValueError('GitOps 게시 대상이 변경됐습니다. 최신 실행을 확인하세요.')
+    elif not directory:
+        raise ValueError('최초 게시에는 앱 배포 설정이 필요합니다.')
     with tempfile.TemporaryDirectory(prefix='happygallery-gitops-index-') as temporary:
         environment = {'GIT_INDEX_FILE': temporary + '/index'}
-        git('read-tree', '--empty', environment=environment)
-        for name in ('manifests.yaml', 'hooks.yaml', 'release.json'):
-            blob = git('hash-object', '-w', '--stdin', input=(Path(directory) / name).read_text())
-            git('update-index', '--add', '--cacheinfo', f'100644,{blob},production/{name}', environment=environment)
+        git('read-tree', previous[0] if previous else '--empty', environment=environment)
+        if directory:
+            for name in ('manifests.yaml', 'hooks.yaml', 'release.json'):
+                blob = git('hash-object', '-w', '--stdin', input=(Path(directory) / name).read_text())
+                git('update-index', '--add', '--cacheinfo', f'100644,{blob},production/{name}', environment=environment)
+        if schedule:
+            for name, blob in schedule_files(source_sha, 'deploy/k3s').items():
+                git('update-index', '--add', '--cacheinfo', f'100644,{blob},schedule/{name}', environment=environment)
         tree = git('write-tree', environment=environment)
         parents = ['-p', source_sha]
         if previous:
             parents = ['-p', previous[0], *parents]
         identity = {'GIT_AUTHOR_NAME': 'github-actions[bot]', 'GIT_AUTHOR_EMAIL': '41898282+github-actions[bot]@users.noreply.github.com',
                     'GIT_COMMITTER_NAME': 'github-actions[bot]', 'GIT_COMMITTER_EMAIL': '41898282+github-actions[bot]@users.noreply.github.com'}
-        commit = git('commit-tree', tree, *parents, input='Chore: 검증한 운영 이미지를 GitOps에 반영\n', environment=identity)
+        commit = git('commit-tree', tree, *parents, input='Chore: 검증한 운영 설정을 GitOps에 반영\n', environment=identity)
         # 이미지 게시나 commit 생성 중 도착한 새 main도 push 직전에 다시 확인한다.
         if not current_source(source_sha):
             return False
@@ -69,14 +93,15 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', nargs='?')
     parser.add_argument('--check-source', action='store_true')
+    parser.add_argument('--schedule', action='store_true')
     args = parser.parse_args()
     try:
         if os.environ.get('GITHUB_REF') != 'refs/heads/main':
             raise ValueError('main에서만 승격합니다.')
         if args.check_source:
             report('current', current_source(os.environ['GITHUB_SHA']))
-        elif args.directory:
-            report('promoted', publish(args.directory, os.environ['GITHUB_SHA']))
+        elif args.directory or args.schedule:
+            report('promoted', publish(args.directory, os.environ['GITHUB_SHA'], schedule=args.schedule))
         else:
             raise ValueError('게시할 디렉터리 또는 --check-source가 필요합니다.')
     except Exception as error:

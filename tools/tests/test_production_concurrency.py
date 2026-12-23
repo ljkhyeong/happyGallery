@@ -25,7 +25,7 @@ class ProductionConcurrencyTest(unittest.TestCase):
                 self.assertNotIn(jobs[name]['concurrency']['group'], groups)
                 groups.add(jobs[name]['concurrency']['group'])
         self.assertEqual('validate', jobs['publish']['needs'])
-        self.assertEqual('publish', jobs['promote']['needs'])
+        self.assertCountEqual(['validate', 'publish'], jobs['promote']['needs'])
 
     def test_Production은_공용_CI의_전체실행_잠금을_공유하지_않는다(self):
         self.assertTrue(self.production['jobs']['validate']['with']['caller_controls_concurrency'])
@@ -40,11 +40,15 @@ class ProductionConcurrencyTest(unittest.TestCase):
 
     def test_오래된_소스는_이미지_업로드와_GitOps_게시를_모두_생략한다(self):
         jobs = self.production['jobs']
-        self.assertEqual("needs.publish.outputs.current == 'true'", jobs['promote']['if'])
+        guard = jobs['promote']['if']
+        for condition in ("!cancelled()", "needs.validate.result == 'success'", "vars.CD_ENABLED == 'true'",
+                          "needs.validate.outputs.schedule_changed == 'true'", "needs.publish.result == 'skipped'",
+                          "needs.publish.result == 'success'", "needs.publish.outputs.current == 'true'"):
+            self.assertIn(condition, guard)
         for name in ('publish', 'promote'):
             with self.subTest(job=name):
                 steps = jobs[name]['steps']
                 source = next(i for i, step in enumerate(steps) if step.get('id') == 'source')
                 self.assertIn('--check-source', steps[source]['run'])
                 for step in steps[source + 1:]:
-                    self.assertEqual("steps.source.outputs.current == 'true'", step['if'])
+                    self.assertIn("steps.source.outputs.current == 'true'", step['if'])

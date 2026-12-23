@@ -10,6 +10,7 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
 
 PREFIX = 'codex/work-renovate-security-'
+APP_PREFIX = 'codex/work-renovate-app-patch-'
 VERSION = re.compile(r'(?P<prefix>[~^]?)(?P<version>\d+\.\d+\.\d+)(?P<suffix>\.Final)?')
 
 
@@ -104,7 +105,7 @@ def lockfile(old, new):
 
 def check(root, event):
     pr = event.get('pull_request')
-    if not pr or not pr['head']['ref'].startswith(PREFIX):
+    if not pr or not pr['head']['ref'].startswith((PREFIX, APP_PREFIX)):
         return '일반 PR: 자동 병합 대상이 아닙니다.'
     if pr.get('user', {}).get('login') != 'renovate[bot]' or pr['head']['repo']['full_name'] != pr['base']['repo']['full_name']:
         raise ValueError('공식 Renovate 앱의 같은 저장소 보안 PR만 허용합니다.')

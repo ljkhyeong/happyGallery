@@ -187,6 +187,9 @@ class GitopsTest(unittest.TestCase):
         self.release = {'source_sha': SHA, 'app_digest': DIGEST, 'frontend_digest': DIGEST, 'acme_email': 'ops@example.org', 'manifest_sha256': 'c' * 64}
 
     def test_정확한_요청_필드만_허용한다(self):
+        self.assertEqual(('schedule', None), control.request('{"phase":"schedule"}'))
+        with self.assertRaises(ValueError):
+            control.request('{"phase":"schedule","daily_backup_time":"02:30"}')
         self.assertEqual(('prepare', self.release), control.request(json_text({**self.release, 'phase': 'prepare'})))
         for change in ({'phase': 'shell'}, {'source_sha': 'main'}, {'app_digest': 'latest'}, {'manifest_sha256': 'x'}, {'extra': 'command'}):
             with self.subTest(change=change), self.assertRaises(ValueError):
@@ -246,6 +249,13 @@ class GitopsTest(unittest.TestCase):
         self.assertCountEqual([job['task'] for job in ci.backend_checks(['Example.java'])], [
             ':application:check -PciTestGroup=core', ':application:check -PciTestGroup=commerce',
             ':adapter-in-web:check'])
+
+    def test_예약만_바꾸면_앱을_빌드하지_않지만_누적된_앱_변경은_배포한다(self):
+        settings = 'deploy/k3s/host-settings.yml'
+        self.assertTrue(ci.skip_app_build([settings]))
+        self.assertTrue(ci.skip_app_build([settings, 'README.md']))
+        self.assertFalse(ci.skip_app_build([settings, 'app.java']))
+        self.assertFalse(ci.skip_app_build([settings, 'deploy/k3s/base/app.yaml']))
 
     def test_문서_생략은_명시적_목록에만_적용한다(self):
         docs = ['HANDOFF.md', 'docs/ADR/test.md', 'deploy/k3s/worker.md',
