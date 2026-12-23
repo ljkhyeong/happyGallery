@@ -25,6 +25,9 @@ on:
         type: boolean
         default: false
     outputs:
+      schedule_changed:
+        description: 게시한 예약과 검증한 소스의 예약이 다른지 표시한다.
+        value: ${{ jobs.compatibility.outputs.schedule_changed }}
       docs_only:
         description: 문서·백업 예약만 변경되어 운영 이미지가 필요 없는지 표시한다.
         value: ${{ jobs.compatibility.outputs.docs_only }}
@@ -43,6 +46,7 @@ jobs:
     name: Rolling Compatibility
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      schedule_changed: ${{ steps.scope.outputs.schedule_changed }}
       backend_checks: ${{ steps.scope.outputs.backend_checks }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -58,7 +62,9 @@ jobs:
           cache-dependency-path: deploy/k3s/scripts/requirements.txt
       - run: python3 -m pip install -r deploy/k3s/scripts/requirements.txt
       - name: 백업 예약 허용값 검사
-        run: python3 -I deploy/ansible/settings.py < deploy/k3s/host-settings.yml
+        run: |
+          python3 -I deploy/ansible/settings.py < deploy/k3s/host-settings.yml
+          kubectl kustomize deploy/k3s > /dev/null
       - name: Check source compatibility before builds
         id: scope
         env:
