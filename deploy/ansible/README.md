@@ -40,11 +40,11 @@ ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --check
 
 ## 백업 예약 변경
 
-[예약 전용 Application](../k3s/argocd/schedule-application.yaml)을 한 번 설치하면 [host-settings.yml](../k3s/host-settings.yml)의 두 값을 PR로 변경한다. 예를 들어 전체 백업을 04시로 바꾸려면 `daily_backup_time: "04:00"`으로 수정한다. 병합 후 Argo CD가 main을 동기화하고 적용한다. 예약만 바꾸면 앱 빌드·재배포와 Mac 실행이 필요 없다. 서버에 Ansible이나 별도 점검 타이머를 설치하지 않는다.
+[예약 전용 Application](../k3s/argocd/schedule-application.yaml)을 한 번 설치하면 [host-settings.yml](../k3s/host-settings.yml)의 두 값을 PR로 변경한다. 예를 들어 전체 백업을 04시로 바꾸려면 `daily_backup_time: "04:00"`으로 수정한다. 병합 후 CI가 성공하면 Production이 `gitops-production/schedule/`에 게시한다. Argo CD가 이 경로를 동기화한다. 예약만 바꾸면 앱 빌드·재배포와 Mac 실행이 필요 없다. 서버에 Ansible이나 별도 점검 타이머를 설치하지 않는다.
 
 ### 최초 등록
 
-기존 GitOps 소켓과 cron, 전체 백업 타이머가 실행 중이어야 한다. `crontab -l`에서 변경 로그 예약 바로 위에 `#Ansible: happygallery-binlog` 표식이 없으면 먼저 위 binlog 단계를 실행한다. 이 기능이 main에 병합된 뒤 Mac에서 최신 main을 받아 저장소 루트에서 실행한다. 기존 서버는 sudo 비밀번호를 Mac 터미널에 한 번 입력한다.
+기존 GitOps 소켓과 cron, 전체 백업 타이머가 실행 중이어야 한다. `crontab -l`에서 변경 로그 예약 바로 위에 `#Ansible: happygallery-binlog` 표식이 없으면 먼저 위 binlog 단계를 실행한다. 이 기능이 main에 병합되고 Production이 `gitops-production` 브랜치에 `schedule/`을 게시한 뒤 Mac에서 최신 main을 받아 저장소 루트에서 실행한다. 기존 서버는 sudo 비밀번호를 Mac 터미널에 한 번 입력한다.
 
 ```bash
 source ~/.codex/venvs/hg-ansible/bin/activate
@@ -52,7 +52,7 @@ ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/schedule-gitops.
 ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/schedule-gitops.yml -K
 ```
 
-점검은 기존 서비스·실행기 버전·관리 표식을 확인한다. 실제 설치 시 main의 파일과 로컬 파일이 다르면 중단한다. 관리자 소유의 예약 적용기, 해당 명령만 추가로 허용하는 sudo 규칙, 기존 소켓 실행기를 설치하고 전용 Namespace·AppProject·Application을 등록한다. 다음 소켓 요청부터 적용된다. 등록 직후 main의 예약이 반영되므로 아래에서 확인한다. 실행기나 적용기 코드가 바뀌면 관리자 검토 후 별도로 갱신한다.
+점검은 기존 서비스·실행기 버전·관리 표식을 확인한다. 설치 시 main과 로컬 설치 파일, 운영 브랜치의 예약 파일을 대조한다. 배포·복구 중이거나 파일이 다르면 중단한다. 관리자 소유의 예약 적용기, 해당 명령만 추가로 허용하는 sudo 규칙, 기존 소켓 실행기와 예약을 보존하는 앱 복구 모듈을 설치하고 전용 Namespace·AppProject·Application을 등록한다. 다음 소켓 요청부터 적용된다. 이전 main 감시 방식이 이미 설치되어 있다면 먼저 예약 Application만 자동 동기화를 중지하고 이 설치 명령을 다시 실행한다. 등록 직후 마지막으로 CI를 통과해 게시된 예약이 반영되므로 아래에서 확인한다. 실행기나 적용기 코드가 바뀌면 관리자 검토 후 별도로 갱신한다.
 
 ### 변경 범위
 
@@ -75,7 +75,7 @@ journalctl -t happygallery-binlog -n 3
 
 SYNC가 Synced이고 RESULT가 Succeeded인지, 실제 두 예약이 일치하는지 확인한다. 실패 시 `sudo k3s kubectl -n happygallery-schedule logs job/apply-backup-schedule`로 확인한다. 성공한 Job은 삭제된다. Git 조회·검증 실패나 중복 예약은 변경 전에 거절한다. 적용 중 실패하면 이전 두 예약의 복원을 시도한다. 기존 앱 동기화와 백업 작업은 별도다.
 
-일시 오류는 제한된 재시도 후 Argo CD에서 happygallery-schedule만 전체 Sync한다. 잘못된 값은 Git에서 되돌린다. 서버에서만 변경한 예약은 주기적으로 감지하지 않는다. Git을 사용할 수 없는 긴급 상황에서는 해당 Application의 자동 동기화를 일시 중지하고 Mac에서 검토한 버전으로 `ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --tags schedule -K`를 실행한다. main과 일치시킨 뒤 자동 동기화를 재개하고 전체 Sync한다.
+일시 오류는 제한된 재시도 후 Argo CD에서 happygallery-schedule만 전체 Sync한다. 잘못된 값은 Git에서 되돌린다. 서버에서만 변경한 예약은 주기적으로 감지하지 않는다. Git을 사용할 수 없는 긴급 상황에서는 해당 Application의 자동 동기화를 일시 중지하고 Mac에서 검토한 버전으로 `ansible-playbook -i deploy/ansible/inventory.yml deploy/ansible/site.yml --tags schedule -K`를 실행한다. CI를 거쳐 운영 브랜치와 일치시킨 뒤 자동 동기화를 재개하고 전체 Sync한다.
 
 ## 배포와 자동 검사
 
