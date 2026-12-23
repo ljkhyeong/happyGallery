@@ -27,8 +27,8 @@ spec:
   project: happygallery-schedule
   source:
     repoURL: https://github.com/ljkhyeong/happyGallery.git
-    targetRevision: main
-    path: deploy/k3s
+    targetRevision: gitops-production
+    path: schedule
   destination:
     server: https://kubernetes.default.svc
     namespace: happygallery-schedule

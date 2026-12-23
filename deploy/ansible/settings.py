@@ -71,7 +71,7 @@ def apply(text):
     live = command('/usr/local/bin/k3s', 'kubectl', '--kubeconfig=/etc/rancher/k3s/k3s.yaml',
                    '-n', 'happygallery-schedule', 'get', 'configmap/happygallery-schedule', '-o', 'json')
     if json.loads(live)['data']['host-settings.yml'].strip() != text.strip():
-        raise ValueError('main과 예약 ConfigMap이 다릅니다. 최신 동기화를 확인하세요.')
+        raise ValueError('gitops-production과 예약 ConfigMap이 다릅니다. 최신 동기화를 확인하세요.')
     values = schedule(text)
     minutes = values['binlog_interval_minutes']
     clock = values['daily_backup_time'] + ':00 Asia/Seoul'

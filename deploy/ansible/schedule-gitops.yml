@@ -12,15 +12,28 @@
       changed_when: false
       loop: [happygallery-gitops.socket, happygallery-daily-backup.timer, cron.service]
 
-    - name: 기존 실행기 덮어쓰기 전 버전 검사
+    - name: 배포 또는 복구 중 설치 차단
       ansible.builtin.stat:
-        path: "{{ lib }}/gitops_control.py"
+        path: "/home/ronaldo/.local/state/happygallery/{{ item }}"
+      register: active
+      failed_when: active.stat.exists
+      loop: [releases/gitops-active, cd/recovery.json, cd/recovery-request.json]
+
+    - name: 기존 실행기와 복구 모듈 덮어쓰기 전 버전 검사
+      ansible.builtin.stat:
+        path: "{{ lib }}/{{ item.file }}"
         checksum_algorithm: sha256
       register: controller
       failed_when: >-
         not controller.stat.isreg | default(false) or controller.stat.uid != 0 or
-        controller.stat.checksum not in ['7a4127c235cb9f40346d79baf9764f71487ff0cab55618caaed2f70c877caa68',
-        lookup('file', source ~ '/scripts/gitops_control.py', rstrip=false) | hash('sha256')]
+        controller.stat.checksum not in item.previous + [lookup('file', source ~ '/scripts/' ~ item.file, rstrip=false) | hash('sha256')]
+      loop: &modules
+        - file: schema_guard.py
+          previous: [3dc4bbfaa596956fe622ef18fc62843f0bec02a9fff76a80da056e728716761a]
+        - file: gitops_recovery.py
+          previous: [a6b29c58aeef55383f9d99d98f72d1b23bfc643177942b00b0ccc7ecd356181b, aa809c6300e57805163e770ef011aa4f806ae02e68aea1261b004becb58596e8]
+        - file: gitops_control.py
+          previous: [7a4127c235cb9f40346d79baf9764f71487ff0cab55618caaed2f70c877caa68, f66a0e361ca52e047bb2b460a51061713b61bca3cb278ae12a2ccc52c6a8f57c]
 
     - name: 관리 중인 변경 로그 예약 확인
       ansible.builtin.command: crontab -l
@@ -34,7 +47,8 @@
     - name: main에 게시된 설치본 확인
       ansible.builtin.command:
         argv: [git, -C, /opt/happygallery, fetch, --no-tags, --no-write-fetch-head,
-               'https://github.com/ljkhyeong/happyGallery.git', '+refs/heads/main:refs/remotes/happygallery-schedule/main']
+               'https://github.com/ljkhyeong/happyGallery.git', '+refs/heads/main:refs/remotes/happygallery-schedule/main',
+               '+refs/heads/gitops-production:refs/remotes/happygallery-schedule/desired']
       changed_when: false
       when: not ansible_check_mode
 
@@ -45,6 +59,8 @@
       loop:
         - ansible/settings.py
         - k3s/scripts/gitops_control.py
+        - k3s/scripts/gitops_recovery.py
+        - k3s/scripts/schema_guard.py
         - k3s/examples/schedule-sudoers.example
         - k3s/argocd/schedule-application.yaml
         - k3s/argocd/schedule-job.yaml
@@ -54,6 +70,16 @@
       register: published
       changed_when: false
       failed_when: published.rc != 0 or published.stdout != lookup('file', playbook_dir ~ '/../' ~ item, rstrip=false)
+      when: not ansible_check_mode
+
+    - name: CI가 게시한 예약과 일치해야 자동 동기화 등록
+      ansible.builtin.command:
+        argv: [git, -C, /opt/happygallery, show, "refs/remotes/happygallery-schedule/desired:schedule/{{ item }}"]
+        strip_empty_ends: false
+      loop: [host-settings.yml, kustomization.yaml, argocd/schedule-job.yaml, scripts/gitops_hook.js]
+      register: desired
+      changed_when: false
+      failed_when: desired.rc != 0 or desired.stdout != lookup('file', source ~ '/' ~ item, rstrip=false)
       when: not ansible_check_mode
 
     - name: 관리자 검토를 마친 예약 도구와 실행기 설치
@@ -80,12 +106,14 @@
 
         - name: 다음 소켓 요청부터 새 실행기 사용
           ansible.builtin.copy:
-            src: "{{ source }}/scripts/gitops_control.py"
-            dest: "{{ lib }}/gitops_control.py"
+            src: "{{ source }}/scripts/{{ item.file }}"
+            dest: "{{ lib }}/{{ item.file }}"
             owner: root
             group: root
             mode: '0644'
             backup: true
+
+          loop: *modules
 
         - name: 예약 전용 프로젝트와 Application 등록
           ansible.builtin.command: /usr/local/bin/k3s kubectl apply -f -

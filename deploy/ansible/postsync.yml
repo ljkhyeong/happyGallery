@@ -21,17 +21,19 @@
       register: original
       failed_when: >-
         not original.stat.isreg | default(false) or original.stat.uid != 0 or
-        original.stat.checksum not in [item.old | default(''),
+        original.stat.checksum not in [item.old | default(''), item.interim | default(''),
           lookup('ansible.builtin.file', source + '/' + item.src, rstrip=false) | hash('sha256')]
       loop:
         - src: scripts/gitops_control.py
           dest: /usr/local/lib/happygallery/gitops_control.py
+          interim: f66a0e361ca52e047bb2b460a51061713b61bca3cb278ae12a2ccc52c6a8f57c
           old: 7a4127c235cb9f40346d79baf9764f71487ff0cab55618caaed2f70c877caa68
         - src: scripts/schema_guard.py
           dest: /usr/local/lib/happygallery/schema_guard.py
           old: 3dc4bbfaa596956fe622ef18fc62843f0bec02a9fff76a80da056e728716761a
         - src: scripts/gitops_recovery.py
           dest: /usr/local/lib/happygallery/gitops_recovery.py
+          interim: aa809c6300e57805163e770ef011aa4f806ae02e68aea1261b004becb58596e8
           old: a6b29c58aeef55383f9d99d98f72d1b23bfc643177942b00b0ccc7ecd356181b
         - src: systemd/happygallery-backup.service.example
           dest: /etc/systemd/system/happygallery-backup.service

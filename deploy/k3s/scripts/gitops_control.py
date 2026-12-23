@@ -29,11 +29,11 @@ def request(text):
 
 def apply_schedule():
     # 배포용 작업 트리와 FETCH_HEAD를 변경하지 않는다. 요청자가 설정이나 명령을 전달하지 못한다.
-    ref = 'refs/remotes/happygallery-schedule/main'
+    ref = 'refs/remotes/happygallery-schedule/desired'
     subprocess.run(['git', '-C', REPOSITORY, 'fetch', '--no-tags', '--no-write-fetch-head',
-                    'https://github.com/ljkhyeong/happyGallery.git', '+refs/heads/main:' + ref],
+                    'https://github.com/ljkhyeong/happyGallery.git', f'+refs/heads/{BRANCH}:' + ref],
                    check=True, timeout=60, stdout=subprocess.DEVNULL)
-    desired = git('show', ref + ':deploy/k3s/host-settings.yml')
+    desired = git('show', ref + ':schedule/host-settings.yml')
     result = subprocess.run(['sudo', '-n', '--', '/usr/bin/python3', '-I',
                              '/usr/local/lib/happygallery/backup_schedule.py', '--apply'],
                             input=desired, text=True, capture_output=True, timeout=90)
