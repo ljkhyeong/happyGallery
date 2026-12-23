@@ -1,0 +1,45 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: apply-backup-schedule
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  activeDeadlineSeconds: 180
+  backoffLimit: 0
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: control
+          image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+          imagePullPolicy: IfNotPresent
+          command: [node, /hook/gitops_hook.js]
+          env:
+            - name: GITOPS_REQUEST
+              value: '{"phase":"schedule"}'
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: hook, mountPath: /hook, readOnly: true}
+            - {name: control, mountPath: /control/control.sock, readOnly: true}
+      volumes:
+        - name: hook
+          configMap:
+            name: happygallery-schedule
+            items:
+              - {key: gitops_hook.js, path: gitops_hook.js}
+        - name: control
+          hostPath: {path: /run/happygallery-gitops/control.sock, type: Socket}
