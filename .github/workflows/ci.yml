@@ -126,7 +126,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Verify security patch scope with base branch code
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && startsWith(github.event.pull_request.head.ref, 'codex/work-renovate-security-')
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && (startsWith(github.head_ref, 'codex/work-renovate-security-') || startsWith(github.head_ref, 'codex/work-renovate-app-patch-'))
         run: python3 deploy/k3s/scripts/renovate_policy.py
       - name: 인프라 패치 비교 도구 설치
         if: &infra-patch github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && ((startsWith(github.head_ref, 'codex/work-renovate-infra-') && endsWith(github.head_ref, '-patch')) || startsWith(github.head_ref, 'codex/work-renovate-security-infra-'))
