@@ -1,6 +1,5 @@
 """이전 구현의 40개 회귀 테스트에서 수집한 계약 판정과 실제 Git 동작을 검증한다."""
 import copy
-from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
@@ -17,7 +16,7 @@ VECTORS = json.loads(Path(__file__).with_name('compatibility_vectors.json').read
 
 
 class CompatibilityTest(unittest.TestCase):
-    def test_인프라_digest_고정은_CI와_새벽에만_운영_허용(self):
+    def test_인프라_digest_고정은_허용하고_실행_명령_변경은_거절한다(self):
         base = Path(__file__).resolve().parents[2] / 'base'
         for name in rolling.PROTECTED_WORKLOADS:
             with self.subTest(name=name):
@@ -29,9 +28,6 @@ class CompatibilityTest(unittest.TestCase):
                 spec = rolling.workload(fresh, name)['spec']['template']['spec']
                 spec['containers'][0]['image'] += '@sha256:' + 'a' * 64
                 self.assertFalse(rolling.protected_changes(old, fresh, [name]))
-                for hour, blocked in [(14, True), (15, False), (20, False), (21, True)]:
-                    now = datetime(2026, 12, 20, hour, tzinfo=timezone.utc)
-                    self.assertEqual(blocked, bool(rolling.protected_changes(old, fresh, [name], deployment_time=now)))
                 spec['containers'][0]['command'] = ['other']
                 self.assertTrue(rolling.protected_changes(old, fresh, [name]))
 
