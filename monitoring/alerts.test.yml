@@ -5,6 +5,112 @@
   "evaluation_interval": "1m",
   "tests": [
     {
+      "name": "API 지연과 Worker 지표 누락을 구분하고 비활성 Worker에는 경보를 내지 않는다",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"happygallery\"}",
+          "values": "1+0x8"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery\",source=\"payment\"}",
+          "values": "0+0x8"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery\",source=\"order_approval\"}",
+          "values": "0+0x8"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery\",source=\"booking_cancellation_task\"}",
+          "values": "0+0x8"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery\",source=\"smartstore_order_action\"}",
+          "values": "0+0x8"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery\",source=\"refund\"}",
+          "values": "90 90 0+0x6"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery\",source=\"notification\"}",
+          "values": "0+0x8"
+        },
+        {
+          "series": "up{job=\"happygallery-worker\"}",
+          "values": "1+0x6 stale"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery-worker\",source=\"order_approval\"}",
+          "values": "0+0x8"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery-worker\",source=\"booking_cancellation_task\"}",
+          "values": "0+0x8"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery-worker\",source=\"smartstore_order_action\"}",
+          "values": "0+0x8"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery-worker\",source=\"refund\"}",
+          "values": "0+0x8"
+        },
+        {
+          "series": "happygallery_operational_backlog_refresh_age_seconds{application=\"happygallery\",job=\"happygallery-worker\",source=\"notification\"}",
+          "values": "0+0x8"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "1m",
+          "alertname": "OperationalBacklogRefreshStalled",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "happygallery",
+                "source": "refund",
+                "severity": "critical"
+              },
+              "exp_annotations": {
+                "summary": "happygallery refund backlog 스냅샷이 1분 넘게 갱신되지 않았습니다"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "3m",
+          "alertname": "OperationalBacklogRefreshStalled",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "4m",
+          "alertname": "OperationalBacklogMetricsMissing",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "6m",
+          "alertname": "OperationalBacklogMetricsMissing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "job": "happygallery-worker",
+                "severity": "warning"
+              },
+              "exp_annotations": {
+                "summary": "happygallery-worker backlog 필수 지표 6종 중 일부가 5분 이상 누락됐습니다"
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "8m",
+          "alertname": "OperationalBacklogMetricsMissing",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
       "name": "개인정보 정리 실패는 10분 후와 Pod 교체 후에도 유지되고 전체 성공 시 해제한다",
       "interval": "1m",
       "input_series": [

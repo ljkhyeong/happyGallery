@@ -74,6 +74,9 @@ public class Refund {
     @Column(name = "last_recovery_at")
     private LocalDateTime lastRecoveryAt;
 
+    @Column(name = "first_pg_attempt_at")
+    private LocalDateTime firstPgAttemptAt;
+
     @Column(name = "payment_key", length = 255)
     private String paymentKey;
 
@@ -229,6 +232,9 @@ public class Refund {
         if (!isClaimable(now, staleBefore)) {
             return null;
         }
+        if (requiresPgCancellation() && attemptCount == 0 && status == RefundStatus.REQUESTED) {
+            firstPgAttemptAt = now;
+        }
         this.status = RefundStatus.PROCESSING;
         this.processingAt = now;
         this.processingToken = UUID.randomUUID().toString();
@@ -240,6 +246,12 @@ public class Refund {
     /** 자동 복구 후보가 반복해서 선두를 독점하지 않도록 마지막 복구 선점 시각을 기록한다. */
     public void recordRecoveryAttempt(LocalDateTime now) {
         this.lastRecoveryAt = now;
+    }
+
+    /** 기존 처리 건은 첫 PG 요청 시각이 없어 생성 시각을 보수적인 하한으로 사용한다. */
+    public boolean pgRetryWindowExpired(LocalDateTime now) {
+        LocalDateTime start = firstPgAttemptAt != null ? firstPgAttemptAt : createdAt;
+        return start == null || !start.isAfter(now.minusDays(14));
     }
 
     private boolean isClaimable(LocalDateTime now, LocalDateTime staleBefore) {

@@ -6,7 +6,11 @@ import com.personal.happygallery.application.payment.port.out.PaymentPort;
 import com.personal.happygallery.application.payment.port.out.RefundPort;
 import com.personal.happygallery.application.payment.port.out.RefundResult;
 import com.personal.happygallery.domain.booking.Refund;
+import com.personal.happygallery.domain.payment.RefundStatus;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -100,5 +104,28 @@ class RefundDispatcherTest {
         verify(transactionService, never()).markSucceeded(7L, "processing-token", " ");
         verify(transactionService).markReconciliationRequired(
                 7L, "processing-token", "PG 호출 결과를 확인할 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("기한 밖 수동 재처리는 거래 조회만 허용하며 미환불이어도 자동 재시도를 예약하지 않는다")
+    void manualRetryAfterExpiryOnlyLooksUp() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-18T00:00:00Z"), ZoneOffset.UTC);
+        LocalDateTime now = LocalDateTime.now(clock);
+        Refund refund = Refund.forOrder(1L, 10_000L, "payment-key");
+        String first = refund.startProcessing(now.minusDays(16), now.minusDays(17));
+        refund.markFailed(first, "실패");
+        RefundPort port = mock(RefundPort.class);
+        when(port.findByIdForUpdate(7L)).thenReturn(Optional.of(refund));
+        var transactions = new RefundTransactionService(port, null, null, null, null, null,
+                null, null, null, null, clock);
+
+        transactions.requestManualRetry(7L);
+        RefundCall call = transactions.claimRefundCall(7L);
+        assertThat(call).isInstanceOf(RefundCall.LookupRequired.class);
+        var lookup = (RefundCall.LookupRequired) call;
+        assertThat(lookup.idempotencyKey()).isEqualTo(refund.getIdempotencyKey());
+        transactions.markRetryable(7L, lookup.processingToken(), "PG 미환불 확인");
+        assertThat(refund.getStatus()).isEqualTo(RefundStatus.FAILED);
+        assertThat(refund.getNextAttemptAt()).isNull();
     }
 }

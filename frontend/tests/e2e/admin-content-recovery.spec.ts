@@ -279,3 +279,31 @@ test("P8-CONTENT-3 @admin 주문 조회 실패는 빈 목록으로 단정하지 
   await orderPanel.getByRole("button", { name: "다시 시도" }).click();
   await expect(orderPanel.getByText("해당 조건의 주문이 없습니다.")).toBeVisible();
 });
+
+test("@admin 화면 복원 중 기본 운영시간 초안을 보존하고 버전 충돌 시 저장을 막는다", async ({ page }) => {
+  let version = 1;
+  await page.route("**/api/v1/admin/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/admin/slots/calendar") {
+      return fulfillJson(route, {
+        settings: { openTime: version === 1 ? "10:00" : "09:00", closeTime: "19:00",
+          slotIntervalMin: 30, blockPublicHolidays: true, version },
+        days: [],
+      });
+    }
+    if (path === "/api/v1/admin/classes") return fulfillJson(route, []);
+    await fulfillEmptyAdminResponse(route);
+  });
+  await openMockedAdmin(page, "classes");
+  const open = page.locator("#booking-calendar-open-time");
+  const save = page.getByRole("button", { name: "기본 운영시간 저장" });
+  await expect(open).toHaveValue("10:00");
+  await open.fill("11:00");
+  version++;
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(save).toBeDisabled();
+  await expect(open).toHaveValue("11:00");
+  await page.getByRole("button", { name: "초안 버리고 최신 설정 불러오기" }).click();
+  await expect(open).toHaveValue("09:00");
+  await expect(save).toBeEnabled();
+});

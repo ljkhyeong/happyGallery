@@ -16,6 +16,7 @@ import com.personal.happygallery.domain.notification.NotificationAggregateType;
 import com.personal.happygallery.domain.notification.NotificationEventType;
 import com.personal.happygallery.domain.notification.NotificationRequestedEvent;
 import com.personal.happygallery.domain.payment.RefundStatus;
+import com.personal.happygallery.domain.time.RetryDelay;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -29,7 +30,6 @@ import org.springframework.util.StringUtils;
 class RefundTransactionService {
 
     static final Duration PROCESSING_TIMEOUT = Duration.ofMinutes(1);
-    private static final Duration RETRY_DELAY = Duration.ofMinutes(1);
     private static final int MAX_FAILURE_REASON_LENGTH = 500;
     private static final String MISSING_PAYMENT_KEY_REASON =
             "paymentKey가 없어 PG 환불을 실행할 수 없습니다.";
@@ -104,7 +104,9 @@ class RefundTransactionService {
             markPaymentAttemptCompensationFailed(refund, MISSING_PAYMENT_KEY_REASON);
             return new RefundCall.Skipped(refund);
         }
-        if (statusBeforeClaim == RefundStatus.RECONCILIATION_REQUIRED) {
+        if (statusBeforeClaim == RefundStatus.RECONCILIATION_REQUIRED
+                || statusBeforeClaim == RefundStatus.PROCESSING
+                || refund.pgRetryWindowExpired(now)) {
             return new RefundCall.LookupRequired(
                     refund.getId(),
                     refund.getPaymentKey(),
@@ -158,10 +160,18 @@ class RefundTransactionService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Refund markRetryable(Long refundId, String processingToken, String reason) {
         Refund refund = findRefundForUpdate(refundId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (refund.pgRetryWindowExpired(now)) {
+            String expired = "PG 멱등키 안전 기간 경과로 자동 취소 중단. PG 거래 내역 확인 필요";
+            if (refund.markFailed(processingToken, expired)) {
+                markPaymentAttemptCompensationFailed(refund, expired);
+            }
+            return refund;
+        }
         refund.markRetryable(
                 processingToken,
                 failureReason(reason),
-                LocalDateTime.now(clock).plus(RETRY_DELAY));
+                now.plus(RetryDelay.afterFailure(refund.getAttemptCount() - 1)));
         return refund;
     }
 
@@ -171,7 +181,7 @@ class RefundTransactionService {
         refund.markReconciliationRequired(
                 processingToken,
                 failureReason(reason),
-                LocalDateTime.now(clock).plus(RETRY_DELAY));
+                LocalDateTime.now(clock).plus(RetryDelay.afterFailure(refund.getAttemptCount() - 1)));
         return refund;
     }
 

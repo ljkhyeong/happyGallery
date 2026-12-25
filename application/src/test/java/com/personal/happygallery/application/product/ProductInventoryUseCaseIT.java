@@ -404,6 +404,9 @@ class ProductInventoryUseCaseIT {
 
         var corrected = stockSyncTransactionService.claim(productId, LocalDateTime.now(clock)).orElseThrow();
         stockSyncTransactionService.finish(productId, corrected.generation(), corrected.version(), false, "새 전송 실패", now);
+        var scheduledAt = stockSyncPort.findByProductId(productId).orElseThrow().getNextAttemptAt();
+        assertThat(scheduledAt).isBetween(now.plusSeconds(30), now.plusMinutes(1));
+
         stockSyncTransactionService.finish(productId, previous.generation(), previous.version(), true, null, now);
         stockSyncTransactionService.finish(productId, previous.generation(), previous.version(), false, "이전 전송 실패", now);
         var retry = stockSyncPort.findByProductId(productId).orElseThrow();
@@ -411,7 +414,7 @@ class ProductInventoryUseCaseIT {
             softly.assertThat(retry.getStatus()).isEqualTo(SmartStoreStockSyncStatus.PENDING);
             softly.assertThat(retry.getAttemptCount()).isEqualTo(1);
             softly.assertThat(retry.getLastError()).isEqualTo("새 전송 실패");
-            softly.assertThat(retry.getNextAttemptAt()).isEqualTo(now.plusMinutes(1));
+            softly.assertThat(retry.getNextAttemptAt()).isEqualTo(scheduledAt);
         });
         var retried = stockSyncTransactionService.claim(productId, retry.getNextAttemptAt()).orElseThrow();
         stockSyncTransactionService.finish(productId, retried.generation(), retried.version(), true, null, retry.getNextAttemptAt());

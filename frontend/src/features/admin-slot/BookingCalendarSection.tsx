@@ -13,7 +13,7 @@ import {
   saveBookingCalendarDay,
   saveBookingCalendarSettings,
 } from "./api";
-import { invalidateSlotAvailability, queryKeys } from "@/shared/api";
+import { ApiError, invalidateSlotAvailability, queryKeys } from "@/shared/api";
 import { visibleAdminError } from "@/shared/hooks/adminSessionUnauthorized";
 import { useAdminMutation } from "@/shared/hooks/useAdminMutation";
 import { useAdminQuery } from "@/shared/hooks/useAdminQuery";
@@ -30,6 +30,7 @@ interface Props {
 }
 
 interface SettingsForm {
+  version: number;
   openTime: string;
   closeTime: string;
   slotIntervalMin: string;
@@ -61,12 +62,7 @@ export function BookingCalendarSection({ adminKey, onAuthError }: Props) {
   const [blockStart, setBlockStart] = useState("12:00");
   const [blockEnd, setBlockEnd] = useState("13:00");
   const [blockReason, setBlockReason] = useState("");
-  const [settings, setSettings] = useState<SettingsForm>({
-    openTime: "10:00",
-    closeTime: "19:00",
-    slotIntervalMin: "30",
-    blockPublicHolidays: true,
-  });
+  const [draft, setDraft] = useState<SettingsForm | null>(null);
 
   const dateFrom = dateKey(firstDayOfMonth(month));
   const dateTo = dateKey(lastDayOfMonth(month));
@@ -75,19 +71,17 @@ export function BookingCalendarSection({ adminKey, onAuthError }: Props) {
     queryFn: () => fetchBookingCalendar(adminKey, dateFrom, dateTo),
   });
 
-  useEffect(() => {
-    if (!calendarQuery.data) return;
-    const value = calendarQuery.data.settings;
-    setSettings({
-      openTime: value.openTime.slice(0, 5),
-      closeTime: value.closeTime.slice(0, 5),
-      slotIntervalMin: String(value.slotIntervalMin),
-      blockPublicHolidays: value.blockPublicHolidays,
-    });
-  }, [calendarQuery.data]);
-
   const selectedDay = calendarQuery.data?.days.find((day) => day.date === selectedDate);
   const savedSettings = calendarQuery.data?.settings;
+  // 초안은 편집을 시작한 버전에 묶어 둔다. 달력 재조회로 최신 버전을 덧씌우지 않는다.
+  const settings = draft ?? (savedSettings && {
+    version: savedSettings.version,
+    openTime: savedSettings.openTime.slice(0, 5),
+    closeTime: savedSettings.closeTime.slice(0, 5),
+    slotIntervalMin: String(savedSettings.slotIntervalMin),
+    blockPublicHolidays: savedSettings.blockPublicHolidays,
+  });
+  const conflict = draft !== null && savedSettings !== undefined && draft.version !== savedSettings.version;
   const selectedDaySchedule: HalfHourScheduleItem[] = selectedDay && savedSettings
     ? selectedDay.effectiveAvailability === "CLOSED"
       ? [{
@@ -112,16 +106,20 @@ export function BookingCalendarSection({ adminKey, onAuthError }: Props) {
   }, [selectedDay?.date, selectedDay?.reason]);
 
   const refreshCalendar = () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.admin.slots.all });
     void invalidateSlotAvailability(queryClient);
+    return queryClient.invalidateQueries({ queryKey: queryKeys.admin.slots.all });
   };
 
   const settingsMutation = useAdminMutation(onAuthError, {
     mutationFn: (body: UpdateBookingCalendarSettingsRequest) =>
       saveBookingCalendarSettings(adminKey, body),
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.show("기본 예약 운영시간을 저장했습니다.");
-      refreshCalendar();
+      await refreshCalendar();
+      setDraft(null);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) void calendarQuery.refetch();
     },
   });
 
@@ -133,7 +131,7 @@ export function BookingCalendarSection({ adminKey, onAuthError }: Props) {
       }),
     onSuccess: () => {
       toast.show("선택한 날짜의 예약 상태를 저장했습니다.");
-      refreshCalendar();
+      void refreshCalendar();
     },
   });
 
@@ -147,7 +145,7 @@ export function BookingCalendarSection({ adminKey, onAuthError }: Props) {
     onSuccess: () => {
       setBlockReason("");
       toast.show("예약을 받지 않는 시간을 추가했습니다.");
-      refreshCalendar();
+      void refreshCalendar();
     },
   });
 
@@ -155,7 +153,7 @@ export function BookingCalendarSection({ adminKey, onAuthError }: Props) {
     mutationFn: (id: number) => deleteBookingTimeBlock(adminKey, id),
     onSuccess: () => {
       toast.show("시간 차단을 해제했습니다.");
-      refreshCalendar();
+      void refreshCalendar();
     },
   });
 
@@ -173,82 +171,87 @@ export function BookingCalendarSection({ adminKey, onAuthError }: Props) {
         실제 예약 회차는 고객이 일정을 조회할 때 자동으로 준비됩니다.
       </p>
 
-      <Form
-        className="border rounded-3 p-3 mb-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!calendarQuery.data) return;
-          settingsMutation.mutate({
-            expectedVersion: calendarQuery.data.settings.version,
-            openTime: settings.openTime,
-            closeTime: settings.closeTime,
-            slotIntervalMin: Number(settings.slotIntervalMin),
-            blockPublicHolidays: settings.blockPublicHolidays,
-          });
-        }}
-      >
-        <h6>기본 운영시간</h6>
-        <Row className="g-3 align-items-end">
-          <Col xs={6} md={3}>
-            <Form.Group controlId="booking-calendar-open-time">
-              <Form.Label>시작</Form.Label>
-              <Form.Control
-                type="time"
-                value={settings.openTime}
-                onChange={(event) => setSettings((current) => ({
-                  ...current, openTime: event.target.value,
-                }))}
-                required
-              />
-            </Form.Group>
-          </Col>
-          <Col xs={6} md={3}>
-            <Form.Group controlId="booking-calendar-close-time">
-              <Form.Label>종료</Form.Label>
-              <Form.Control
-                type="time"
-                value={settings.closeTime}
-                onChange={(event) => setSettings((current) => ({
-                  ...current, closeTime: event.target.value,
-                }))}
-                required
-              />
-            </Form.Group>
-          </Col>
-          <Col xs={12} md={3}>
-            <Form.Group controlId="booking-calendar-interval">
-              <Form.Label>예약 시작 간격</Form.Label>
-              <Form.Select
-                value={settings.slotIntervalMin}
-                onChange={(event) => setSettings((current) => ({
-                  ...current, slotIntervalMin: event.target.value,
-                }))}
-              >
-                {[10, 15, 20, 30, 60, 90, 120].map((minutes) => (
-                  <option key={minutes} value={minutes}>{minutes}분</option>
-                ))}
-              </Form.Select>
-              <Form.Text className="text-muted">시간표 눈금은 설정과 관계없이 30분입니다.</Form.Text>
-            </Form.Group>
-          </Col>
-          <Col xs={12} md={3}>
-            <Button type="submit" className="w-100" disabled={settingsMutation.isPending}>
-              {settingsMutation.isPending ? "저장 중..." : "기본 운영시간 저장"}
-            </Button>
-          </Col>
-          <Col xs={12}>
-            <Form.Check
-              id="booking-calendar-public-holidays"
-              type="switch"
-              label="법정·대체공휴일은 기본으로 닫기"
-              checked={settings.blockPublicHolidays}
-              onChange={(event) => setSettings((current) => ({
-                ...current, blockPublicHolidays: event.target.checked,
-              }))}
-            />
-          </Col>
-        </Row>
-      </Form>
+      {settings && (
+        <Form
+          className="border rounded-3 p-3 mb-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!savedSettings || conflict || settingsMutation.isPending) return;
+            settingsMutation.mutate({
+              expectedVersion: settings.version,
+              openTime: settings.openTime,
+              closeTime: settings.closeTime,
+              slotIntervalMin: Number(settings.slotIntervalMin),
+              blockPublicHolidays: settings.blockPublicHolidays,
+            });
+          }}
+        >
+          <h6>기본 운영시간</h6>
+          {conflict && (
+            <div role="alert" className="mb-2">
+              다른 관리자가 운영시간을 변경했습니다. 입력한 내용을 확인한 뒤 최신 설정을 불러오세요.
+              <Button variant="link" type="button" onClick={() => {
+                settingsMutation.reset();
+                setDraft(null);
+              }}>초안 버리고 최신 설정 불러오기</Button>
+            </div>
+          )}
+          <fieldset disabled={!savedSettings || settingsMutation.isPending}>
+            <Row className="g-3 align-items-end">
+              <Col xs={6} md={3}>
+                <Form.Group controlId="booking-calendar-open-time">
+                  <Form.Label>시작</Form.Label>
+                  <Form.Control
+                    type="time"
+                    value={settings.openTime}
+                    onChange={(event) => setDraft({ ...settings, openTime: event.target.value })}
+                    required
+                  />
+                </Form.Group>
+              </Col>
+              <Col xs={6} md={3}>
+                <Form.Group controlId="booking-calendar-close-time">
+                  <Form.Label>종료</Form.Label>
+                  <Form.Control
+                    type="time"
+                    value={settings.closeTime}
+                    onChange={(event) => setDraft({ ...settings, closeTime: event.target.value })}
+                    required
+                  />
+                </Form.Group>
+              </Col>
+              <Col xs={12} md={3}>
+                <Form.Group controlId="booking-calendar-interval">
+                  <Form.Label>예약 시작 간격</Form.Label>
+                  <Form.Select
+                    value={settings.slotIntervalMin}
+                    onChange={(event) => setDraft({ ...settings, slotIntervalMin: event.target.value })}
+                  >
+                    {[10, 15, 20, 30, 60, 90, 120].map((minutes) => (
+                      <option key={minutes} value={minutes}>{minutes}분</option>
+                    ))}
+                  </Form.Select>
+                  <Form.Text className="text-muted">시간표 눈금은 설정과 관계없이 30분입니다.</Form.Text>
+                </Form.Group>
+              </Col>
+              <Col xs={12} md={3}>
+                <Button type="submit" className="w-100" disabled={conflict}>
+                  {settingsMutation.isPending ? "저장 중..." : "기본 운영시간 저장"}
+                </Button>
+              </Col>
+              <Col xs={12}>
+                <Form.Check
+                  id="booking-calendar-public-holidays"
+                  type="switch"
+                  label="법정·대체공휴일은 기본으로 닫기"
+                  checked={settings.blockPublicHolidays}
+                  onChange={(event) => setDraft({ ...settings, blockPublicHolidays: event.target.checked })}
+                />
+              </Col>
+            </Row>
+          </fieldset>
+        </Form>
+      )}
 
       <ErrorAlert error={mutationError} />
       {calendarQuery.isLoading && <LoadingSpinner text="예약 캘린더를 불러오는 중..." />}

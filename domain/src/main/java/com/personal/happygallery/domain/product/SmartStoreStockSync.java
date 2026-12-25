@@ -1,5 +1,6 @@
 package com.personal.happygallery.domain.product;
 
+import com.personal.happygallery.domain.time.RetryDelay;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -142,7 +143,7 @@ public class SmartStoreStockSync {
             return;
         }
         status = SmartStoreStockSyncStatus.PENDING;
-        nextAttemptAt = now.plusMinutes(Math.min(30, 1L << Math.min(attemptCount - 1, 5)));
+        nextAttemptAt = now.plus(RetryDelay.afterFailure(attemptCount - 1));
         processingStartedAt = null;
     }
 

@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   Links,
@@ -11,6 +11,7 @@ import {
 import { Button } from "react-bootstrap";
 import { CustomerAuthProvider } from "@/features/customer-auth/useCustomerAuth";
 import { CartProvider } from "@/features/cart/CartProvider";
+import { watchPageRestore } from "@/shared/api/pageRestore";
 import { createQueryClient } from "@/shared/api";
 import {
   ErrorBoundary as AppErrorBoundary,
@@ -75,6 +76,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
 export default function Root() {
   const [queryClient] = useState(createQueryClient);
+  useEffect(() => watchPageRestore(queryClient), [queryClient]);
 
   return (
     <AppErrorBoundary>

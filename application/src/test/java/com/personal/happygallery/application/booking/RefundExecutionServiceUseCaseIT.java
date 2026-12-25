@@ -431,4 +431,39 @@ class RefundExecutionServiceUseCaseIT {
         refund.markSucceeded(processingToken, "shared-refund-transaction-key", now);
         return refund;
     }
+
+    @Test
+    @DisplayName("환불 PG 승인 직후 Worker가 중단되면 장기 미처리 건을 재취소 없이 조회로 복구한다")
+    void recoverInterruptedRefundByLookup() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Refund refund = Refund.forOrder(saveMemberOrder(now).getId(), 55_000L, "payment-key");
+        refund.startProcessing(now.minusDays(16), now.minusDays(17));
+        refundRepository.saveAndFlush(refund);
+        when(paymentProvider.lookupRefund("payment-key", 55_000L, refund.getIdempotencyKey()))
+                .thenReturn(RefundLookupResult.refunded("payment-key", 55_000L, "recovered-key"));
+
+        refundRecoveryUseCase.recoverPendingRefunds();
+
+        verify(paymentProvider, never()).refund(any(), anyLong(), any());
+        assertThat(refundRepository.findById(refund.getId()).orElseThrow().getStatus())
+                .isEqualTo(RefundStatus.SUCCEEDED);
+    }
+
+    @Test
+    @DisplayName("안전 기간을 넘긴 재시도는 PG 미환불 확인 뒤 자동 취소를 중지한다")
+    void expiredRetryNeedsOperator() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Refund refund = Refund.forOrder(saveMemberOrder(now).getId(), 55_000L, "payment-key");
+        String token = refund.startProcessing(now.minusDays(16), now.minusDays(17));
+        refund.markRetryable(token, "일시 실패", now.minusMinutes(1));
+        refundRepository.saveAndFlush(refund);
+        when(paymentProvider.lookupRefund("payment-key", 55_000L, refund.getIdempotencyKey()))
+                .thenReturn(RefundLookupResult.notRefunded("payment-key", "미환불"));
+
+        refundRecoveryUseCase.recoverPendingRefunds();
+
+        verify(paymentProvider, never()).refund(any(), anyLong(), any());
+        assertThat(refundRepository.findById(refund.getId()).orElseThrow().getStatus())
+                .isEqualTo(RefundStatus.FAILED);
+    }
 }

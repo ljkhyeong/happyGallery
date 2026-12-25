@@ -3,6 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { Container } from "react-bootstrap";
 import { Link } from "react-router";
 import heroWorkshop from "@/assets/happygallery/hero-workshop.jpg";
+import leatherWorkshopSmall from "@/assets/happygallery/leather-workshop-hands-480.webp";
 import leatherWorkshopHands from "@/assets/happygallery/leather-workshop-hands.jpg";
 import leatherClass from "@/assets/happygallery/leather-class.jpg";
 import resinSeaCoaster from "@/assets/happygallery/resin-sea-coaster.jpg";
@@ -141,7 +142,13 @@ export function HomePage({
           <h2 id="home-hero-title" className="visually-hidden">HappyGallery</h2>
           <div className="gallery-scenes">
             <Link to="/classes">
-              <img src={leatherWorkshopHands} alt="가죽 카드지갑에 각인을 찍는 손" fetchPriority="high" />
+              <img
+                src={leatherWorkshopHands}
+                srcSet={`${leatherWorkshopSmall} 480w, ${leatherWorkshopHands} 900w`}
+                sizes="(max-width: 575px) calc(100vw - 24px), (max-width: 767px) 516px, (min-width: 1400px) 582px, 42vw"
+                alt="가죽 카드지갑에 각인을 찍는 손"
+                fetchPriority="high"
+              />
               <strong>클래스 예약</strong>
               <span>원데이 클래스 · 정규반 4회권 · 단체 출강</span>
             </Link>
