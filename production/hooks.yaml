@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: control
-        image: ghcr.io/ljkhyeong/happygallery-frontend@sha256:6849de0a3771a4e7f1b5493975ed92eeae50e646b7b2db4deab86f23ccc6466c
+        image: ghcr.io/ljkhyeong/happygallery-frontend@sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19
         imagePullPolicy: IfNotPresent
         command:
         - node
@@ -38,7 +38,7 @@ spec:
           \ process.exitCode = 1; });\n"
         env:
         - name: GITOPS_REQUEST
-          value: '{"acme_email":"jolri24@gmail.com","app_digest":"sha256:2471685c286665185278c9d1014063375af68e8af9b3d87f674b6c259d166e57","frontend_digest":"sha256:6849de0a3771a4e7f1b5493975ed92eeae50e646b7b2db4deab86f23ccc6466c","manifest_sha256":"654607eebe66f8baf76eb60b802cd1699bc5694efaaa4574a9e4ee0004039483","phase":"prepare","source_sha":"7e1d897c107feb3e86b137d41d9664e9a6f0900a"}'
+          value: '{"acme_email":"jolri24@gmail.com","app_digest":"sha256:c8924fd9fc84e13a88f7d6d0d44dacc7b5f4805e964e1f39afa377cf63337dd6","frontend_digest":"sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19","manifest_sha256":"d1024a0e9ead3404b193a1606339fa9b7e34e509cefb400128551fde6e48bb72","phase":"prepare","source_sha":"fcc242141c6a5fc1966ec986e681d6001cbca473"}'
         resources:
           requests:
             cpu: 10m
@@ -85,7 +85,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: control
-        image: ghcr.io/ljkhyeong/happygallery-frontend@sha256:6849de0a3771a4e7f1b5493975ed92eeae50e646b7b2db4deab86f23ccc6466c
+        image: ghcr.io/ljkhyeong/happygallery-frontend@sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19
         imagePullPolicy: IfNotPresent
         command:
         - node
@@ -101,7 +101,7 @@ spec:
           \ process.exitCode = 1; });\n"
         env:
         - name: GITOPS_REQUEST
-          value: '{"acme_email":"jolri24@gmail.com","app_digest":"sha256:2471685c286665185278c9d1014063375af68e8af9b3d87f674b6c259d166e57","frontend_digest":"sha256:6849de0a3771a4e7f1b5493975ed92eeae50e646b7b2db4deab86f23ccc6466c","manifest_sha256":"654607eebe66f8baf76eb60b802cd1699bc5694efaaa4574a9e4ee0004039483","phase":"complete","source_sha":"7e1d897c107feb3e86b137d41d9664e9a6f0900a"}'
+          value: '{"acme_email":"jolri24@gmail.com","app_digest":"sha256:c8924fd9fc84e13a88f7d6d0d44dacc7b5f4805e964e1f39afa377cf63337dd6","frontend_digest":"sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19","manifest_sha256":"d1024a0e9ead3404b193a1606339fa9b7e34e509cefb400128551fde6e48bb72","phase":"complete","source_sha":"fcc242141c6a5fc1966ec986e681d6001cbca473"}'
         resources:
           requests:
             cpu: 10m
@@ -148,7 +148,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: control
-        image: ghcr.io/ljkhyeong/happygallery-frontend@sha256:6849de0a3771a4e7f1b5493975ed92eeae50e646b7b2db4deab86f23ccc6466c
+        image: ghcr.io/ljkhyeong/happygallery-frontend@sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19
         imagePullPolicy: IfNotPresent
         command:
         - node
@@ -164,7 +164,7 @@ spec:
           \ process.exitCode = 1; });\n"
         env:
         - name: GITOPS_REQUEST
-          value: '{"acme_email":"jolri24@gmail.com","app_digest":"sha256:2471685c286665185278c9d1014063375af68e8af9b3d87f674b6c259d166e57","frontend_digest":"sha256:6849de0a3771a4e7f1b5493975ed92eeae50e646b7b2db4deab86f23ccc6466c","manifest_sha256":"654607eebe66f8baf76eb60b802cd1699bc5694efaaa4574a9e4ee0004039483","phase":"failed","source_sha":"7e1d897c107feb3e86b137d41d9664e9a6f0900a"}'
+          value: '{"acme_email":"jolri24@gmail.com","app_digest":"sha256:c8924fd9fc84e13a88f7d6d0d44dacc7b5f4805e964e1f39afa377cf63337dd6","frontend_digest":"sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19","manifest_sha256":"d1024a0e9ead3404b193a1606339fa9b7e34e509cefb400128551fde6e48bb72","phase":"failed","source_sha":"fcc242141c6a5fc1966ec986e681d6001cbca473"}'
         resources:
           requests:
             cpu: 10m

@@ -41,7 +41,7 @@ data:
   REDIS_HOST: redis
   REDIS_PORT: '6379'
   SENTRY_ENVIRONMENT: production
-  SENTRY_RELEASE: happygallery@7e1d897c107feb3e86b137d41d9664e9a6f0900a
+  SENTRY_RELEASE: happygallery@fcc242141c6a5fc1966ec986e681d6001cbca473
   SPRING_PROFILES_ACTIVE: prod
 kind: ConfigMap
 metadata:
@@ -536,31 +536,39 @@ data:
     happygallery\"}[5m]) > 0\n        for: 1m\n        labels:\n          severity:\
     \ warning\n        annotations:\n          summary: \"최근 5분 동안 운영 backlog DB 스냅샷\
     \ 갱신이 실패했습니다\"\n\n      - alert: OperationalBacklogRefreshStalled\n        expr:\
-    \ max by (source) (happygallery_operational_backlog_refresh_age_seconds{application=\"\
+    \ max by (job, source) (happygallery_operational_backlog_refresh_age_seconds{application=\"\
     happygallery\"}) > 60\n        for: 1m\n        labels:\n          severity: critical\n\
-    \        annotations:\n          summary: \"{{ $labels.source }} backlog 스냅샷이\
-    \ 1분 넘게 갱신되지 않았습니다\"\n\n      - alert: AppDown\n        expr: up{job=\"happygallery\"\
-    } == 0\n        for: 1m\n        labels:\n          severity: critical\n     \
-    \   annotations:\n          summary: \"happyGallery 앱 또는 필수 DB·Redis 의존성이 준비되지\
-    \ 않았습니다\"\n\n      - alert: WorkerDown\n        expr: up{job=\"happygallery-worker\"\
-    } == 0\n        for: 2m\n        labels:\n          severity: critical\n     \
-    \   annotations:\n          summary: \"happyGallery Worker 수집에 실패했습니다. Pod와 배치\
-    \ 진행 상태를 확인하세요\"\n  - name: happygallery-argocd\n    rules:\n      - alert: ArgoCDSyncFailed\n\
-    \        expr: max(argocd_app_info{job=\"argocd\",name=\"happygallery\",phase=~\"\
-    Failed|Error\"}) == 1\n        labels:\n          severity: critical\n       \
-    \ annotations:\n          summary: \"happygallery의 최근 동기화가 실패했습니다. Argo CD 작업\
-    \ 기록을 확인하세요.\"\n      - alert: ArgoCDDegraded\n        expr: max(argocd_app_info{job=\"\
-    argocd\",name=\"happygallery\",health_status=~\"Degraded|Missing|Unknown\"}) ==\
-    \ 1\n        for: 3m\n        labels:\n          severity: critical\n        annotations:\n\
-    \          summary: \"happygallery 상태가 3분간 비정상입니다.\"\n      - alert: ArgoCDSyncDelayed\n\
-    \        expr: |\n          max(argocd_app_info{job=\"argocd\",name=\"happygallery\"\
-    ,sync_status!=\"Synced\"}\n            or argocd_app_info{job=\"argocd\",name=\"\
-    happygallery\",health_status=\"Progressing\"}) == 1\n        for: 20m\n      \
-    \  labels:\n          severity: warning\n        annotations:\n          summary:\
-    \ \"happygallery 동기화 또는 롤아웃이 20분 이상 지연됐습니다.\"\n      - alert: ArgoCDMetricsMissing\n\
-    \        expr: absent(argocd_app_info{job=\"argocd\",name=\"happygallery\"})\n\
-    \        for: 5m\n        labels:\n          severity: warning\n        annotations:\n\
-    \          summary: \"Argo CD에서 happygallery 상태를 5분간 수집하지 못했습니다.\"\n"
+    \        annotations:\n          summary: \"{{ $labels.job }} {{ $labels.source\
+    \ }} backlog 스냅샷이 1분 넘게 갱신되지 않았습니다\"\n\n      - alert: OperationalBacklogMetricsMissing\n\
+    \        expr: |\n          max by (job) (up{job=~\"happygallery|happygallery-worker\"\
+    } == 1)\n          unless on (job)\n          (count by (job) (\n            count\
+    \ by (job, source) (\n              happygallery_operational_backlog_refresh_age_seconds{application=\"\
+    happygallery\",source=~\"payment|order_approval|booking_cancellation_task|smartstore_order_action|refund|notification\"\
+    }\n            )\n          ) == 6)\n        for: 5m\n        labels:\n      \
+    \    severity: warning\n        annotations:\n          summary: \"{{ $labels.job\
+    \ }} backlog 필수 지표 6종 중 일부가 5분 이상 누락됐습니다\"\n\n      - alert: AppDown\n       \
+    \ expr: up{job=\"happygallery\"} == 0\n        for: 1m\n        labels:\n    \
+    \      severity: critical\n        annotations:\n          summary: \"happyGallery\
+    \ 앱 또는 필수 DB·Redis 의존성이 준비되지 않았습니다\"\n\n      - alert: WorkerDown\n        expr:\
+    \ up{job=\"happygallery-worker\"} == 0\n        for: 2m\n        labels:\n   \
+    \       severity: critical\n        annotations:\n          summary: \"happyGallery\
+    \ Worker 수집에 실패했습니다. Pod와 배치 진행 상태를 확인하세요\"\n  - name: happygallery-argocd\n \
+    \   rules:\n      - alert: ArgoCDSyncFailed\n        expr: max(argocd_app_info{job=\"\
+    argocd\",name=\"happygallery\",phase=~\"Failed|Error\"}) == 1\n        labels:\n\
+    \          severity: critical\n        annotations:\n          summary: \"happygallery의\
+    \ 최근 동기화가 실패했습니다. Argo CD 작업 기록을 확인하세요.\"\n      - alert: ArgoCDDegraded\n   \
+    \     expr: max(argocd_app_info{job=\"argocd\",name=\"happygallery\",health_status=~\"\
+    Degraded|Missing|Unknown\"}) == 1\n        for: 3m\n        labels:\n        \
+    \  severity: critical\n        annotations:\n          summary: \"happygallery\
+    \ 상태가 3분간 비정상입니다.\"\n      - alert: ArgoCDSyncDelayed\n        expr: |\n     \
+    \     max(argocd_app_info{job=\"argocd\",name=\"happygallery\",sync_status!=\"\
+    Synced\"}\n            or argocd_app_info{job=\"argocd\",name=\"happygallery\"\
+    ,health_status=\"Progressing\"}) == 1\n        for: 20m\n        labels:\n   \
+    \       severity: warning\n        annotations:\n          summary: \"happygallery\
+    \ 동기화 또는 롤아웃이 20분 이상 지연됐습니다.\"\n      - alert: ArgoCDMetricsMissing\n        expr:\
+    \ absent(argocd_app_info{job=\"argocd\",name=\"happygallery\"})\n        for:\
+    \ 5m\n        labels:\n          severity: warning\n        annotations:\n   \
+    \       summary: \"Argo CD에서 happygallery 상태를 5분간 수집하지 못했습니다.\"\n"
 kind: ConfigMap
 metadata:
   name: prometheus-alerts
@@ -1022,7 +1030,7 @@ spec:
             name: app-config
         - secretRef:
             name: happygallery-app
-        image: ghcr.io/ljkhyeong/happygallery-app:7e1d897c107feb3e86b137d41d9664e9a6f0900a@sha256:2471685c286665185278c9d1014063375af68e8af9b3d87f674b6c259d166e57
+        image: ghcr.io/ljkhyeong/happygallery-app:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:c8924fd9fc84e13a88f7d6d0d44dacc7b5f4805e964e1f39afa377cf63337dd6
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1067,7 +1075,7 @@ spec:
         startupProbe:
           failureThreshold: 30
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/liveness
             port: management
           periodSeconds: 10
           timeoutSeconds: 3
@@ -1131,7 +1139,7 @@ spec:
               key: INDEXNOW_KEY
               name: happygallery-app
               optional: true
-        image: ghcr.io/ljkhyeong/happygallery-frontend:7e1d897c107feb3e86b137d41d9664e9a6f0900a@sha256:6849de0a3771a4e7f1b5493975ed92eeae50e646b7b2db4deab86f23ccc6466c
+        image: ghcr.io/ljkhyeong/happygallery-frontend:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1224,7 +1232,7 @@ spec:
       - command:
         - node
         - /app/assets-server.mjs
-        image: ghcr.io/ljkhyeong/happygallery-frontend:7e1d897c107feb3e86b137d41d9664e9a6f0900a@sha256:6849de0a3771a4e7f1b5493975ed92eeae50e646b7b2db4deab86f23ccc6466c
+        image: ghcr.io/ljkhyeong/happygallery-frontend:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1270,7 +1278,7 @@ spec:
         - /app/publish-assets.mjs
         - /app/build/client/assets
         - /assets
-        image: ghcr.io/ljkhyeong/happygallery-frontend:7e1d897c107feb3e86b137d41d9664e9a6f0900a@sha256:6849de0a3771a4e7f1b5493975ed92eeae50e646b7b2db4deab86f23ccc6466c
+        image: ghcr.io/ljkhyeong/happygallery-frontend:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19
         imagePullPolicy: IfNotPresent
         name: publish-assets
         resources:
@@ -1446,7 +1454,7 @@ spec:
   template:
     metadata:
       annotations:
-        happygallery.com/prometheus-config-sha: 03b135ab491c849e0c5831f807f2e6d164150df5654f327aa905a33663b71c01
+        happygallery.com/prometheus-config-sha: 7cf006cb0812ea6b47da68999234c35153ac96773152bfea85865096c7e7c79e
       labels:
         app.kubernetes.io/name: prometheus
         app.kubernetes.io/part-of: happygallery
@@ -1689,7 +1697,7 @@ spec:
             name: app-config
         - secretRef:
             name: happygallery-app
-        image: ghcr.io/ljkhyeong/happygallery-app:7e1d897c107feb3e86b137d41d9664e9a6f0900a@sha256:2471685c286665185278c9d1014063375af68e8af9b3d87f674b6c259d166e57
+        image: ghcr.io/ljkhyeong/happygallery-app:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:c8924fd9fc84e13a88f7d6d0d44dacc7b5f4805e964e1f39afa377cf63337dd6
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1732,7 +1740,7 @@ spec:
         startupProbe:
           failureThreshold: 30
           httpGet:
-            path: /actuator/health
+            path: /actuator/health/liveness
             port: management
           periodSeconds: 10
           timeoutSeconds: 3
