@@ -184,10 +184,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 deploy/k3s/scripts/trivy_issues.py sync-audit "$RUNNER_TEMP/npm-reports"
       - name: 인프라 패치 후보 비교 도구 설치
+        id: infra_trivy
+        if: ${{ !cancelled() }}
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.77.0
-      - name: 검증된 인프라 패치만 Renovate 일정 앞당김 요청
+      - name: 검증된 인프라 패치만 Renovate에 우선 요청
+        if: ${{ !cancelled() && steps.infra_trivy.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 deploy/k3s/scripts/infra_security.py expedite "$RUNNER_TEMP/trivy-reports/desired"
@@ -197,3 +200,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           AUDIT_RESULT: ${{ needs.audit.result }}
         run: python3 deploy/k3s/scripts/app_security.py "$RUNNER_TEMP/trivy-reports" "$RUNNER_TEMP/npm-reports"
+
+  scan-status:
+    needs: [source-secrets, audit, candidate, desired, report]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 검사 실패 작업과 실행 링크 동기화
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCAN_JOBS: ${{ toJSON(needs) }}
+        run: python3 deploy/k3s/scripts/trivy_issues.py sync-workflow .
