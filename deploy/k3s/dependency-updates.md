@@ -59,7 +59,7 @@
 ### Trivy와 Renovate 인프라 패치 연결
 
 - Security Scan은 [#215](https://github.com/ljkhyeong/happyGallery/issues/215)에 직전 유효 결과와 비교한 신규·증가·기존·해소 건수를 남긴다. 미해결 위험이 있으면 기존 실패 판정은 유지한다.
-- [#198](https://github.com/ljkhyeong/happyGallery/issues/198)의 공식 Renovate Dashboard에서 일정 대기 중인 다섯 인프라의 패치만 읽는다. 검사한 GitOps 이미지와 main의 참조가 같을 때 같은 저장소·버전 계열·변형의 후보를 Trivy로 검사한다. 위험 항목이 줄고 신규 CRITICAL·OS 지원 종료·비밀값 탐지가 없을 때만 해당 일정 앞당김 체크박스를 선택한다. 검사 중 main·GitOps·Dashboard가 바뀌면 다음 실행으로 미룬다.
+- [#198](https://github.com/ljkhyeong/happyGallery/issues/198)의 공식 Renovate Dashboard에서 다섯 인프라의 일정 대기(Awaiting Schedule)와 PR 제한 대기(Rate-Limited) 패치를 비교한다. PR 제한 대기 항목은 실행 요약에 보류 이유와 비교 결과만 남기며 제한 해제 요청은 하지 않는다. 검사한 GitOps 이미지와 main의 참조가 같을 때 같은 저장소·버전 계열·변형의 후보를 Trivy로 검사한다. 위험 항목이 줄고 신규 CRITICAL·OS 지원 종료·비밀값 탐지가 없을 때만 해당 일정 앞당김 체크박스를 선택한다. 검사 중 main·GitOps·Dashboard가 바뀌면 다음 실행으로 미룬다.
 - 이 요청은 Renovate가 다음 실행에서 처리한다. 일반 패치의 7일 안정화와 00~04시 자동 병합, PR 개수 제한, 필수 검사를 유지한다. 보안 경보로 직접 분류된 갱신은 위 예외를 따른다. Dashboard 번호·제목·분기 이름 또는 목록 형식이 달라지면 [연동 코드](scripts/infra_security.py)도 함께 확인한다.
 - 인프라별 패치 PR은 기준 브랜치의 코드로 이미지 한 줄과 고정 digest를 확인하고 기존·후보 이미지를 다시 검사한다. 위험 항목 수 증가, 신규 CRITICAL, 신규 OS 지원 종료, 비밀값 탐지, 검사 실패는 CI 통과를 막는다. HIGH가 새로 생겨도 전체 건수가 늘지 않으면 통과할 수 있으므로 요약의 신규 건수를 확인한다. 다른 마이너 버전으로 올리거나 의존성을 직접 바꾸는 일은 이 단계에서 수행하지 않는다.
 

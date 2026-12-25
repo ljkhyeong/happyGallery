@@ -47,11 +47,15 @@ def compare(name, before, after):
     safe = not critical and ('HIGH', 'os', '', 'EOL') not in added and len(after) <= len(before)
     summary = (f'{name} 위험 항목 {len(before)} → {len(after)}, 해소 {len(removed)}, '
                f'신규 {len(added)}, 신규 CRITICAL {sum(row[0] == "CRITICAL" for row in added)}')
-    print(summary)
+    report(summary)
+    return safe
+
+
+def report(message):
+    print(message)
     if 'GITHUB_STEP_SUMMARY' in os.environ:
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
-            print('- ' + summary, file=output)
-    return safe
+            print('- ' + message, file=output)
 
 
 def reference(name, text):
@@ -62,11 +66,12 @@ def reference(name, text):
     return parsed
 
 
-def candidates(body):
-    waiting = body.partition('## Awaiting Schedule\n')[2].split('\n## ', 1)[0]
+def candidates(body, *, limited=False):
+    section, action = ('Rate-Limited', 'unlimit') if limited else ('Awaiting Schedule', 'unschedule')
+    waiting = body.partition(f'## {section}\n')[2].split('\n## ', 1)[0]
     for name, repo in INFRA_IMAGES.items():
         topic = repo.replace('/', '-')
-        marker = f'<!-- unschedule-branch=codex/work-renovate-infra-{topic}-patch -->'
+        marker = f'<!-- {action}-branch=codex/work-renovate-infra-{topic}-patch -->'
         prefix = f' - [ ] {marker}chore(deps): update {repo} docker tag to '
         for line in waiting.splitlines():
             if not line.startswith(prefix) or body.count(marker) != 1:
@@ -92,7 +97,13 @@ def expedite(folder, api):
     if errors:
         raise ValueError('이번 GitOps 검사 미완료: 패치 요청 보류')
     original = body = dashboard(api)
-    for name, version, line in candidates(original):
+    # PR 개수 제한을 해제하는 체크박스는 건드리지 않고 비교 결과만 남긴다.
+    scheduled = list(candidates(original))
+    limited = list(candidates(original, limited=True))
+    for name, version, line in scheduled + limited:
+        blocked = (name, version, line) in limited
+        if blocked:
+            report(f'{name} {version} 패치 대기: Renovate PR 제한으로 자동 요청 보류 (#198 Rate-Limited)')
         ref = reference(name, Path(BASE + name + '.yaml').read_text())
         label = 'infra-' + name
         if images[label] != ref[0]:
@@ -105,7 +116,7 @@ def expedite(folder, api):
             continue
         tag = ref['series'] + patch + (ref['variant'] or '')
         new = scan(f"{ref['repo']}:{tag}")
-        if compare(name, old, new) and len(new) < len(old):
+        if compare(name, old, new) and len(new) < len(old) and not blocked:
             body = body.replace(line, line.replace('[ ]', '[x]', 1))
     if body == original:
         return

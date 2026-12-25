@@ -51,6 +51,14 @@ class InfraSecurityTest(unittest.TestCase):
             scan.assert_called_once_with('redis:7.4.12-alpine')
             api.api.assert_called_with('issues/198', 'PATCH', {'body': BODY.replace('[ ]', '[x]', 1)})
             api.reset_mock()
+            limited = BODY.replace('Awaiting Schedule', 'Rate-Limited').replace('unschedule-', 'unlimit-')
+            dashboard.return_value = limited
+            scan.reset_mock()
+            with patch.object(policy, 'report') as report:
+                policy.expedite(Path('.'), api)
+                self.assertIn('Rate-Limited', report.call_args_list[0].args[0])
+            scan.assert_called_once_with('redis:7.4.12-alpine')
+            api.api.assert_not_called()
             dashboard.side_effect = [BODY, BODY + 'changed']
             with self.assertRaisesRegex(ValueError, '갱신'):
                 policy.expedite(Path('.'), api)
