@@ -314,6 +314,36 @@ class TrivyIssuesTest(unittest.TestCase):
         self.assertNotIn('PRIVATE', path.read_text())
         self.assertIn('demo', path.read_text())
 
+    def test_수정_버전_없는_CRITICAL도_긴급_이슈로_추적하고_불완전_검사는_보존한다(self):
+        self.env['CHECK_DESIRED'] = 'true'
+        desired = self.folder / 'desired'
+        desired.mkdir()
+        ref = 'mysql:8.4.11'
+        report = dict(self.reports['backend'], ArtifactName=ref)
+        report['Results'] = [{'Type': 'rpm', 'Vulnerabilities': [
+            dict(self.finding(severity='CRITICAL'), FixedVersion='')]}]
+        path = desired / 'trivy-infra-mysql.json'
+        path.write_text(json.dumps(report))
+        status = {'schema': 1, 'run_id': '100', 'source_sha': self.env['GITHUB_SHA'],
+                  'revision': 'b' * 40, 'outcomes': {'infra-mysql': 'failure'}}
+        state = desired / 'trivy-scan-status.json'
+        state.write_text(json.dumps(status))
+        with patch('scan_desired.targets', return_value=('b' * 40, {'infra-mysql': ref})):
+            self.scan()
+            self.scan()
+            alert, = [issue for issue in self.api.saved if issue['title'] == trivy.TITLES['critical']]
+            self.assertIn('수정 버전 미공개', alert['body'])
+            self.assertEqual([], alert['comments'])
+            path.unlink()
+            self.scan()
+            self.assertEqual('open', alert['state'])
+            report['Results'][0]['Vulnerabilities'] = []
+            path.write_text(json.dumps(report))
+            status['outcomes']['infra-mysql'] = 'success'
+            state.write_text(json.dumps(status))
+            self.scan()
+            self.assertEqual('closed', alert['state'])
+
     def test_GitOps_취약점은_후보가_깨끗해도_유지하고_이전_승격_보고서는_거절한다(self):
         self.env['CHECK_DESIRED'] = 'true'
         desired = self.folder / 'desired'

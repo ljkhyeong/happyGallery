@@ -21,6 +21,7 @@ STATE_CHUNK = 40000
 PREFIX = '<!-- happygallery-trivy-'
 TITLES = {'audit': '[보안 검사] 프론트엔드 npm 의존성 취약점',
           'findings': '[보안 검사] GitOps·후보 이미지의 미해결 취약점',
+          'critical': '[긴급 보안] GitOps 이미지 CRITICAL 대응',
           'errors': '[보안 검사] 정기 이미지 검사 미완료'}
 
 
@@ -190,13 +191,17 @@ def update_issue(api, issue, kind, items, observation, details):
     increased = {key for key in new.keys() & old.keys()
                  if RANK[new[key]['severity']] > RANK[old[key]['severity']] or new[key]['count'] > old[key]['count']}
     notify = bool(added or increased)
-    if kind == 'findings' and items:
-        details = (f"직전 유효 검사 대비 신규 {len(added)}건 · 증가 {len(increased)}건 · "
-                   f"기존 유지 {len(new) - len(added) - len(increased)}건 · 해소 {len(old.keys() - new.keys())}건\n\n"
-                   + details)
+    if kind == 'findings':
+        delta = (f"직전 유효 검사 대비 신규 {len(added)}건 · 증가 {len(increased)}건 · "
+                 f"기존 유지 {len(new) - len(added) - len(increased)}건 · 해소 {len(old.keys() - new.keys())}건")
+        details = delta + '\n\n' + details
+        if 'GITHUB_STEP_SUMMARY' in os.environ:
+            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+                print('- ' + delta, file=output)
     state = {'schema': 1, 'run_number': observation['run_number'], 'items': new}
     encoded = encode_state(state)
     scope = ('frontend/package-lock.json 기준입니다.' if kind == 'audit' else
+             'GitOps 선언 기준입니다. 실제 Pod의 노출 여부를 확인하세요.' if kind == 'critical' else
              'GitOps 선언과 후보 이미지 기준입니다. 실행 중인 Pod는 별도로 확인하세요.')
     body = (f'{PREFIX}{kind}:v1 -->\n'
             f'이 이슈는 정기 Security Scan이 관리합니다. {scope}\n\n'
@@ -319,7 +324,7 @@ def synchronize(api, folder, env, audit=False):
         return
     managed = {}
     issues = api.issues()
-    for kind in (('audit',) if audit else ('findings', 'errors')):
+    for kind in (('audit',) if audit else ('findings', 'errors', 'critical')):
         matches = [issue for issue in issues if f'{PREFIX}{kind}:v1 -->' in (issue.get('body') or '')]
         if len(matches) > 1:
             raise ValueError('같은 종류의 자동 이슈가 중복되어 수동 확인이 필요합니다.')
@@ -337,15 +342,18 @@ def synchronize(api, folder, env, audit=False):
         update_issue(api, managed['audit'], 'audit', items, observation, details)
         return
     findings, errors = inspect_reports(folder, env)
-    revision = None
     if env.get('CHECK_DESIRED') == 'true':
         from scan_desired import targets
         revision, expected = targets()
         deployed, missing = inspect_reports(folder / 'desired', env, expected, revision)
+        observation['text'] += f'\n\nGitOps 기준: `{revision}`'
+        if not missing:
+            urgent = {k: item for k, item in deployed.items() if item['severity'] == 'CRITICAL'}
+            details = ('수정 버전 미공개 또는 자동 요청 대상이 아닌 항목은 즉시 노출 범위와 완화책을 검토하세요. '
+                       '패치 요청 결과는 검사 실행 요약과 Renovate #198에서 확인하세요.\n\n' + summarize(urgent))
+            update_issue(api, managed['critical'], 'critical', urgent, observation, details)
         findings.update(deployed)
         errors.update({'desired-' + name: message for name, message in missing.items()})
-    if revision:
-        observation['text'] += f'\n\nGitOps 기준: `{revision}`'
     if errors:
         items = {key(name, message): {'severity': 'HIGH', 'count': 1} for name, message in errors.items()}
         details = '\n'.join('- ' + message for message in errors.values())
