@@ -15,6 +15,8 @@ grafana -> prometheus:9090 (cluster 내부 전용)
 
 단일 운영 호스트, 디스크, 전원, 네트워크 또는 k3s 장애는 전체 서비스 중단으로 이어진다. 이 구성은 고가용성을 제공하지 않는다.
 Prometheus는 애플리케이션 내부 지표와 alert rule을 평가하고 내부 Alertmanager가 저장소 밖 Secret의 설정으로 Telegram, 외부 SMTP 또는 HTTPS webhook에 전달한다. 다만 둘 다 같은 운영 호스트에 있으므로 운영 호스트 자체 장애는 알릴 수 없다. 외부 uptime 감시와 알림 수신 서비스는 운영 호스트 밖에 별도로 둔다.
+
+[장애 복구와 운영 점검](reliability.md)에서 Redis 장애 정책, backlog 경보, 시계열 수, 외부 점검 및 성능 측정 방법을 확인한다.
 경보 규칙의 단일 원본은 저장소 루트의 `monitoring/alerts.yml`이다. 변경 후 `./deploy/k3s/scripts/sync-prometheus-alerts.sh`를 실행하면 kustomize가 읽는 `base/prometheus-alerts.generated.yml`이 갱신된다. 생성 파일을 직접 편집하지 않으며 `validate.sh`는 원본, 생성 파일과 최종 ConfigMap 중 하나라도 달라지면 실패한다.
 
 ## 디렉터리

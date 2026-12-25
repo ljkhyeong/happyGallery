@@ -24,13 +24,14 @@ export interface GuestInfo {
 
 interface Props {
   show: boolean;
+  guestConfirmDisabled: boolean;
   onClose: () => void;
   onMemberAuthenticated: (member: CustomerUser) => void;
   onGuestConfirm: (info: GuestInfo) => void;
   guestVerificationReset: { version: number; message: string };
 }
 
-export function AuthGateModal({ show, onClose, onMemberAuthenticated, onGuestConfirm, guestVerificationReset }: Props) {
+export function AuthGateModal({ show, guestConfirmDisabled, onClose, onMemberAuthenticated, onGuestConfirm, guestVerificationReset }: Props) {
   const { isAuthenticated, login, signup, user } = useCustomerAuth();
   const [tab, setTab] = useState<AuthPath>("login");
 
@@ -273,7 +274,7 @@ export function AuthGateModal({ show, onClose, onMemberAuthenticated, onGuestCon
                 <PolicyConsentFields id="gate-guest-policy-consent" consent={policyConsent} />
                 <Button
                   variant="primary" className="w-100" size="sm"
-                  disabled={!normalizedGuestName || !policyConsent.ready}
+                  disabled={guestConfirmDisabled || !normalizedGuestName || !policyConsent.ready}
                   onClick={handleGuestSubmit}
                 >
                   비회원으로 진행

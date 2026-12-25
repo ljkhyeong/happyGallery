@@ -4,7 +4,8 @@ import { fulfillJson, installCsrfCookie } from "./mock-support";
 
 test.beforeEach(skipExternalFonts);
 
-async function openCheckout(page: Page, kind: "ORDER" | "BOOKING") {
+async function openCheckout(page: Page, kind: "ORDER" | "BOOKING",
+  booking = { price: 50000, remainingCapacity: 4 }) {
   const prepares: Array<{ payload: { verificationCode: string; name: string } }> = [];
   await page.addInitScript(() => {
     (window as unknown as { TossPayments: unknown }).TossPayments = () => ({ payment: () => ({
@@ -27,12 +28,12 @@ async function openCheckout(page: Page, kind: "ORDER" | "BOOKING") {
       shippingFee: 0, madeToOrderConsentVersion: "2026-08", madeToOrderConsentText: "제작 동의",
     });
     if (pathname === "/api/v1/classes") return fulfillJson(route, [{
-      id: 42, name: "재인증 확인 수업", price: 50000, category: "LEATHER", status: "ACTIVE",
+      id: 42, name: "재인증 확인 수업", price: booking.price, category: "LEATHER", status: "ACTIVE",
       durationMin: 90, bufferMin: 0, passEligible: false, situationTags: [],
     }]);
     if (pathname === "/api/v1/slots/upcoming") return fulfillJson(route, [{
       id: 77, classId: 42, startAt: "2099-01-02T10:00:00", endAt: "2099-01-02T11:30:00",
-      capacity: 4, bookedCount: 0, remainingCapacity: 4,
+      capacity: 4, bookedCount: 4 - booking.remainingCapacity, remainingCapacity: booking.remainingCapacity,
     }]);
     if (pathname === "/api/v1/payments/prepare") {
       prepares.push(route.request().postDataJSON());
@@ -103,3 +104,24 @@ for (const kind of ["ORDER", "BOOKING"] as const) {
     else expect(prepares[3]!.payload).toMatchObject({ name: "재인증 고객", items: [{ productId: 42, qty: 1 }] });
   });
 }
+
+test("@booking 화면 복원 시 변경된 예약금을 확인하고 마감된 회차는 결제할 수 없다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const booking = { price: 50000, remainingCapacity: 4 };
+  const prepares = await openCheckout(page, "BOOKING", booking);
+  const restore = () => page.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  const pay = page.getByRole("button", { name: "결제 진행하기" });
+  booking.price = 80000;
+  await restore();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.getByText(/예약 조건이 변경되었습니다/)).toBeVisible();
+  await expect(page.getByText(/8,000원/).filter({ visible: true }).first()).toBeVisible();
+  await pay.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  booking.remainingCapacity = 0;
+  await restore();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(pay).toBeDisabled();
+  expect(prepares).toHaveLength(0);
+});
