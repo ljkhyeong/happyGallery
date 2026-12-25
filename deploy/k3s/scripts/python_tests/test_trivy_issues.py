@@ -80,7 +80,7 @@ class TrivyIssuesTest(unittest.TestCase):
 
     def test_검사_작업_실패를_중복_없이_알리고_취소_후_보존한다(self):
         def sync(source, report):
-            jobs = {'source-secrets': {'result': source}, 'report': {'result': report}, 'urgent': {'result': 'skipped'}}
+            jobs = {'source-secrets': {'result': source}, 'report': {'result': report}}
             trivy.synchronize(self.api, self.folder, dict(self.env, SCAN_JOBS=json.dumps(jobs)), workflow=True)
 
         sync('failure', 'success')

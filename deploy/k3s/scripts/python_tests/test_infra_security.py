@@ -10,6 +10,7 @@ import infra_security as policy
 
 LINE = ' - [ ] <!-- unschedule-branch=codex/work-renovate-infra-redis-patch -->chore(deps): update redis docker tag to v7.4.12'
 BODY = '## Awaiting Schedule\n' + LINE + '\n## Pending Approval\n - [ ] approve all'
+MANUAL = '- [ ] <!-- manual job -->Check this box to trigger a request for Renovate to run again on this repository'
 HIGH = ('HIGH', 'apk', 'library', 'old')
 
 
@@ -45,6 +46,12 @@ class InfraSecurityTest(unittest.TestCase):
                 scan.assert_called_with('redis:7.4.12-alpine', all_levels=True)
                 api.api.assert_called_with('issues/198', 'PATCH', {'body': body.replace('[ ]', '[x]', 1)})
                 api.reset_mock()
+                for footer in [MANUAL, MANUAL + '\n' + MANUAL, MANUAL.replace('[ ]', '[x]')]:
+                    dashboard.return_value = body + '\n' + footer
+                    policy.expedite(Path('.'), api)
+                    expected = body.replace('[ ]', '[x]', 1) + '\n' + (footer.replace('[ ]', '[x]') if footer == MANUAL else footer)
+                    api.api.assert_called_with('issues/198', 'PATCH', {'body': expected})
+                    api.reset_mock()
                 dashboard.return_value = body + '\n' + LINE
                 policy.expedite(Path('.'), api)
                 api.api.assert_not_called()
@@ -75,10 +82,10 @@ class InfraSecurityTest(unittest.TestCase):
              patch.object(Path, 'read_text', return_value='{}'), \
              patch.object(policy, 'findings', return_value={HIGH}), \
              patch.object(policy, 'scan', return_value=set()) as scan, \
-             patch.object(policy, 'dashboard', return_value=BODY) as dashboard:
+             patch.object(policy, 'dashboard', return_value=BODY + '\n' + MANUAL) as dashboard:
             policy.expedite(Path('.'), api)
             scan.assert_called_once_with('redis:7.4.12-alpine', all_levels=False)
-            api.api.assert_called_with('issues/198', 'PATCH', {'body': BODY.replace('[ ]', '[x]', 1)})
+            api.api.assert_called_with('issues/198', 'PATCH', {'body': BODY.replace('[ ]', '[x]', 1) + '\n' + MANUAL})
             api.reset_mock()
             limited = BODY.replace('Awaiting Schedule', 'Rate-Limited').replace('unschedule-', 'unlimit-')
             dashboard.return_value = limited

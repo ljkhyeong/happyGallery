@@ -57,7 +57,7 @@
     "minimumReleaseAge": null,
     "groupName": null,
     "branchTopic": "security-{{{datasource}}}-{{{depNameSanitized}}}",
-    "prConcurrentLimit": 2,
+    "prConcurrentLimit": 0,
     "vulnerabilityFixStrategy": "lowest"
   },
   "packageRules": [
@@ -163,7 +163,7 @@
       "automerge": true
     },
     {
-      "description": "운영 인프라는 구성 요소별로 분리하고 한국 시간 00~04시에만 병합한다.",
+      "description": "운영 인프라를 구성 요소별로 분리하고 기본 병합 시간을 한국 시간 00~04시로 둔다.",
       "matchDatasources": ["docker"],
       "matchFileNames": ["deploy/k3s/base/{mysql,redis,prometheus,alertmanager,grafana}.yaml"],
       "matchUpdateTypes": ["pinDigest", "digest", "patch"],
@@ -186,6 +186,14 @@
       "minimumReleaseAge": null,
       "schedule": [],
       "automerge": true
+    },
+    {
+      "description": "Renovate가 CRITICAL로 확인한 운영 이미지 패치는 필수 CI 통과 후 시간 제한 없이 병합한다.",
+      "matchDatasources": ["docker"],
+      "matchFileNames": ["deploy/k3s/base/{mysql,redis,prometheus,alertmanager,grafana}.yaml"],
+      "matchUpdateTypes": ["patch"],
+      "matchJsonata": ["($exists(vulnerabilityFixVersion) or isVulnerabilityAlert = true) and $uppercase(vulnerabilitySeverity) = 'CRITICAL'"],
+      "automergeSchedule": ["at any time"]
     },
     {
       "description": "확인된 취약점의 Java/npm 패치만 CI와 변경 범위 검사 후 자동 병합한다.",
