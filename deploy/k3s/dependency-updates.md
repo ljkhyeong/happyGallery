@@ -23,7 +23,7 @@
 
 ## 검토 주기와 자동병합
 
-[Renovate 설정](../../.github/renovate.json)의 일반 업데이트는 한국 시간 기준으로 아래 일정에 PR을 만든다. 기본 출시 대기 기간은 7일이다. 일정은 앱이 실행될 때 브랜치를 만들 수 있는 시간대다. 자동병합은 필수 CI 통과 후에만 진행한다. Renovate가 만든 운영 인프라 PR은 매일 한국 시간 00시 이상 04시 미만에만 자동 병합한다.
+[Renovate 설정](../../.github/renovate.json)의 일반 업데이트는 한국 시간 기준으로 아래 일정에 PR을 만든다. 기본 출시 대기 기간은 7일이다. 일정은 앱이 실행될 때 브랜치를 만들 수 있는 시간대다. 자동병합은 필수 CI 통과 후에만 진행한다. 운영 인프라 자동 병합은 한국 시간 00시 이상 04시 미만이 기본이다. Renovate가 CRITICAL 보안 갱신으로 분류한 동일 계열 인프라 패치는 시간 제한을 두지 않는다.
 
 | 대상 | PR 생성·검토 시점 | 병합 방식 |
 | --- | --- | --- |
@@ -41,7 +41,7 @@
 
 ### 보안 갱신
 
-보안 알림은 정기 일정·7일 대기·Dashboard 승인을 생략하고 수정 가능한 최소 버전을 제안한다. 일반 패치 자동병합 규칙을 그대로 적용하지 않는다. 아래 조건을 모두 만족할 때만 자동병합한다.
+일반 갱신은 동시 PR 3개, 시간당 2개로 제한한다. Renovate 보안 알림은 동시 PR 제한 없이 정기 일정·7일 대기·Dashboard 승인을 생략하고 수정 가능한 최소 버전을 제안한다. 일반 패치 자동병합 규칙을 그대로 적용하지 않는다. 아래 조건을 모두 만족할 때만 자동병합한다.
 
 - HIGH 또는 CRITICAL 알림을 받은 Gradle·npm의 1.0 이상 정식 패치이며 위 표에서 수동 검토 대상으로 분류한 프레임워크나 API 생성 도구가 아니거나, 같은 심각도의 운영 인프라 이미지 패치다.
 - 공식 `renovate[bot]`이 같은 저장소에서 만든 보안 PR이며 버전·잠금 파일 외 실행 코드 변경이 없다.
@@ -61,16 +61,14 @@
 - Security Scan은 [#215](https://github.com/ljkhyeong/happyGallery/issues/215)와 실행 요약에 직전 유효 결과와 비교한 신규·증가·기존·해소 건수를 남긴다. 미해결 위험이 있으면 기존 실패 판정은 유지한다.
 - [공식 Dashboard #198](https://github.com/ljkhyeong/happyGallery/issues/198)에 표시된 다섯 인프라의 단일 패치가 대상이다. GitOps와 main의 이미지 참조가 일치해야 하며 같은 저장소·버전 계열·변형의 후보만 검사한다. 전체 HIGH·CRITICAL 수 증가, 신규 CRITICAL·OS 지원 종료·비밀값 탐지가 있으면 요청하지 않는다.
 - 일반 패치는 위험 항목이 줄어든 일정 대기(Awaiting Schedule) 항목만 앞당긴다. 기존 CRITICAL ID가 하나 이상 후보의 모든 등급과 패키지에서 사라지면 PR 제한(Rate-Limited)이나 출시 후 7일 대기 등 상태 검사 대기(Pending Status Checks) 중에도 해당 패치의 PR 생성을 요청한다. 수동 승인 대기와 중복 항목은 건드리지 않는다.
-- 검사 중 main·GitOps·Dashboard가 바뀌면 다음 검사로 미룬다. 후보 검사에 실패하면 해당 후보만 제외하고 검사 실패를 기록한다. 전용 앱이 꺼져 있으면 Renovate가 다음 실행에서 요청을 처리한다. 필수 CI와 배포 호환성 검사, 한국 시간 00~04시 자동 병합 조건은 유지한다. Dashboard 형식이 달라지면 [연동 코드](scripts/infra_security.py)를 확인한다.
+- 검사 중 main·GitOps·Dashboard가 바뀌면 다음 검사로 미룬다. 후보 검사에 실패하면 해당 후보만 제외하고 검사 실패를 기록한다. PR 생성과 병합은 기존 Renovate가 처리한다. 필수 CI와 배포 호환성 검사는 유지한다. Dashboard 형식이 달라지면 [연동 코드](scripts/infra_security.py)를 확인한다.
 - 인프라별 패치 PR은 기준 브랜치의 코드로 이미지 한 줄과 고정 digest를 확인하고 기존·후보 이미지를 다시 검사한다. 위험 항목 수 증가, 신규 CRITICAL, 신규 OS 지원 종료, 비밀값 탐지, 검사 실패는 CI 통과를 막는다. HIGH가 새로 생겨도 전체 건수가 늘지 않으면 통과할 수 있으므로 요약의 신규 건수를 확인한다. 다른 마이너 버전으로 올리거나 의존성을 직접 바꾸는 일은 이 단계에서 수행하지 않는다.
 
-### CRITICAL 인프라 패치 즉시 처리
+### CRITICAL 인프라 패치 재실행 요청
 
-1. 전용 GitHub App을 이 저장소에만 설치하고 Contents와 Pull requests 쓰기 권한을 부여한다. `codex/work-critical-*`에만 앱의 브랜치 생성이 가능하도록 별도 생성 제한 규칙을 먼저 구성한다. 기존 `hg-branches`의 해당 패턴을 분리할 때 갱신 제한도 유지한다. main과 GitOps 보호 규칙은 그대로 둔다.
-2. `security-patch` 환경의 배포 브랜치를 main으로 제한하고 환경 Secret `PATCH_APP_PRIVATE_KEY`를 등록한다. 마지막으로 저장소 변수 `PATCH_APP_CLIENT_ID`를 설정한다. 이 변수를 제거하면 기존 Renovate 요청으로 돌아간다.
-3. [Security Scan](../../.github/workflows/security-scan.yml)이 Dashboard에서 찾은 인프라 패치의 digest를 고정하고, CRITICAL 해소가 확인되면 전용 앱이 같은 실행에서 PR을 만든다. 앱 설정 오류는 실행 실패 이슈에서 확인한다. 일반 패치는 기존 정책을 따른다.
-4. [Critical Image Merge](../../.github/workflows/critical-merge.yml)는 CI 성공 후 main의 코드로 작성자·커밋·단일 이미지 변경을 검증하고 고정 이미지를 다시 검사한다. 통과하면 시간 제한 없이 해당 SHA로 병합을 요청한다. main이 먼저 변경되면 자동 병합을 중단하므로 최신 main에서 Security Scan을 다시 실행한다.
-5. 병합 후 기존 Production과 GitOps 승격 조건을 적용한다. 운영 반영은 [CI/CD 안내](cicd.md)에 따라 확인한다. 패치 후보가 없으면 긴급 이슈에서 수동 대응한다.
+- Trivy가 CRITICAL 해소를 확인한 안전한 후보가 있으면 [Security Scan](../../.github/workflows/security-scan.yml)이 공식 Dashboard의 해당 패치와 재실행 체크박스를 한 번에 선택한다. 재실행 항목이 없거나 중복됐거나 이미 선택됐으면 패치만 요청한다. 실행 시점은 Mend의 작업 대기열에 따른다.
+- 이 요청은 Renovate의 보안 심각도 분류를 바꾸지 않는다. Trivy에서만 CRITICAL로 확인된 일반 인프라 패치는 기존 00~04시 병합 시간대를 따른다. 후보가 없으면 긴급 이슈에서 대응한다.
+- 병합 후 기존 Production과 GitOps 승격 조건을 적용한다. 실제 운영 반영은 [CI/CD 안내](cicd.md)에 따라 확인한다.
 
 ## 소스 분석
 
@@ -88,7 +86,7 @@ GitHub 기본 CodeQL 분석이 활성화돼 있으면 그대로 유지한다. �
 
 | 결과 | 자동 처리 |
 | --- | --- |
-| 소스 비밀값·npm·후보·GitOps 검사 또는 보고·긴급 PR 생성 작업 실패 | 독립된 `scan-status` 작업이 `[보안 검사] Security Scan 실행 실패`에 실패 작업명과 실행 링크를 기록한다. 같은 실패에는 중복 댓글을 달지 않고 정상 실행 후 종료한다. |
+| 소스 비밀값·npm·후보·GitOps 검사 또는 보고·Renovate 요청 실패 | 독립된 `scan-status` 작업이 `[보안 검사] Security Scan 실행 실패`에 실패 작업명과 실행 링크를 기록한다. 같은 실패에는 중복 댓글을 달지 않고 정상 실행 후 종료한다. |
 | HIGH·CRITICAL 취약점·비밀값 또는 OS 지원 종료 최초 발견 | `[보안 검사] GitOps·후보 이미지의 미해결 취약점` 이슈 생성 |
 | GitOps 이미지에서 CRITICAL 발견 | 패치 유무와 관계없이 별도 긴급 이슈로 추적한다. 수정 버전이 없으면 즉시 노출 범위와 완화책을 검토한다. GitOps 검사 미완료 시 기존 긴급 이슈를 보존한다. |
 | 같은 발견사항이 반복됨 | 같은 이슈의 본문·최신 실행 링크만 갱신하며 중복 댓글을 남기지 않음 |
