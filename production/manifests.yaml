@@ -41,7 +41,7 @@ data:
   REDIS_HOST: redis
   REDIS_PORT: '6379'
   SENTRY_ENVIRONMENT: production
-  SENTRY_RELEASE: happygallery@fcc242141c6a5fc1966ec986e681d6001cbca473
+  SENTRY_RELEASE: happygallery@65c7c4fbad23e729a511f2203c3675ccf73eb511
   SPRING_PROFILES_ACTIVE: prod
 kind: ConfigMap
 metadata:
@@ -905,7 +905,7 @@ spec:
         - --config.file=/etc/alertmanager/secrets/alertmanager.yml
         - --storage.path=/alertmanager
         - --cluster.listen-address=
-        image: prom/alertmanager:v0.32.1
+        image: prom/alertmanager:v0.32.2@sha256:b85533a2eb45865835315810315f6951331b2dbc8c93a6cf9a51e156a006a706
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
@@ -1030,7 +1030,7 @@ spec:
             name: app-config
         - secretRef:
             name: happygallery-app
-        image: ghcr.io/ljkhyeong/happygallery-app:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:c8924fd9fc84e13a88f7d6d0d44dacc7b5f4805e964e1f39afa377cf63337dd6
+        image: ghcr.io/ljkhyeong/happygallery-app:65c7c4fbad23e729a511f2203c3675ccf73eb511@sha256:c8615f8d7263cc41b46e8ddb38c52bef7241eaf8c32f924f1a51dc75e02b70ba
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1139,7 +1139,7 @@ spec:
               key: INDEXNOW_KEY
               name: happygallery-app
               optional: true
-        image: ghcr.io/ljkhyeong/happygallery-frontend:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19
+        image: ghcr.io/ljkhyeong/happygallery-frontend:65c7c4fbad23e729a511f2203c3675ccf73eb511@sha256:39493a5935af87a8a97d7699a39a44f035049cb1e0f7ad1e9764ec90eda875a2
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1232,7 +1232,7 @@ spec:
       - command:
         - node
         - /app/assets-server.mjs
-        image: ghcr.io/ljkhyeong/happygallery-frontend:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19
+        image: ghcr.io/ljkhyeong/happygallery-frontend:65c7c4fbad23e729a511f2203c3675ccf73eb511@sha256:39493a5935af87a8a97d7699a39a44f035049cb1e0f7ad1e9764ec90eda875a2
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1278,7 +1278,7 @@ spec:
         - /app/publish-assets.mjs
         - /app/build/client/assets
         - /assets
-        image: ghcr.io/ljkhyeong/happygallery-frontend:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:8df1d72ccef99a721bc29d16b2988b06a3ba3bd057b56386956b0ed43b9ffc19
+        image: ghcr.io/ljkhyeong/happygallery-frontend:65c7c4fbad23e729a511f2203c3675ccf73eb511@sha256:39493a5935af87a8a97d7699a39a44f035049cb1e0f7ad1e9764ec90eda875a2
         imagePullPolicy: IfNotPresent
         name: publish-assets
         resources:
@@ -1355,7 +1355,7 @@ spec:
           value: 'true'
         - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
           value: /var/lib/grafana/dashboards/system.json
-        image: grafana/grafana:13.1.0
+        image: grafana/grafana:13.1.12@sha256:39092a1018366f304cecd4f819e26d5521d083b0b86f783fab6fd0bc3ba8944d
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
@@ -1697,7 +1697,7 @@ spec:
             name: app-config
         - secretRef:
             name: happygallery-app
-        image: ghcr.io/ljkhyeong/happygallery-app:fcc242141c6a5fc1966ec986e681d6001cbca473@sha256:c8924fd9fc84e13a88f7d6d0d44dacc7b5f4805e964e1f39afa377cf63337dd6
+        image: ghcr.io/ljkhyeong/happygallery-app:65c7c4fbad23e729a511f2203c3675ccf73eb511@sha256:c8615f8d7263cc41b46e8ddb38c52bef7241eaf8c32f924f1a51dc75e02b70ba
         imagePullPolicy: IfNotPresent
         lifecycle:
           preStop:
@@ -1802,7 +1802,7 @@ spec:
         envFrom:
         - secretRef:
             name: happygallery-mysql
-        image: mysql:8.4.10
+        image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
         imagePullPolicy: IfNotPresent
         livenessProbe:
           exec:
