@@ -1,0 +1,45 @@
+name: Critical Image Merge
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: ['codex/work-critical-*']
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      vars.PATCH_APP_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment: security-patch
+    timeout-minutes: 15
+    concurrency:
+      group: critical-merge-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: patch
+        with:
+          client-id: ${{ vars.PATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PATCH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: 신뢰한 main 코드로 고정 이미지 재검사 후 병합
+        env:
+          GH_TOKEN: ${{ steps.patch.outputs.token }}
+          APP_SLUG: ${{ steps.patch.outputs.app-slug }}
+        run: python3 deploy/k3s/scripts/urgent_patch.py merge

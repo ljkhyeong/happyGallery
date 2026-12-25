@@ -94,6 +94,18 @@ def dashboard(api):
     return issue['body']
 
 
+def pin(tag):
+    result = subprocess.check_output(['docker', 'buildx', 'imagetools', 'inspect', tag],
+                                     env={k: v for k, v in os.environ.items() if k != 'GH_TOKEN'}, text=True)
+    digest, = re.findall(r'^Digest:\s+(sha256:[a-f0-9]{64})$', result, re.MULTILINE)
+    return tag + '@' + digest
+
+
+def resolved(before, scanned):
+    critical = {row[3] for row in before if row[0] == 'CRITICAL'}
+    return critical - {row[3] for row in scanned}
+
+
 def expedite(folder, api):
     from scan_desired import targets
     from trivy_issues import inspect_reports
@@ -103,6 +115,7 @@ def expedite(folder, api):
         raise ValueError('이번 GitOps 검사 미완료: 패치 요청 보류')
     original = body = dashboard(api)
     failed = []
+    urgent = {}
     pending = ((section, *row) for section in ACTIONS for row in candidates(original, section))
     for section, name, version, line in pending:
         report(f'{name} {version} 대기 사유 · {section}')
@@ -120,42 +133,56 @@ def expedite(folder, api):
         critical = {row[3] for row in old if row[0] == 'CRITICAL'}
         # 다른 패키지에 남거나 등급만 낮아진 ID는 긴급 요청 근거에서 제외한다.
         try:
-            scanned = scan(f"{ref['repo']}:{tag}", all_levels=bool(critical))
+            candidate = f"{ref['repo']}:{tag}"
+            if critical and os.environ.get('PATCH_APP_CLIENT_ID'):
+                candidate = pin(candidate)
+            scanned = scan(candidate, all_levels=bool(critical))
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as error:
             failed.append(name)
             report(f'{name} 후보 검사 실패 · {type(error).__name__} · 요청 제외')
             continue
         new = {row for row in scanned if row[0] in ('HIGH', 'CRITICAL')}
-        fixed = critical - {row[3] for row in scanned}
+        fixed = resolved(old, scanned)
         safe = compare(name, old, new)
         if critical:
             report(f'{name} CRITICAL ID {len(critical)}개 중 해소 {len(fixed)}개 · 잔여 {len(critical - fixed)}개')
         if safe and (fixed or (section == 'Awaiting Schedule' and len(new) < len(old))):
-            body = body.replace(line, line.replace('[ ]', '[x]', 1))
+            if fixed and os.environ.get('PATCH_APP_CLIENT_ID'):
+                urgent[name] = candidate
+            else:
+                body = body.replace(line, line.replace('[ ]', '[x]', 1))
             report(f'{name} {version} 요청 대상 · ' + ('CRITICAL 긴급' if fixed else '일정 앞당김'))
-    if body != original:
+    if body != original or urgent:
         if (api.main_sha() != os.environ['GITHUB_SHA']
                 or api.api('git/ref/heads/gitops-production')['object']['sha'] != revision
                 or dashboard(api) != original):
             raise ValueError('검사 중 소스·배포·Dashboard 갱신: 다음 검사로 연기')
-        api.api(DASHBOARD, 'PATCH', {'body': body})
-        print('검증된 패치의 Renovate 우선 요청 완료')
+        if urgent:
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                print('patches=' + json.dumps({'revision': revision, 'images': urgent}), file=output)
+        if body != original:
+            api.api(DASHBOARD, 'PATCH', {'body': body})
+            print('검증된 패치의 Renovate 우선 요청 완료')
     if failed:
         raise ValueError('인프라 패치 후보 검사 실패: ' + ', '.join(failed))
 
 
-def review(pr):
+def review(pr, *, urgent=False):
     old, new = pr['base']['sha'], pr['head']['sha']
-    if (pr['user']['login'] != 'renovate[bot]' or pr['base']['repo']['full_name'] != pr['head']['repo']['full_name']
+    if ((not urgent and pr['user']['login'] != 'renovate[bot]') or pr['base']['repo']['full_name'] != pr['head']['repo']['full_name']
             or not all(re.fullmatch('[a-f0-9]{40}', sha) for sha in (old, new))):
-        raise ValueError('공식 Renovate 인프라 패치만 허용')
+        raise ValueError('인프라 패치 출처 또는 커밋 불일치')
     path, = git('.', 'diff', '--name-only', '--no-renames', old, new, '--').splitlines()
     name = Path(path).stem
     if name not in INFRA_IMAGES or path != BASE + name + '.yaml':
         raise ValueError('인프라 파일 경로 확인 필요')
     left, right = (git('.', 'show', f'{rev}:{path}') for rev in (old, new))
     image_patch(name, left, right)
-    before, after = (scan(reference(name, text)[0]) for text in (left, right))
+    before = scan(reference(name, left)[0])
+    scanned = scan(reference(name, right)[0], all_levels=urgent)
+    if urgent and not resolved(before, scanned):
+        raise ValueError('고정 이미지에서 CRITICAL 해소 미확인')
+    after = {row for row in scanned if row[0] in ('HIGH', 'CRITICAL')}
     if not compare(name, before, after):
         raise ValueError('신규 CRITICAL·OS 지원 종료 또는 위험 항목 증가: 자동 병합 차단')
 
