@@ -22,6 +22,7 @@ PREFIX = '<!-- happygallery-trivy-'
 TITLES = {'audit': '[보안 검사] 프론트엔드 npm 의존성 취약점',
           'findings': '[보안 검사] GitOps·후보 이미지의 미해결 취약점',
           'critical': '[긴급 보안] GitOps 이미지 CRITICAL 대응',
+          'workflow': '[보안 검사] Security Scan 실행 실패',
           'errors': '[보안 검사] 정기 이미지 검사 미완료'}
 
 
@@ -201,6 +202,7 @@ def update_issue(api, issue, kind, items, observation, details):
     state = {'schema': 1, 'run_number': observation['run_number'], 'items': new}
     encoded = encode_state(state)
     scope = ('frontend/package-lock.json 기준입니다.' if kind == 'audit' else
+             '실패 작업과 실행 로그를 확인하세요.' if kind == 'workflow' else
              'GitOps 선언 기준입니다. 실제 Pod의 노출 여부를 확인하세요.' if kind == 'critical' else
              'GitOps 선언과 후보 이미지 기준입니다. 실행 중인 Pod는 별도로 확인하세요.')
     body = (f'{PREFIX}{kind}:v1 -->\n'
@@ -311,7 +313,7 @@ def audit_findings(folder, result):
     return items, '\n'.join(lines)
 
 
-def synchronize(api, folder, env, audit=False):
+def synchronize(api, folder, env, audit=False, workflow=False):
     if (env.get('GITHUB_REPOSITORY') != REPOSITORY or env.get('GITHUB_REF') != 'refs/heads/main' or
             env.get('GITHUB_EVENT_NAME') not in ('schedule', 'workflow_dispatch')):
         raise ValueError('정식 저장소 main의 정기·수동 Security Scan에서만 이슈를 갱신합니다.')
@@ -319,12 +321,13 @@ def synchronize(api, folder, env, audit=False):
     run_number = int(env['GITHUB_RUN_NUMBER'])
     if not re.fullmatch('[a-f0-9]{40}', sha) or not run_id.isdigit() or run_number < 1:
         raise ValueError('검사 실행 정보가 유효하지 않습니다.')
-    if api.main_sha() != sha:
+    if not workflow and api.main_sha() != sha:
         print('main이 변경되어 이전 소스의 결과로 이슈를 갱신하지 않습니다.')
         return
     managed = {}
     issues = api.issues()
-    for kind in (('audit',) if audit else ('findings', 'errors', 'critical')):
+    kinds = ('workflow',) if workflow else ('audit',) if audit else ('findings', 'errors', 'critical')
+    for kind in kinds:
         matches = [issue for issue in issues if f'{PREFIX}{kind}:v1 -->' in (issue.get('body') or '')]
         if len(matches) > 1:
             raise ValueError('같은 종류의 자동 이슈가 중복되어 수동 확인이 필요합니다.')
@@ -337,6 +340,15 @@ def synchronize(api, folder, env, audit=False):
             return
     observation = {'run_number': run_number, 'prior': prior,
                    'text': f'검사 소스: `{sha}`\n\n[검사 실행·원본 보고서](https://github.com/{REPOSITORY}/actions/runs/{run_id})'}
+    if workflow:
+        jobs = json.loads(env['SCAN_JOBS'])
+        failed = sorted(name for name, job in jobs.items() if job['result'] == 'failure')
+        if not failed and (api.main_sha() != sha or any(job['result'] == 'cancelled' for job in jobs.values())):
+            return
+        items = {key(name): {'severity': 'HIGH', 'count': 1} for name in failed}
+        details = '실패 작업 · ' + ', '.join(failed) + '\n\n취약점 탐지와 실행 장애는 개별 검사 이슈와 로그에서 구분하세요.'
+        update_issue(api, managed['workflow'], 'workflow', items, observation, details)
+        return
     if audit:
         items, details = audit_findings(folder, env['AUDIT_RESULT'])
         update_issue(api, managed['audit'], 'audit', items, observation, details)
@@ -367,13 +379,14 @@ def synchronize(api, folder, env, audit=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('record', 'sync', 'sync-audit'))
+    parser.add_argument('operation', choices=('record', 'sync', 'sync-audit', 'sync-workflow'))
     parser.add_argument('folder', type=Path)
     arguments = parser.parse_args()
     try:
         if arguments.operation == 'record':
             record(arguments.folder, os.environ)
         else:
-            synchronize(GitHub(), arguments.folder, os.environ, audit=arguments.operation == 'sync-audit')
+            synchronize(GitHub(), arguments.folder, os.environ, audit=arguments.operation == 'sync-audit',
+                        workflow=arguments.operation == 'sync-workflow')
     except (ValueError, OSError, subprocess.SubprocessError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f'보안 검사 이슈 처리 실패: {error}')

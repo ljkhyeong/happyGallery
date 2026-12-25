@@ -78,6 +78,23 @@ class TrivyIssuesTest(unittest.TestCase):
         self.reports['backend']['Results'][0]['Vulnerabilities'] = [self.finding()]
         self.env['BACKEND_OUTCOME'] = 'failure'
 
+    def test_검사_작업_실패를_중복_없이_알리고_취소_후_보존한다(self):
+        def sync(source, report):
+            jobs = {'source-secrets': {'result': source}, 'report': {'result': report}, 'urgent': {'result': 'skipped'}}
+            trivy.synchronize(self.api, self.folder, dict(self.env, SCAN_JOBS=json.dumps(jobs)), workflow=True)
+
+        sync('failure', 'success')
+        sync('failure', 'success')
+        issue, = self.api.saved
+        self.assertIn('source-secrets', issue['body'])
+        self.assertEqual([], issue['comments'])
+        sync('failure', 'failure')
+        self.assertEqual(1, len(issue['comments']))
+        sync('cancelled', 'success')
+        self.assertEqual('open', issue['state'])
+        sync('success', 'success')
+        self.assertEqual('closed', issue['state'])
+
     def test_npm_권고는_간접영향을_구분하고_이미지_이슈와_독립적으로_종료한다(self):
         self.vulnerable()
         self.scan()
