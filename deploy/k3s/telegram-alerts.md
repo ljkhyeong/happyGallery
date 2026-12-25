@@ -47,7 +47,7 @@ BACKUP_ALERT_CONFIG=/etc/happygallery/alertmanager-telegram.env
 
 ## 검증과 실제 수신 확인
 
-자동 검사는 설정 생성, 세 채널 호환, 토큰 파일 분리, 잘못된 설정 거부, 무료 발송 옵션, HTTP 오류·잘못된 응답·시간 초과, 백업 설정 전달을 확인한다. 운영 버전 `prom/alertmanager:v0.32.1`의 `amtool check-config`로 생성한 설정도 검사한다. 실제 봇 생성·Secret 적용·메시지 발송은 수행하지 않았다.
+자동 검사는 설정 생성, 세 채널 호환, 토큰 파일 분리, 잘못된 설정 거부, 무료 발송 옵션, HTTP 오류·잘못된 응답·시간 초과, 백업 설정 전달을 확인한다. 운영 버전 `prom/alertmanager:v0.32.2`의 `amtool check-config`로 생성한 설정도 검사한다. 실제 봇 생성·Secret 적용·메시지 발송은 수행하지 않았다.
 
 운영자가 키를 설정한 뒤 다음을 확인한다.
 

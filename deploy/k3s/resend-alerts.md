@@ -99,6 +99,6 @@ BACKUP_ALERT_APP_ENV=/etc/happygallery/app.env
 ## 검증과 근거
 
 - `./deploy/k3s/scripts/validate.sh`: 전체 manifest, 기존 Secret 허용 목록, 이메일·웹훅 설정 생성과 보안 조건 검사. 실제 메일은 발송하지 않는다.
-- Alertmanager `v0.32.1`의 `amtool check-config`: 생성한 SMTP·웹훅 설정을 검사한다.
+- Alertmanager `v0.32.2`의 `amtool check-config`: 생성한 SMTP·웹훅 설정을 검사한다.
 - [Resend SMTP 설정](https://resend.com/docs/send-with-smtp)
 - [Alertmanager 이메일 설정](https://prometheus.io/docs/alerting/latest/configuration/#email_config)

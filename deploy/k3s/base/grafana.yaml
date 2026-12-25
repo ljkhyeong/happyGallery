@@ -92,7 +92,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: grafana
-          image: grafana/grafana:13.1.0
+          image: grafana/grafana:13.1.12@sha256:39092a1018366f304cecd4f819e26d5521d083b0b86f783fab6fd0bc3ba8944d
           imagePullPolicy: IfNotPresent
           env:
             - name: GF_SERVER_HTTP_PORT
