@@ -184,10 +184,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 deploy/k3s/scripts/trivy_issues.py sync-audit "$RUNNER_TEMP/npm-reports"
       - name: 인프라 패치 후보 비교 도구 설치
+        id: infra_trivy
+        if: ${{ !cancelled() }}
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.77.0
-      - name: 검증된 인프라 패치만 Renovate 일정 앞당김 요청
+      - name: 검증된 인프라 패치만 Renovate에 우선 요청
+        if: ${{ !cancelled() && steps.infra_trivy.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 deploy/k3s/scripts/infra_security.py expedite "$RUNNER_TEMP/trivy-reports/desired"

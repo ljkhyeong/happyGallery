@@ -13,7 +13,7 @@ DASHBOARD = 'issues/198'
 BASE = 'deploy/k3s/base/'
 
 
-def findings(report):
+def findings(report, *, all_levels=False):
     if (report.get('SchemaVersion') != 2 or report.get('ArtifactType') != 'container_image'
             or not isinstance(report.get('Results'), list) or not report['Results'] or not report.get('Metadata')):
         raise ValueError('Trivy 결과 형식 오류')
@@ -22,23 +22,24 @@ def findings(report):
         if row.get('Secrets'):
             raise ValueError('이미지 비밀값 탐지: 별도 확인 필요')
         for item in row.get('Vulnerabilities') or []:
-            if item['Severity'] in ('HIGH', 'CRITICAL'):
+            if all_levels or item['Severity'] in ('HIGH', 'CRITICAL'):
                 result.add((item['Severity'], row['Type'], item['PkgName'], item['VulnerabilityID']))
     if (report['Metadata'].get('OS') or {}).get('EOSL'):
         result.add(('HIGH', 'os', '', 'EOL'))
     return result
 
 
-def scan(image):
+def scan(image, *, all_levels=False):
     raw = subprocess.check_output([
         'trivy', 'image', '--image-src', 'remote', '--platform', 'linux/amd64',
-        '--timeout', '4m', '--scanners', 'vuln,secret', '--severity', 'HIGH,CRITICAL',
+        '--timeout', '4m', '--scanners', 'vuln,secret', '--severity',
+        'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL' if all_levels else 'HIGH,CRITICAL',
         '--format', 'json', '--no-progress', image],
         env={k: v for k, v in os.environ.items() if k != 'GH_TOKEN'})
     report = json.loads(raw)
     if report['ArtifactName'] != image:
         raise ValueError('이미지 검사 대상 불일치')
-    return findings(report)
+    return findings(report, all_levels=all_levels)
 
 
 def compare(name, before, after):
@@ -66,15 +67,19 @@ def reference(name, text):
     return parsed
 
 
-def candidates(body, *, limited=False):
-    section, action = ('Rate-Limited', 'unlimit') if limited else ('Awaiting Schedule', 'unschedule')
+ACTIONS = {'Awaiting Schedule': 'unschedule', 'Rate-Limited': 'unlimit', 'Pending Status Checks': 'unpend'}
+
+
+def candidates(body, section='Awaiting Schedule'):
+    action = ACTIONS[section]
     waiting = body.partition(f'## {section}\n')[2].split('\n## ', 1)[0]
     for name, repo in INFRA_IMAGES.items():
         topic = repo.replace('/', '-')
-        marker = f'<!-- {action}-branch=codex/work-renovate-infra-{topic}-patch -->'
+        branch = f'-branch=codex/work-renovate-infra-{topic}-patch -->'
+        marker = f'<!-- {action}{branch}'
         prefix = f' - [ ] {marker}chore(deps): update {repo} docker tag to '
         for line in waiting.splitlines():
-            if not line.startswith(prefix) or body.count(marker) != 1:
+            if not line.startswith(prefix) or body.count(branch) != 1:
                 continue
             version = line[len(prefix):].removeprefix('v')
             if re.fullmatch(r'\d+\.\d+\.\d+', version):
@@ -97,13 +102,10 @@ def expedite(folder, api):
     if errors:
         raise ValueError('이번 GitOps 검사 미완료: 패치 요청 보류')
     original = body = dashboard(api)
-    # PR 개수 제한을 해제하는 체크박스는 건드리지 않고 비교 결과만 남긴다.
-    scheduled = list(candidates(original))
-    limited = list(candidates(original, limited=True))
-    for name, version, line in scheduled + limited:
-        blocked = (name, version, line) in limited
-        if blocked:
-            report(f'{name} {version} 패치 대기: Renovate PR 제한으로 자동 요청 보류 (#198 Rate-Limited)')
+    failed = []
+    pending = ((section, *row) for section in ACTIONS for row in candidates(original, section))
+    for section, name, version, line in pending:
+        report(f'{name} {version} 대기 사유 · {section}')
         ref = reference(name, Path(BASE + name + '.yaml').read_text())
         label = 'infra-' + name
         if images[label] != ref[0]:
@@ -115,17 +117,31 @@ def expedite(folder, api):
         if not old:
             continue
         tag = ref['series'] + patch + (ref['variant'] or '')
-        new = scan(f"{ref['repo']}:{tag}")
-        if compare(name, old, new) and len(new) < len(old) and not blocked:
+        critical = {row[3] for row in old if row[0] == 'CRITICAL'}
+        # 다른 패키지에 남거나 등급만 낮아진 ID는 긴급 요청 근거에서 제외한다.
+        try:
+            scanned = scan(f"{ref['repo']}:{tag}", all_levels=bool(critical))
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as error:
+            failed.append(name)
+            report(f'{name} 후보 검사 실패 · {type(error).__name__} · 요청 제외')
+            continue
+        new = {row for row in scanned if row[0] in ('HIGH', 'CRITICAL')}
+        fixed = critical - {row[3] for row in scanned}
+        safe = compare(name, old, new)
+        if critical:
+            report(f'{name} CRITICAL ID {len(critical)}개 중 해소 {len(fixed)}개 · 잔여 {len(critical - fixed)}개')
+        if safe and (fixed or (section == 'Awaiting Schedule' and len(new) < len(old))):
             body = body.replace(line, line.replace('[ ]', '[x]', 1))
-    if body == original:
-        return
-    if (api.main_sha() != os.environ['GITHUB_SHA']
-            or api.api('git/ref/heads/gitops-production')['object']['sha'] != revision
-            or dashboard(api) != original):
-        raise ValueError('검사 중 소스·배포·Dashboard 갱신: 다음 검사로 연기')
-    api.api(DASHBOARD, 'PATCH', {'body': body})
-    print('검증된 패치의 Renovate 일정 앞당김 요청 완료')
+            report(f'{name} {version} 요청 대상 · ' + ('CRITICAL 긴급' if fixed else '일정 앞당김'))
+    if body != original:
+        if (api.main_sha() != os.environ['GITHUB_SHA']
+                or api.api('git/ref/heads/gitops-production')['object']['sha'] != revision
+                or dashboard(api) != original):
+            raise ValueError('검사 중 소스·배포·Dashboard 갱신: 다음 검사로 연기')
+        api.api(DASHBOARD, 'PATCH', {'body': body})
+        print('검증된 패치의 Renovate 우선 요청 완료')
+    if failed:
+        raise ValueError('인프라 패치 후보 검사 실패: ' + ', '.join(failed))
 
 
 def review(pr):
