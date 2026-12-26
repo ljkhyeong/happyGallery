@@ -1,7 +1,7 @@
 {
-  "source_sha": "6bbbad9d1ae07bf13feed7bbdbd84ca088dd9d2e",
-  "app_digest": "sha256:e3ece819e1b28b24c132d2dc7b832e48bd4d565a4d95b9e82f85b125dfb3a5e9",
-  "frontend_digest": "sha256:3d29c920ef75ec0eb425a2ebd6bc6eca0d7d6d6727c784a8b066fb9bb211a882",
+  "source_sha": "f8969f8bafa41eaabcef145f0267849e936d6d11",
+  "app_digest": "sha256:1b814df5577fb2435b31079068e58bc39b29cb2504897e34350fb0fd72a8a8d9",
+  "frontend_digest": "sha256:f93694a6f2fa545099db5cbf5d4f57ec0c7a2aa3d44ea1d89e3d37b35d4aa169",
   "acme_email": "jolri24@gmail.com",
-  "manifest_sha256": "3d9814afd27bd76750a85c1df58699d5ea059bb5e571648e3043fe074b64670d"
+  "manifest_sha256": "abd639f8269766baed0d2f10cfcc02e4cbb5f26aa26a0913dc18ad6322a128d7"
 }
