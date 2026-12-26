@@ -250,3 +250,14 @@ actionlint
 - [Argo CD v3.6.1](https://github.com/argoproj/argo-cd/releases/tag/v3.6.1)
 
 API·Worker 전환은 [worker.md](worker.md)를 따른다. 비활성화할 Worker는 app보다 먼저 축소한다. 실행 역할이 다른 release 간 이미지 롤백은 사용하지 않는다.
+
+### 중앙 GitOps 전환 시 호스트 설정
+
+기존 게시 브랜치는 중앙 저장소에 반영할 후보를 만든다. 실제 승격은 gitops에서 원본 SHA를 검증한 PR을 병합해 수행한다. 기존 브랜치 게시 성공만으로 운영 반영을 판단하지 않는다.
+
+1. Argo CD와 호스트에 각각 gitops 전용 읽기 키를 등록한다. 호스트의 `~/.local/state/happygallery/central/repo.git`은 별도 bare 저장소로 초기화하고, 로컬 core.sshCommand에 전용 키와 검증한 github.com 호스트 키를 지정한다. 키를 저장소에 넣지 않는다.
+2. 실행 중인 배포·복구가 없는지 확인하고 기존 실행기를 보관한다. `gitops_recovery.py`와 `gitops_control.py`를 함께 설치한다. 전환 파일이 없으면 기존 경로가 유지된다.
+3. 자동 동기화를 멈추고 기존 Application·AppProject를 보관한다. `/etc/happygallery/central-gitops` 파일을 생성하면 다음 훅부터 중앙 조회가 활성화된다. 인프라의 수동 전환안을 적용해 두 소스와 앱·예약 diff를 확인한다. 삭제 없이 동기화하고 훅, 이미지, 백업 예약을 검증한 뒤 자동 동기화와 selfHeal을 재개한다.
+4. 전환 실패 시 진행 중인 훅과 복구 기록부터 확인한다. 자동 동기화를 중지하고 전환 파일을 제거한 후 기존 등록과 검증한 배포 리비전을 복원한다. 예약 설정과 이미지가 일치할 때 자동 동기화를 재개한다.
+
+중앙 모드의 자동 복구는 앱 Application만 직전 정상 커밋에 고정한다. 예약은 main을 유지한다. 이전 정상 이력도 중앙 저장소에 있어야 하며 기반 이미지 변경이나 새 배포는 자동 복구를 차단한다. 복구 후에는 실패 원인을 수정하고 중앙 main의 변경 내용과 DB 호환성을 검토한 뒤 앱의 targetRevision을 main으로 되돌린다. 패치 응답이 유실되면 recovery.json과 실제 targetRevision을 대조하기 전까지 새 배포를 중지한다.
