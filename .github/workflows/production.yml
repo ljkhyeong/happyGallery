@@ -22,7 +22,7 @@ jobs:
 
   publish:
     name: Publish verified production images
-    if: github.ref == 'refs/heads/main' && vars.CD_ENABLED == 'true' && needs.validate.outputs.docs_only == 'false'
+    if: github.repository == 'ljkhyeong/happyGallery' && github.ref == 'refs/heads/main' && vars.CD_ENABLED == 'true' && needs.validate.outputs.docs_only == 'false'
     needs: validate
     concurrency:
       group: production-images-main
@@ -34,8 +34,8 @@ jobs:
       packages: write
     outputs:
       current: ${{ steps.source.outputs.current }}
-      app_digest: ${{ steps.publish.outputs.app_digest }}
-      frontend_digest: ${{ steps.publish.outputs.frontend_digest }}
+      app_digest: ${{ steps.publish_app.outputs.digest }}
+      frontend_digest: ${{ steps.publish_frontend.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,12 +57,20 @@ jobs:
       - name: Load the exact scanned images after all checks pass
         if: steps.source.outputs.current == 'true'
         run: docker load --input "$RUNNER_TEMP/verified-production-images/production-images.tar.gz"
-      - name: Publish the scanned images
-        id: publish
+      - name: 검증한 app 이미지 게시
+        id: publish_app
         if: steps.source.outputs.current == 'true'
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash deploy/k3s/scripts/ci-images.sh publish
+        uses: ljkhyeong/shared-workflows/actions/publish-ghcr@8b1a388398e572de4c9f8314f70911172a9796b2
+        with:
+          image: happygallery-app
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: 검증한 frontend 이미지 게시
+        id: publish_frontend
+        if: steps.source.outputs.current == 'true'
+        uses: ljkhyeong/shared-workflows/actions/publish-ghcr@8b1a388398e572de4c9f8314f70911172a9796b2
+        with:
+          image: happygallery-frontend
+          token: ${{ secrets.GITHUB_TOKEN }}
 
   promote:
     name: Publish GitOps desired state

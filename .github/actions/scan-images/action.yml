@@ -17,31 +17,17 @@ runs:
     - name: Scan backend
       id: backend
       continue-on-error: true
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-      env:
-        TRIVY_EXIT_ON_EOL: '1'
+      uses: ljkhyeong/shared-workflows/actions/scan@8b1a388398e572de4c9f8314f70911172a9796b2
       with:
-        image-ref: happygallery-app:${{ inputs.image-tag }}
-        format: json
-        output: trivy-backend.json
-        exit-code: '1'
-        vuln-type: os,library
-        scanners: vuln,secret
-        severity: HIGH,CRITICAL
+        image: happygallery-app:${{ inputs.image-tag }}
+        report: trivy-backend.json
     - name: Scan frontend
       id: frontend
       continue-on-error: true
-      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-      env:
-        TRIVY_EXIT_ON_EOL: '1'
+      uses: ljkhyeong/shared-workflows/actions/scan@8b1a388398e572de4c9f8314f70911172a9796b2
       with:
-        image-ref: happygallery-frontend:${{ inputs.image-tag }}
-        format: json
-        output: trivy-frontend.json
-        exit-code: '1'
-        vuln-type: os,library
-        scanners: vuln,secret
-        severity: HIGH,CRITICAL
+        image: happygallery-frontend:${{ inputs.image-tag }}
+        report: trivy-frontend.json
     - name: Record scan completion status
       id: reports
       if: always()
