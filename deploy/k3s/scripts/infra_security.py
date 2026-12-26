@@ -1,4 +1,4 @@
-"""Trivy 결과로 대기 중인 인프라 패치만 앞당기고 PR의 고정 이미지도 재검사한다."""
+"""Trivy로 인프라 패치를 검증하고 잔여 CRITICAL의 마이너 후보를 비교한다."""
 import json
 import os
 from pathlib import Path
@@ -68,6 +68,7 @@ def reference(name, text):
     return parsed
 
 
+SCAN_ERRORS = (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError)
 ACTIONS = {'Awaiting Schedule': 'unschedule', 'Rate-Limited': 'unlimit', 'Pending Status Checks': 'unpend'}
 
 
@@ -87,6 +88,57 @@ def candidates(body, section='Awaiting Schedule'):
                 yield name, version, line
 
 
+def minor_candidates(body, ref):
+    """공식 Dashboard의 단일 패키지 마이너만 읽는다. 승인·메이저·다른 이미지 변형은 제외한다."""
+    major, minor = map(int, ref['series'].strip('v.').split('.'))
+    repo = ref['repo']
+    topic = repo.replace('/', '-')
+    branch = f'-branch=codex/work-renovate-{topic}-{major}.x -->'
+    if body.count(branch) != 1:
+        return
+    for section, action in ACTIONS.items():
+        waiting = body.partition(f'## {section}\n')[2].split('\n## ', 1)[0]
+        prefix = f' - [ ] <!-- {action}{branch}chore(deps): update {repo} docker tag to '
+        for line in waiting.splitlines():
+            if not line.startswith(prefix):
+                continue
+            version = line[len(prefix):].removeprefix('v')
+            if not re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', version):
+                continue
+            left, middle, _ = map(int, version.split('.'))
+            if left == major and middle > minor:
+                yield ('v' if ref['series'].startswith('v') else '') + version + (ref['variant'] or '')
+
+
+def review_minors(body, images, folder, resolved, failed):
+    for name in INFRA_IMAGES:
+        label = 'infra-' + name
+        if label not in images:
+            continue
+        ref = reference(name, Path(BASE + name + '.yaml').read_text())
+        if images[label] != ref[0]:
+            continue
+        for tag in minor_candidates(body, ref):
+            old = findings(json.loads((folder / f'trivy-{label}.json').read_text()))
+            remaining = {row[3] for row in old if row[0] == 'CRITICAL'} - resolved.get(name, set())
+            if not remaining:
+                continue
+            image = f"{ref['repo']}:{tag}"
+            try:
+                scanned = scan(image, all_levels=True)
+            except SCAN_ERRORS as error:
+                failed.append(image)
+                report(f'{image} 마이너 후보 검사 실패 · {type(error).__name__}')
+                continue
+            new = {row for row in scanned if row[0] in ('HIGH', 'CRITICAL')}
+            fixed = remaining - {row[3] for row in scanned}
+            safe = compare(image, old, new)
+            report(f'{image} 마이너 수동 검토 · 패치 미해소 CRITICAL {len(remaining)}개 중 '
+                   f'해소 {len(fixed)}개 · 잔여 {len(remaining - fixed)}개 · '
+                   f'신규 HIGH {sum(row[0] == "HIGH" for row in new - old)}개 · '
+                   + ('위험 비교 통과' if safe else '위험 비교 미통과'))
+
+
 def dashboard(api):
     issue = api.api(DASHBOARD)
     if (issue['user']['login'] != 'renovate[bot]' or issue['title'] != 'Dependency Dashboard'
@@ -104,6 +156,7 @@ def expedite(folder, api):
         raise ValueError('이번 GitOps 검사 미완료: 패치 요청 보류')
     original = body = dashboard(api)
     failed = []
+    resolved = {}
     rerun = False
     pending = ((section, *row) for section in ACTIONS for row in candidates(original, section))
     for section, name, version, line in pending:
@@ -123,7 +176,7 @@ def expedite(folder, api):
         # 다른 패키지에 남거나 등급만 낮아진 ID는 긴급 요청 근거에서 제외한다.
         try:
             scanned = scan(f"{ref['repo']}:{tag}", all_levels=bool(critical))
-        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as error:
+        except SCAN_ERRORS as error:
             failed.append(name)
             report(f'{name} 후보 검사 실패 · {type(error).__name__} · 요청 제외')
             continue
@@ -135,8 +188,10 @@ def expedite(folder, api):
         if safe and (fixed or (section == 'Awaiting Schedule' and len(new) < len(old))):
             body = body.replace(line, line.replace('[ ]', '[x]', 1))
             if fixed:
+                resolved[name] = fixed
                 rerun = True
             report(f'{name} {version} 요청 대상 · ' + ('CRITICAL 긴급' if fixed else '일정 앞당김'))
+    review_minors(original, images, folder, resolved, failed)
     if rerun:
         if body.count('<!-- manual job -->') == 1 and MANUAL_JOB in body.splitlines():
             body = body.replace(MANUAL_JOB, MANUAL_JOB.replace('[ ]', '[x]', 1))
@@ -151,7 +206,7 @@ def expedite(folder, api):
         api.api(DASHBOARD, 'PATCH', {'body': body})
         print('검증된 패치의 Renovate 우선 요청 완료')
     if failed:
-        raise ValueError('인프라 패치 후보 검사 실패: ' + ', '.join(failed))
+        raise ValueError('인프라 업데이트 후보 검사 실패: ' + ', '.join(failed))
 
 
 def review(pr):

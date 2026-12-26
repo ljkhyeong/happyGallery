@@ -66,7 +66,7 @@ all_required_images_match() {
         [ -n "$runtime_key" ] && [ -n "$runtime_image" ] \
             && [ -n "$expected_digest" ] && [ -z "$unexpected" ] \
             || return 1
-        actual_digest=$(containerd_image_digest "$runtime_image") || return 1
+        actual_digest=$(runtime_image_digest "$runtime_image") || return 1
         [ "$actual_digest" = "$expected_digest" ] || return 1
     done <<< "$runtime_inventory"
 }

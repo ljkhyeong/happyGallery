@@ -78,6 +78,48 @@ class TrivyIssuesTest(unittest.TestCase):
         self.reports['backend']['Results'][0]['Vulnerabilities'] = [self.finding()]
         self.env['BACKEND_OUTCOME'] = 'failure'
 
+    def test_보고서로_확인한_탐지만_실행_장애에서_제외한다(self):
+        jobs = {'desired': {'result': 'failure'}, 'report': {'result': 'success', 'outputs': {}}}
+
+        def sync():
+            trivy.synchronize(self.api, self.folder, dict(self.env, SCAN_JOBS=json.dumps(jobs)), workflow=True)
+
+        sync()
+        issue, = self.api.saved
+        self.assertEqual('open', issue['state'])
+        jobs['report']['outputs']['desired'] = 'true'
+        sync()
+        self.assertEqual('closed', issue['state'])
+        jobs['report']['result'] = 'failure'
+        sync()
+        self.assertEqual('open', issue['state'])
+        self.assertIn('실패 작업 · report', issue['body'])
+        self.assertNotIn('desired', issue['body'])
+
+    def test_불완전한_후보_검사를_정상_탐지로_표시하지_않는다(self):
+        output = self.folder / 'outputs'
+        self.env['GITHUB_OUTPUT'] = str(output)
+        self.vulnerable()
+        self.env['FRONTEND_OUTCOME'] = 'skipped'
+        self.scan()
+        self.assertFalse(output.exists())
+        self.env['FRONTEND_OUTCOME'] = 'success'
+        self.scan()
+        self.assertEqual('candidate=true', output.read_text().strip())
+
+    def test_소스_비밀값은_별도_추적하고_검사_장애_동안_보존한다(self):
+        def sync(result, detected):
+            jobs = {'source-secrets': {'result': result, 'outputs': {'detected': detected}}}
+            trivy.synchronize(self.api, self.folder, dict(self.env, SCAN_JOBS=json.dumps(jobs)), workflow=True)
+
+        sync('failure', 'true')
+        source, = self.api.saved
+        self.assertEqual(trivy.TITLES['source'], source['title'])
+        sync('failure', '')
+        self.assertEqual('open', source['state'])
+        sync('success', '')
+        self.assertEqual('closed', source['state'])
+
     def test_검사_작업_실패를_중복_없이_알리고_취소_후_보존한다(self):
         def sync(source, report):
             jobs = {'source-secrets': {'result': source}, 'report': {'result': report}}

@@ -21,6 +21,31 @@ class InfraSecurityTest(unittest.TestCase):
                      BODY.replace('-patch', '-pinDigest'), BODY.replace('[ ]', '[x]'), BODY + '\n' + LINE):
             self.assertEqual([], list(policy.candidates(body)))
 
+    def test_마이너는_미해소_긴급_항목만_비교하고_승인하지_않는다(self):
+        body = ('## Awaiting Schedule\n'
+                ' - [ ] <!-- unschedule-branch=codex/work-renovate-prom-alertmanager-0.x -->'
+                'chore(deps): update prom/alertmanager docker tag to v0.35.1\n')
+        ref = 'prom/alertmanager:v0.32.2'
+        images = {'infra-alertmanager': ref}
+        old = {('CRITICAL', 'gobinary', 'grpc', 'CVE-1')}
+        api = Mock()
+        with patch('scan_desired.targets', return_value=('sha', images)), \
+             patch('trivy_issues.inspect_reports', return_value=({}, {})), \
+             patch.object(policy, 'reference', return_value=policy.IMAGE.fullmatch(ref)), \
+             patch.object(Path, 'read_text', return_value='{}'), \
+             patch.object(policy, 'findings', return_value=old), \
+             patch.object(policy, 'scan', return_value=set()) as scan, \
+             patch.object(policy, 'dashboard', return_value=body):
+            policy.expedite(Path('.'), api)
+            scan.assert_called_once_with('prom/alertmanager:v0.35.1', all_levels=True)
+            api.api.assert_not_called()
+            scan.reset_mock()
+            policy.review_minors(body, images, Path('.'), {'alertmanager': {'CVE-1'}}, [])
+            for invalid in (body + body, body.replace('0.35.1', '1.0.0'), body.replace('0.35.1', '0.32.3'),
+                            body.replace('Awaiting Schedule', 'Pending Approval')):
+                policy.review_minors(invalid, images, Path('.'), {}, [])
+            scan.assert_not_called()
+
     def test_긴급_요청은_동일_ID가_모든_등급에서_사라져야_한다(self):
         ref = 'redis:7.4.9-alpine'
         old = {('CRITICAL', 'apk', 'a', 'CVE-1'), ('CRITICAL', 'apk', 'b', 'CVE-1')}

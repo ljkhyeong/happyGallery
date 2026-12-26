@@ -261,7 +261,7 @@
   {
     "file": "prepare-restored-release-images.sh",
     "kind": "regex",
-    "value": "runtime_inventory=.*?runtime_images_from_manifest\\.py.*?--inventory.*?all_required_images_match\\(\\).*?for reference in \"\\$app_ref\" \"\\$frontend_ref\".*?containerd_image_digest.*?while IFS=.*?read -r runtime_key runtime_image expected_digest unexpected.*?k3s_ctr images import.*?all_required_images_match.*?ensure_containerd_image_alias \"\\$app_ref\" \"\\$app_cri_ref\".*?ensure_containerd_image_alias \"\\$frontend_ref\" \"\\$frontend_cri_ref\"",
+    "value": "runtime_inventory=.*?runtime_images_from_manifest\\.py.*?--inventory.*?all_required_images_match\\(\\).*?for reference in \"\\$app_ref\" \"\\$frontend_ref\".*?containerd_image_digest.*?while IFS=.*?read -r runtime_key runtime_image expected_digest unexpected.*?runtime_image_digest.*?k3s_ctr images import.*?all_required_images_match.*?ensure_containerd_image_alias \"\\$app_ref\" \"\\$app_cri_ref\".*?ensure_containerd_image_alias \"\\$frontend_ref\" \"\\$frontend_cri_ref\"",
     "present": true,
     "message": "DB 복원 전 app/frontend/runtime 이미지 import와 digest 재검증이 없습니다."
   },
@@ -289,7 +289,7 @@
   {
     "file": "backup-mysql.sh",
     "kind": "regex",
-    "value": "--references \"\\$release_manifest\".*?while IFS=.*?read -r runtime_key runtime_image unexpected.*?containerd_image_digest.*?for runtime_index in.*?--inventory \"\\$release_tmp/manifests\\.yaml\" \"\\$runtime_metadata\".*?archive_images=.*?while IFS=.*?read -r runtime_key runtime_image runtime_digest unexpected.*?k3s_ctr images export \"\\$images_archive\" \"\\$\\{archive_images\\[@\\]\\}\"",
+    "value": "--references \"\\$release_manifest\".*?while IFS=.*?read -r runtime_key runtime_image unexpected.*?runtime_image_digest.*?for runtime_index in.*?--inventory \"\\$release_tmp/manifests\\.yaml\" \"\\$runtime_metadata\".*?archive_images=.*?while IFS=.*?read -r runtime_key runtime_image runtime_digest unexpected.*?runtime_image_reference.*?normalize_image_reference.*?k3s_ctr images export \"\\$images_archive\" \"\\$\\{archive_images\\[@\\]\\}\"",
     "present": true,
     "message": "백업이 parser inventory를 runtime metadata와 archive export에 일관되게 사용하지 않습니다."
   },

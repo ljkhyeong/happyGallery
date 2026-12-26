@@ -82,9 +82,8 @@ runtime_digests=()
 while IFS=$'\t' read -r runtime_key runtime_image unexpected; do
     [ -n "$runtime_key" ] && [ -n "$runtime_image" ] && [ -z "$unexpected" ] \
         || die "runtime image 참조 inventory가 올바르지 않습니다."
-    containerd_has_image "$runtime_image" \
-        || die "외부 복구 archive에 넣을 runtime 이미지를 찾을 수 없습니다: $runtime_image"
-    runtime_digest=$(containerd_image_digest "$runtime_image")
+    runtime_digest=$(runtime_image_digest "$runtime_image") \
+        || die "복구 이미지가 없거나 선언한 digest와 다릅니다: $runtime_image"
     printf '%s' "$runtime_digest" | grep -Eq '^sha256:[a-f0-9]{64}$' \
         || die "runtime 이미지 digest가 올바르지 않습니다: $runtime_digest"
     runtime_keys+=("$runtime_key")
@@ -142,7 +141,8 @@ if [ ! -d "$release_backup" ]; then
         [ -n "$runtime_key" ] && [ -n "$runtime_image" ] \
             && [ -n "$runtime_digest" ] && [ -z "$unexpected" ] \
             || die "runtime image archive inventory가 올바르지 않습니다."
-        archive_images+=("$(normalize_image_reference "$runtime_image")")
+        runtime_ref=$(runtime_image_reference "$runtime_image")
+        archive_images+=("$(normalize_image_reference "$runtime_ref")")
     done <<< "$runtime_inventory"
     images_archive="$release_tmp/images.tar"
     k3s_ctr images export "$images_archive" "${archive_images[@]}"

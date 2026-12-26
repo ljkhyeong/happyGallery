@@ -128,6 +128,29 @@ normalize_image_reference() {
     printf '%s%s' "$normalized" "$image_suffix"
 }
 
+# 인프라 이미지는 CRI가 저장한 저장소@digest로 찾는다. 레지스트리 포트는 보존한다.
+runtime_image_reference() (
+    case "$1" in
+        *@sha256:*)
+            repo=${1%@*}
+            case "${repo##*/}" in
+                *:*) repo=${repo%:*} ;;
+            esac
+            printf '%s@%s\n' "$repo" "${1##*@}"
+            ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+)
+
+runtime_image_digest() (
+    ref=$(runtime_image_reference "$1")
+    actual=$(containerd_image_digest "$ref") || return 1
+    case "$ref" in
+        *@*) [ "$actual" = "${ref##*@}" ] || return 1 ;;
+    esac
+    printf '%s\n' "$actual"
+)
+
 containerd_has_image() {
     image=$1
     normalized=$(normalize_image_reference "$image")
