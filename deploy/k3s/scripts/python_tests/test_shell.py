@@ -175,7 +175,14 @@ state.write_text(json.dumps(images))
         docs, metadata = [], []
         for key, (kind, name, container) in runtime.TARGETS.items():
             image = f'docker.io/example/{name}:1'
-            self.images[image] = self.runtime_digest
+            stored = image
+            if name == 'mysql':
+                image = f'mysql:8.4.11@{self.runtime_digest}'
+                stored = f'docker.io/library/mysql@{self.runtime_digest}'
+            elif name == 'alertmanager':
+                image = f'registry.example:5000/prom/alertmanager:v0.32.2@{self.runtime_digest}'
+                stored = f'registry.example:5000/prom/alertmanager@{self.runtime_digest}'
+            self.images[stored] = self.runtime_digest
             metadata.extend([f'{key}_IMAGE={image}', f'{key}_IMAGE_DIGEST={self.runtime_digest}'])
             docs.append({'kind': kind, 'metadata': {'name': name}, 'spec': {'template': {'spec': {'containers': [{'name': container, 'image': image}]}}}})
         self.bundle('manifests.yaml', yaml.safe_dump_all(docs))
@@ -185,6 +192,17 @@ state.write_text(json.dumps(images))
     def bundle(self, name, content):
         (self.release / name).write_text(content)
         (self.release / (name + '.sha256')).write_text(hashlib.sha256(content.encode()).hexdigest() + '  ' + name + '\n')
+
+    def test_메타데이터와_캐시가_일치해도_선언_digest와_다르면_거부한다(self):
+        wrong = 'sha256:' + 'd' * 64
+        self.images[f'docker.io/library/mysql@{self.runtime_digest}'] = wrong
+        self.bundle('images.tar', json.dumps(self.images))
+        metadata = (self.release / 'runtime-images.env').read_text()
+        self.bundle('runtime-images.env', metadata.replace('MYSQL_IMAGE_DIGEST=' + self.runtime_digest,
+                                                          'MYSQL_IMAGE_DIGEST=' + wrong))
+        result = self.run_script('prepare-restored-release-images.sh', self.release)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('digest', result.stderr)
 
     def test_빈캐시에서_이미지를_복구하고_CRI별칭을_등록한다(self):
         result = self.run_script('prepare-restored-release-images.sh', self.release)
@@ -210,7 +228,7 @@ state.write_text(json.dumps(images))
     def test_archive의_필수이미지_누락이나_digest불일치는_차단한다(self):
         for images in ({k: v for k, v in self.images.items() if k != self.frontend},
                        {**self.images, self.app: self.frontend_digest},
-                       {**self.images, 'docker.io/example/mysql:1': self.frontend_digest}):
+                       {**self.images, 'docker.io/example/redis:1': self.frontend_digest}):
             self.state.write_text('{}')
             self.bundle('images.tar', json.dumps(images))
             result = self.run_script('prepare-restored-release-images.sh', self.release)
