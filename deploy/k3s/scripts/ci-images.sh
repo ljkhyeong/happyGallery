@@ -5,7 +5,6 @@ cd "$REPO_ROOT"
 
 [[ ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ ]] || die "40자리 GITHUB_SHA가 필요합니다."
 [[ ${GITHUB_REPOSITORY:-} == ljkhyeong/happyGallery ]] || die "허용되지 않은 저장소입니다."
-registry=ghcr.io/ljkhyeong
 
 case "${1:-}" in
     build|prepare)
@@ -38,27 +37,5 @@ case "${1:-}" in
             "$SCRIPT_DIR/verify-app-image.sh" "happygallery-app:$profile"
         fi
         ;;
-    publish)
-        [[ ${GITHUB_REF:-} == refs/heads/main ]] || die "main에서만 운영 이미지를 게시합니다."
-        : "${GHCR_TOKEN:?GHCR_TOKEN이 필요합니다.}"
-        : "${GITHUB_OUTPUT:?GITHUB_OUTPUT이 필요합니다.}"
-        : "${GITHUB_ACTOR:?GITHUB_ACTOR가 필요합니다.}"
-        umask 077
-        DOCKER_CONFIG=$(mktemp -d)
-        export DOCKER_CONFIG
-        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-        unset GHCR_TOKEN
-        for component in app frontend; do
-            image="$registry/happygallery-$component"
-            docker tag "happygallery-$component:production" "$image:$GITHUB_SHA"
-            docker push "$image:$GITHUB_SHA"
-            digest=$(docker image inspect "$image:$GITHUB_SHA" --format '{{json .RepoDigests}}' \
-                | python3 "$SCRIPT_DIR/ops_commands.py" registry-digest "$image")
-            [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || die "registry digest 형식이 올바르지 않습니다."
-            printf '%s_digest=%s\n' "$component" "$digest" >> "$GITHUB_OUTPUT"
-            printf '%s@%s\n' "$image" "$digest" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-        done
-        ;;
-    *) die "사용법: $0 build|prepare [ci|candidate|production] 또는 $0 publish" ;;
+    *) die "사용법: $0 build|prepare [ci|candidate|production]" ;;
 esac

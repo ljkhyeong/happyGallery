@@ -15,6 +15,8 @@
 
 배포 manifest·CSP·운영 스크립트 검사는 `Deployment Configuration` 잡에서 독립 실행한다. 프런트 빌드와 분리하지만 CI Gate의 필수 검사로 유지한다. 백엔드 JAR와 프런트 검사가 끝나면 `Container Security`가 이미지 빌드와 보안 검사를 시작하며, 백엔드 통합 테스트·브라우저 smoke 완료를 기다리지 않는다.
 
+공통 액션은 [shared-workflows](https://github.com/ljkhyeong/shared-workflows)의 커밋 SHA로 고정한다. Bake 빌드와 적재, 이미지별 Trivy 검사, GHCR 게시를 각각 호출한다. 프로필 검사, JAR 준비, 앱 권한 검사, 두 보고서 집계와 최신 소스 확인은 이 저장소에서 담당한다. 게시 전 공통 액션은 복원한 이미지의 OCI source와 revision을 호출 저장소 및 커밋과 대조한다. 공통 버전을 변경할 때는 두 로컬 액션과 production.yml의 참조를 함께 검토한다.
+
 CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/docker-bake.hcl`을 사용한다. app/frontend별 `type=gha` 캐시에 중간 계층까지 보관하고, 기본 이미지를 매번 조회한다. 두 이미지 모두 파일 복사와 의존성 설치를 마친 뒤 마지막 `os-updates` 단계에서 `apk upgrade`를 캐시 없이 실행한다. 이후에 복사·설치 단계를 추가하면 이전 OS 계층이 캐시에서 복원될 수 있으므로 실행 사용자와 진입점만 설정한다. 프런트 `npm ci`는 release SHA 주입 전에 실행해 잠금 파일이 같으면 재사용한다. 캐시가 없으면 전체 빌드하고, 캐시 저장 실패는 빌드·보안 검사를 생략하지 않는다. 로컬 빌드는 기존 `ci-images.sh build <프로필>` 진입점에서 같은 Bake 정의를 사용한다.
 
 운영 설정(`CD_ENABLED=true`)이면 보안 검사를 통과한 두 이미지를 `verified-production-images` artifact에 1일 보관한다. 전체 CI가 성공한 뒤 게시 잡이 같은 실행의 archive를 불러와 재빌드 없이 GHCR에 게시한다. 테스트·배포 구성·이미지 검사 중 하나라도 실패하면 게시와 GitOps 승격을 실행하지 않는다. PR·정기 보안 검사·배포 비활성 실행은 운영 게시용 archive를 만들지 않는다. 잡 간 이미지 전달 시간과 캐시 적중에 따른 실제 단축 시간은 GitHub Actions에서 확인한다.
@@ -34,6 +36,7 @@ CI 이미지 빌드는 `.github/actions/build-images`와 `deploy/k3s/images/dock
 
 - Gradle 빌드 파일·속성·잠금 파일 또는 `gradle/` 변경 시 application 전체와 웹 검사를 한 실행기에서 수행한다(최대 45분). 그 외에는 application 두 그룹과 웹 검사를 분리한다(각 20분). 패키징은 별도로 실행한다.
 - 백엔드 병렬 작업 전에 `resolveCiDependencies`로 컴파일·테스트·실행 의존성을 받는다. 같은 실행의 `gradle-modules` 아티팩트(7일 보관)를 패키징과 테스트에서 복원해 Gradle을 `--offline`으로 실행한다. 아티팩트가 만료되면 준비 작업부터 다시 실행한다. 의존성 준비 중 Maven Central이 HTTP 429를 반환하면 60~75초 후 한 번만 재시도한다. 테스트 실패는 재시도하지 않는다.
+- JDK 25와 Node.js 22는 [공통 빌드 환경 액션](https://github.com/ljkhyeong/shared-workflows)으로 준비한다. Gradle은 의존성 준비와 정기 이미지 검사에서 기본 캐시를 사용한다. 패키징·테스트와 계약 폐기 검증에서는 캐시를 끄고 Wrapper 검증은 유지한다. 브라우저 검사와 의존성 제출에서는 JDK만 준비한다. npm 캐시는 frontend/package-lock.json을 명시한 작업만 사용한다.
 - Gradle, npm, pip와 BuildKit 캐시는 기존 방식으로 유지한다. Chromium은 Ubuntu 24.04·CPU 아키텍처·npm lockfile 해시로 Actions Cache를 분리한다. 캐시가 있어도 Playwright 설치 명령으로 필요한 브라우저와 OS 의존성을 확인한다. JAR·운영 이미지는 해당 실행의 artifact로 전달한다.
 - Deployment Configuration은 렌더링된 GitOps manifest와 배포 훅·DDNS의 Trivy 설정 검사 결과를 `k8s-trivy`로 7일 보관한다. HIGH·CRITICAL 발견은 초기 보고 대상이다. 도구 자체의 실행 오류는 CI를 차단한다. 예외 검토 후 차단할 때는 config 검사 exit-code를 1로 변경한다. 실패 시에도 생성된 보고서를 업로드한다.
 - 운영 빌드에서는 검사한 두 이미지의 CycloneDX 목록을 `sbom-<소스 SHA>`로 최대 90일 보관한다. GHCR digest는 동일 실행의 게시 요약에서 확인한다.

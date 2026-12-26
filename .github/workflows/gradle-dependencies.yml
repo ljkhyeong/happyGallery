@@ -30,10 +30,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: ljkhyeong/shared-workflows/actions/setup-jvm@92b4370af7e14341dbc5504d27b5cd90b787902b
         with:
-          distribution: temurin
           java-version: '25'
+          gradle-mode: skip
       - uses: gradle/actions/dependency-submission@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         with:
           dependency-graph: generate-and-submit
