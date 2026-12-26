@@ -22,6 +22,7 @@ PREFIX = '<!-- happygallery-trivy-'
 TITLES = {'audit': '[보안 검사] 프론트엔드 npm 의존성 취약점',
           'findings': '[보안 검사] GitOps·후보 이미지의 미해결 취약점',
           'critical': '[긴급 보안] GitOps 이미지 CRITICAL 대응',
+          'source': '[보안 검사] 소스 비밀값 탐지',
           'workflow': '[보안 검사] Security Scan 실행 실패',
           'errors': '[보안 검사] 정기 이미지 검사 미완료'}
 
@@ -202,6 +203,7 @@ def update_issue(api, issue, kind, items, observation, details):
     state = {'schema': 1, 'run_number': observation['run_number'], 'items': new}
     encoded = encode_state(state)
     scope = ('frontend/package-lock.json 기준입니다.' if kind == 'audit' else
+             '소스 검사 로그에서 파일과 규칙을 확인하세요.' if kind == 'source' else
              '실패 작업과 실행 로그를 확인하세요.' if kind == 'workflow' else
              'GitOps 선언 기준입니다. 실제 Pod의 노출 여부를 확인하세요.' if kind == 'critical' else
              'GitOps 선언과 후보 이미지 기준입니다. 실행 중인 Pod는 별도로 확인하세요.')
@@ -313,6 +315,13 @@ def audit_findings(folder, result):
     return items, '\n'.join(lines)
 
 
+def mark_detection(env, name):
+    # 검증된 이번 실행의 보고서만 작업 실패 사유로 인정한다.
+    if env.get('GITHUB_OUTPUT'):
+        with open(env['GITHUB_OUTPUT'], 'a') as output:
+            print(f'{name}=true', file=output)
+
+
 def synchronize(api, folder, env, audit=False, workflow=False):
     if (env.get('GITHUB_REPOSITORY') != REPOSITORY or env.get('GITHUB_REF') != 'refs/heads/main' or
             env.get('GITHUB_EVENT_NAME') not in ('schedule', 'workflow_dispatch')):
@@ -326,7 +335,7 @@ def synchronize(api, folder, env, audit=False, workflow=False):
         return
     managed = {}
     issues = api.issues()
-    kinds = ('workflow',) if workflow else ('audit',) if audit else ('findings', 'errors', 'critical')
+    kinds = ('workflow', 'source') if workflow else ('audit',) if audit else ('findings', 'errors', 'critical')
     for kind in kinds:
         matches = [issue for issue in issues if f'{PREFIX}{kind}:v1 -->' in (issue.get('body') or '')]
         if len(matches) > 1:
@@ -342,24 +351,39 @@ def synchronize(api, folder, env, audit=False, workflow=False):
                    'text': f'검사 소스: `{sha}`\n\n[검사 실행·원본 보고서](https://github.com/{REPOSITORY}/actions/runs/{run_id})'}
     if workflow:
         jobs = json.loads(env['SCAN_JOBS'])
-        failed = sorted(name for name, job in jobs.items() if job['result'] == 'failure')
-        if not failed and (api.main_sha() != sha or any(job['result'] == 'cancelled' for job in jobs.values())):
+        if api.main_sha() != sha or any(job['result'] in ('cancelled', 'skipped') for job in jobs.values()):
             return
+        reports = jobs.get('report', {}).get('outputs', {})
+        detected = {name for name in ('candidate', 'desired', 'audit') if reports.get(name) == 'true'}
+        source = jobs.get('source-secrets', {})
+        if source.get('result') == 'failure' and source.get('outputs', {}).get('detected') == 'true':
+            detected.add('source-secrets')
+            update_issue(api, managed['source'], 'source', {key('source'): {'severity': 'HIGH', 'count': 1}},
+                         observation, '소스에서 비밀값을 탐지했습니다. 노출 범위와 키 교체 필요성을 확인하세요.')
+        elif source.get('result') == 'success':
+            update_issue(api, managed['source'], 'source', {}, observation, '')
+        failed = sorted(name for name, job in jobs.items() if job['result'] == 'failure' and name not in detected)
         items = {key(name): {'severity': 'HIGH', 'count': 1} for name in failed}
-        details = '실패 작업 · ' + ', '.join(failed) + '\n\n취약점 탐지와 실행 장애는 개별 검사 이슈와 로그에서 구분하세요.'
+        details = '실패 작업 · ' + ', '.join(failed) + '\n\n보고서 누락·검사 도구·후속 처리 오류를 실행 로그에서 확인하세요.'
         update_issue(api, managed['workflow'], 'workflow', items, observation, details)
         return
     if audit:
         items, details = audit_findings(folder, env['AUDIT_RESULT'])
+        if env['AUDIT_RESULT'] == 'failure':
+            mark_detection(env, 'audit')
         update_issue(api, managed['audit'], 'audit', items, observation, details)
         return
     findings, errors = inspect_reports(folder, env)
+    if findings and not errors:
+        mark_detection(env, 'candidate')
     if env.get('CHECK_DESIRED') == 'true':
         from scan_desired import targets
         revision, expected = targets()
         deployed, missing = inspect_reports(folder / 'desired', env, expected, revision)
         observation['text'] += f'\n\nGitOps 기준: `{revision}`'
         if not missing:
+            if deployed:
+                mark_detection(env, 'desired')
             urgent = {k: item for k, item in deployed.items() if item['severity'] == 'CRITICAL'}
             details = ('수정 버전 미공개 또는 자동 요청 대상이 아닌 항목은 즉시 노출 범위와 완화책을 검토하세요. '
                        '패치 요청 결과는 검사 실행 요약과 Renovate #198에서 확인하세요.\n\n' + summarize(urgent))
