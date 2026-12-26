@@ -274,3 +274,50 @@ class RecoveryTest(unittest.TestCase):
             recovery.process_request(self.root, Mock())
             publish.assert_called_once_with(self.root, self.failed, self.previous)
             self.assertFalse(request.exists())
+
+
+class CentralRecoveryTest(unittest.TestCase):
+    def test_중앙_복구는_실패한_앱만_정상_커밋에_고정한다(self):
+        failed, previous = 'b' * 40, 'a' * 40
+        app = {'metadata': {'resourceVersion': '42'},
+               'spec': {'source': {'targetRevision': 'main', 'repoURL': recovery.URL,
+                                   'path': 'apps/happygallery/production'}, 'syncPolicy': {'automated': {}}},
+               'status': {'history': [{'revision': previous}], 'sync': {'revision': failed},
+                          'operationState': {'phase': 'Failed', 'finishedAt': 'now',
+                                             'syncResult': {'revision': failed}}}}
+        with tempfile.TemporaryDirectory() as root, patch.object(recovery, 'CENTRAL', True), \
+                patch.object(recovery, 'fetch_central', return_value=failed), \
+                patch.object(recovery, 'current_app', return_value=app), \
+                patch.object(recovery, 'candidate', return_value={}), patch.object(recovery, 'git', return_value=''), \
+                patch.object(recovery, 'kube') as kube:
+            state = Path(root)
+            (state / 'cd').mkdir()
+            self.assertEqual(previous, recovery.publish(state, failed, previous))
+            args = kube.call_args.args
+            self.assertEqual(('patch', 'application', 'happygallery'), args[2:5])
+            changes = json.loads(args[-1])
+            self.assertEqual('42', changes[0]['value'])
+            self.assertEqual([{'op': 'replace', 'path': '/spec/source/targetRevision', 'value': previous}],
+                             [change for change in changes if change['op'] != 'test'])
+            app['operation'] = {'sync': {}}
+            with self.assertRaises(ValueError):
+                recovery.publish(state, failed, previous)
+            kube.assert_called_once()
+
+    def test_중앙_예약만_변경되면_같은_앱으로_판단한다(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(recovery, 'CENTRAL', True), \
+                patch.object(recovery, 'CACHE', root):
+            git(root, 'init', '-b', 'main')
+            git(root, 'config', 'user.name', 'test')
+            git(root, 'config', 'user.email', 'test@example.invalid')
+            commits = []
+            for path in ['production', 'schedule', 'production']:
+                file = Path(root) / recovery.PREFIX / path / 'test'
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(str(len(commits)))
+                git(root, 'add', '.')
+                git(root, 'commit', '-m', path)
+                commits.append(git(root, 'rev-parse', 'HEAD'))
+            self.assertTrue(recovery.same_app(commits[0], commits[1]))
+            self.assertFalse(recovery.same_app(commits[0], commits[2]))
+            self.assertFalse(recovery.same_app(commits[1], commits[0]))
