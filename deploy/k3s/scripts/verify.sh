@@ -15,13 +15,19 @@ traefik_pods=$(kube -n kube-system get pods \
 kube -n "$NAMESPACE" get pods
 kube -n "$NAMESPACE" get pvc data-mysql-0 -o jsonpath='{.status.phase}' | grep -qx Bound \
     || die "MySQL PVC가 Bound 상태가 아닙니다."
-for pvc in app-media prometheus-data alertmanager-data grafana-data; do
-    kube -n "$NAMESPACE" get pvc "$pvc" -o jsonpath='{.status.phase}' | grep -qx Bound \
+kube -n "$NAMESPACE" get pvc app-media -o jsonpath='{.status.phase}' | grep -qx Bound \
+    || die "app-media PVC가 Bound 상태가 아닙니다."
+for pvc in prometheus-data alertmanager-data grafana-data; do
+    kube -n "$MONITORING_NAMESPACE" get pvc "$pvc" -o jsonpath='{.status.phase}' | grep -qx Bound \
         || die "$pvc PVC가 Bound 상태가 아닙니다."
 done
 
 for workload in statefulset/mysql deployment/redis deployment/app deployment/frontend deployment/prometheus deployment/alertmanager deployment/grafana; do
-    ready=$(kube -n "$NAMESPACE" get "$workload" -o jsonpath='{.status.readyReplicas}')
+    case "$workload" in
+        deployment/prometheus|deployment/alertmanager|deployment/grafana) ns=$MONITORING_NAMESPACE ;;
+        *) ns=$NAMESPACE ;;
+    esac
+    ready=$(kube -n "$ns" get "$workload" -o jsonpath='{.status.readyReplicas}')
     [ "${ready:-0}" -eq 1 ] || die "$workload ready replica가 1이 아닙니다."
 done
 
@@ -48,7 +54,7 @@ public_check_dir=$(mktemp -d "${TMPDIR:-/tmp}/happygallery-public-check.XXXXXX")
 # 배포 부모만 잠금을 보유한다. 포트 전달 프로세스에는 FD 8/9를 상속하지 않는다.
 exec_kube -n "$NAMESPACE" port-forward service/app-management "$port:8081" 8>&- 9>&- >"$log_file" 2>&1 &
 port_forward_pid=$!
-exec_kube -n "$NAMESPACE" port-forward service/prometheus "$prometheus_port:9090" 8>&- 9>&- >"$prometheus_log_file" 2>&1 &
+exec_kube -n "$MONITORING_NAMESPACE" port-forward service/prometheus "$prometheus_port:9090" 8>&- 9>&- >"$prometheus_log_file" 2>&1 &
 prometheus_port_forward_pid=$!
 cleanup() {
     kill "$port_forward_pid" >/dev/null 2>&1 || true
@@ -83,10 +89,21 @@ until prometheus_target=$(curl -fsS --connect-timeout 2 --max-time 5 \
     }
     sleep 1
 done
-printf '%s' "$prometheus_target" | grep -q 'app-management:8081' \
-    || die "Prometheus가 app-management:8081 관리 포트를 대상으로 사용하지 않습니다."
-printf '%s' "$prometheus_target" | grep -q '"health":"up"' \
-    || die "Prometheus happygallery scrape target이 UP이 아닙니다."
+if [ "$MONITORING_NAMESPACE" = monitoring ]; then
+    printf '%s' "$prometheus_target" | python3 -c '
+import json, sys
+targets = json.load(sys.stdin)["data"]["activeTargets"]
+for service in ["app"] + (["worker"] if sys.argv[1] == "1" else []):
+    url = f"http://{service}-management.happygallery.svc:8081/actuator/prometheus"
+    if not any(t["scrapeUrl"] == url and t["health"] == "up" for t in targets):
+        sys.exit("공용 Prometheus 수집 실패: " + service)
+' "$worker_replicas"
+else
+    printf '%s' "$prometheus_target" | grep -q 'app-management:8081' \
+        || die "Prometheus가 app-management:8081 관리 포트를 대상으로 사용하지 않습니다."
+    printf '%s' "$prometheus_target" | grep -q '"health":"up"' \
+        || die "Prometheus happygallery scrape target이 UP이 아닙니다."
+fi
 prometheus_alertmanagers=$(curl -fsS "http://127.0.0.1:$prometheus_port/api/v1/alertmanagers")
 printf '%s' "$prometheus_alertmanagers" | grep -q 'alertmanager:9093' \
     || die "Prometheus에 Alertmanager 대상이 없습니다."

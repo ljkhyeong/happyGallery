@@ -10,7 +10,7 @@ state_file=$2
 require_command curl
 require_command python3
 
-alertmanager_ip=$(kube -n "$NAMESPACE" get service alertmanager \
+alertmanager_ip=$(kube -n "$MONITORING_NAMESPACE" get service alertmanager \
     -o jsonpath='{.spec.clusterIP}')
 [ -n "$alertmanager_ip" ] && [ "$alertmanager_ip" != "None" ] \
     || die "Alertmanager ClusterIP를 확인할 수 없습니다."

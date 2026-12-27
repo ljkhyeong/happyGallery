@@ -191,7 +191,8 @@ def healthy_pods(release):
 
 def batches_ok(since):
     query = 'min by (exported_job) (happygallery_batch_last_success_seconds{application="happygallery",background_enabled!="false"})'
-    url = '/api/v1/namespaces/happygallery/services/prometheus:9090/proxy/api/v1/query?query=' + quote(query)
+    namespace = 'monitoring' if Path('/etc/happygallery/shared-monitoring').is_file() else 'happygallery'
+    url = f'/api/v1/namespaces/{namespace}/services/prometheus:9090/proxy/api/v1/query?query=' + quote(query)
     rows = json.loads(kube('get', '--raw', url))['data']['result']
     return JOBS <= {row['metric'].get('exported_job') for row in rows if float(row['value'][1]) > since}
 
