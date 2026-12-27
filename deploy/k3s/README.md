@@ -8,7 +8,7 @@ Internet -> 공유기/호스트 방화벽 :80/:443 -> k3s Traefik
                                    -> 그 외   -> frontend:8080 (React Router Node SSR)
 app -> mysql:3306 (Retain PVC)
 app -> redis:6379 (비영속 세션/처리율 상태)
-prometheus -> app-management:8081/actuator/prometheus (cluster 내부 전용)
+monitoring/prometheus -> app-management.happygallery.svc:8081/actuator/prometheus (cluster 내부 전용)
            -> alertmanager:9093 -> Telegram, 외부 SMTP 또는 HTTPS webhook
 grafana -> prometheus:9090 (cluster 내부 전용)
 ```
@@ -17,7 +17,9 @@ grafana -> prometheus:9090 (cluster 내부 전용)
 Prometheus는 애플리케이션 내부 지표와 alert rule을 평가하고 내부 Alertmanager가 저장소 밖 Secret의 설정으로 Telegram, 외부 SMTP 또는 HTTPS webhook에 전달한다. 다만 둘 다 같은 운영 호스트에 있으므로 운영 호스트 자체 장애는 알릴 수 없다. 외부 uptime 감시와 알림 수신 서비스는 운영 호스트 밖에 별도로 둔다.
 
 [장애 복구와 운영 점검](reliability.md)에서 Redis 장애 정책, backlog 경보, 시계열 수, 외부 점검 및 성능 측정 방법을 확인한다.
-경보 규칙의 단일 원본은 저장소 루트의 `monitoring/alerts.yml`이다. 변경 후 `./deploy/k3s/scripts/sync-prometheus-alerts.sh`를 실행하면 kustomize가 읽는 `base/prometheus-alerts.generated.yml`이 갱신된다. 생성 파일을 직접 편집하지 않으며 `validate.sh`는 원본, 생성 파일과 최종 ConfigMap 중 하나라도 달라지면 실패한다.
+공용 운영 환경의 경보와 대시보드는 infrastructure의 `observability/stack/happygallery/`에서 관리한다. 공용 설정 검사는 인프라 저장소의 `./observability/check.sh`를 사용한다. 현재 수집 주소는 happygallery 네임스페이스의 app-management와 worker-management이며 관리 포트는 8081이다. 발송 자격 증명은 monitoring의 happygallery-alertmanager Secret으로 관리한다. 기존 앱 전용 Secret을 바꿔도 공용 환경에는 반영되지 않는다. 운영 전환 파일과 복귀 절차는 [배포 안내](cicd.md#공용-관측-전환)를 따른다.
+
+단독 설치와 구버전 복구용 경보 원본은 이 저장소의 `monitoring/alerts.yml`이다. 변경 후 `./deploy/k3s/scripts/sync-prometheus-alerts.sh`를 실행하면 kustomize가 읽는 `base/prometheus-alerts.generated.yml`이 갱신된다. 생성 파일을 직접 편집하지 않으며 `validate.sh`는 원본, 생성 파일과 최종 ConfigMap 중 하나라도 달라지면 실패한다.
 
 ## 디렉터리
 
@@ -315,8 +317,8 @@ sudo /usr/local/bin/k3s kubectl -n happygallery logs deployment/app --since=24h 
 ./deploy/k3s/scripts/verify.sh happy-gallery.com
 kubectl -n happygallery get events --sort-by=.lastTimestamp
 kubectl -n happygallery logs deployment/app --since=15m
-kubectl -n happygallery port-forward service/prometheus 9090:9090
-kubectl -n happygallery port-forward service/grafana 3000:3000
+kubectl -n monitoring port-forward service/prometheus 9090:9090
+kubectl -n monitoring port-forward service/grafana 3000:3000
 ```
 
 API 검사는 공개 상품 목록의 `200 + JSON 배열`과 공개 허용 목록 밖 경로의 비로그인 `401 + UNAUTHORIZED JSON`을 각각 확인한다. 후자는 `SecurityConfig`의 기본 거절 정책이며, 존재하지 않는 프런트 화면의 `404 + HTML`과 구분한다. 포트 전달을 준비하는 동안의 일시 연결 오류는 재시도하고, 제한 횟수 안에 연결되지 않을 때 마지막 curl 오류와 포트 전달 로그를 출력한다.
@@ -331,7 +333,7 @@ API 검사는 공개 상품 목록의 `200 + JSON 배열`과 공개 허용 목�
 - 운영 호스트 재부팅 후 k3s, PVC와 workload 자동 복구
 - 개인정보 보존 정리는 매일 서울 시각 03:30 실행한다. `PersonalDataRetentionFailed`는 항목별 `reason`과 마지막 실패 시각을 표시하고, 최근 7일의 마지막 실패·정상 완료를 비교한다. 전체 정상 완료가 확인되면 해제하며 10분 경과만으로 해제하지 않는다. Pod 교체 후에도 Prometheus 이력으로 비교하지만 7일간 지표가 없거나 저장소가 유실되면 해제될 수 있으므로 `Resolved`만으로 성공을 단정하지 않는다. 기존 `BatchExecutionFailed`의 `Resolved`는 최근 10분 실패 조건 종료였으며 복구 증명이 아니다.
 - 배치 이름은 수집 작업의 `job=happygallery`와 구분되는 `exported_job` 라벨로 조회한다. 실패 원인은 `happygallery_batch_last_failure_seconds{exported_job="personal_data_retention"}`의 `reason`으로 확인한다. Grafana의 개인정보 정리 실패 항목 패널도 같은 비교를 사용한다. 새 실패 지표가 없는 이전 앱은 기존 최근 10분 경보를 유지한다. 이미 사라진 운영 로그의 원인을 새 지표로 소급 복원할 수는 없다.
-- 알림 규칙 회귀는 저장소 루트에서 `docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring:/rules:ro" -w /rules prom/prometheus:v3.14.0-distroless test rules alerts.test.yml`로 확인한다.
+- 단독 설치용 알림 규칙 회귀는 저장소 루트에서 `docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring:/rules:ro" -w /rules prom/prometheus:v3.14.0-distroless test rules alerts.test.yml`로 확인한다.
 - 앱 Pod는 `kubectl -n happygallery get pods -l app.kubernetes.io/name=app -o wide`로 조회한다. Pod 교체 전 실패 로그는 기존 Pod 로그 보관본이 필요하다.
 - `df -h`, `kubectl top` 또는 호스트 모니터링을 통한 디스크/메모리 여유
 
