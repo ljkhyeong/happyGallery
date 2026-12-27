@@ -261,3 +261,9 @@ API·Worker 전환은 [worker.md](worker.md)를 따른다. 비활성화할 Worke
 4. 전환 실패 시 진행 중인 훅과 복구 기록부터 확인한다. 자동 동기화를 중지하고 전환 파일을 제거한 후 기존 등록과 검증한 배포 리비전을 복원한다. 예약 설정과 이미지가 일치할 때 자동 동기화를 재개한다.
 
 중앙 모드의 자동 복구는 앱 Application만 직전 정상 커밋에 고정한다. 예약은 main을 유지한다. 이전 정상 이력도 중앙 저장소에 있어야 하며 기반 이미지 변경이나 새 배포는 자동 복구를 차단한다. 복구 후에는 실패 원인을 수정하고 중앙 main의 변경 내용과 DB 호환성을 검토한 뒤 앱의 targetRevision을 main으로 되돌린다. 패치 응답이 유실되면 recovery.json과 실제 targetRevision을 대조하기 전까지 새 배포를 중지한다.
+
+### 공용 관측 전환
+
+운영 호스트의 /etc/happygallery/shared-monitoring 파일이 있으면 배포 검사, 자동 복구의 배치 확인과 백업 무음 설정은 monitoring을 사용한다. 파일이 없으면 기존 네임스페이스를 사용한다. 서버에 별도로 설치된 복구기와 systemd 백업 도구도 함께 확인한다. 공용 Alertmanager의 발송 설정은 monitoring의 happygallery-alertmanager Secret을 사용한다.
+
+중앙 GitOps에서 앱 전용 배포본을 만들 때 공통 관측 객체를 제외한다. 이전 버전 복구를 위한 원본 manifest와 이미지 목록은 유지한다. 복귀 시 기존 볼륨과 발송 경로를 확인하고 중복 발송을 차단한 뒤 전환 파일을 제거한다.
