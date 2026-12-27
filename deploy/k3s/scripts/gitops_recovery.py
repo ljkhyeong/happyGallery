@@ -31,7 +31,35 @@ def read(path):
     return json.loads(path.read_text())
 
 
+# 전환 파일이 있는 호스트만 중앙 저장소를 사용한다.
+CENTRAL = Path('/etc/happygallery/central-gitops').is_file()
+CACHE = Path.home() / '.local/state/happygallery/central/repo.git'
+URL = 'git@github.com:ljkhyeong/gitops.git'
+PREFIX = 'apps/happygallery/'
+
+
+def fetch_central():
+    git(CACHE, 'fetch', '--no-tags', '--no-write-fetch-head', URL, 'refs/heads/main:refs/heads/main')
+    return git(CACHE, 'rev-parse', 'refs/heads/main')
+
+
+def central_source(app):
+    source = app['spec']['source']
+    require(source['repoURL'] == URL and source['path'] == PREFIX + 'production', '중앙 배포 경로 불일치')
+    return source['targetRevision']
+
+
+def current_app():
+    return json.loads(kube('-n', 'argocd', 'get', 'application', 'happygallery', '-o', 'json'))
+
+
 def desired():
+    if CENTRAL:
+        target = central_source(current_app())
+        if target == 'main':
+            return fetch_central()
+        require(re.fullmatch('[a-f0-9]{40}', target), '복구 리비전 오류')
+        return target
     return git(REPO, 'ls-remote', '--exit-code', 'origin', REF).split()[0]
 
 
@@ -41,6 +69,10 @@ def same_app(expected, actual):
         return True
     if not all(re.fullmatch('[a-f0-9]{40}', sha or '') for sha in (expected, actual)):
         return False
+    if CENTRAL:
+        if run('git', '-C', CACHE, 'merge-base', '--is-ancestor', expected, actual, check=False).returncode:
+            return False
+        return not git(CACHE, 'diff', '--name-only', expected, actual, '--', PREFIX + 'production')
     if run('git', '-C', REPO, 'cat-file', '-e', actual, check=False).returncode:
         git(REPO, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', REF)
     if run('git', '-C', REPO, 'merge-base', '--is-ancestor', expected, actual, check=False).returncode:
@@ -57,7 +89,10 @@ def failed_pair(app):
     automated = app['spec']['syncPolicy'].get('automated')
     if automated is None or automated.get('enabled') is False:
         return None
-    if app['spec']['source']['targetRevision'] != BRANCH:
+    if CENTRAL:
+        if central_source(app) != 'main':
+            return None
+    elif app['spec']['source']['targetRevision'] != BRANCH:
         return None
     failed = operation['syncResult']['revision']
     previous = status['history'][-1]['revision']
@@ -67,6 +102,9 @@ def failed_pair(app):
 
 
 def release_at(revision):
+    if CENTRAL:
+        require(re.fullmatch('[a-f0-9]{40}', revision), '중앙 리비전 오류')
+        return validate(json.loads(git(CACHE, 'show', revision + ':' + PREFIX + 'production/release.json')))
     return validate(json.loads(git(REPO, 'show', revision + ':production/release.json')))
 
 
@@ -90,7 +128,7 @@ def candidate(state, failed, previous):
     old, new = release_at(previous), release_at(failed)
     require(new == read(state / 'cd/gitops-request.json'), '진행 중인 요청과 다릅니다.')
     require(old['source_sha'] != new['source_sha'], '같은 버전의 복구 반복 금지')
-    git(REPO, 'merge-base', '--is-ancestor', previous, failed)
+    git(CACHE if CENTRAL else REPO, 'merge-base', '--is-ancestor', previous, failed)
     require_unchanged_schema(REPO, old['source_sha'], new['source_sha'])
     barrier_check(REPO, old['source_sha'], releases)
     require(normalized(current / 'manifests.yaml', old) == normalized(active / 'manifests.yaml', new),
@@ -100,7 +138,26 @@ def candidate(state, failed, previous):
     return dict(target=old, failed=failed, previous=previous, owner=owner, active=str(active), baseline=str(current))
 
 
+def pin_previous(state, failed, previous):
+    # 공용 main에 쓰지 않고 앱 하나만 고정한다. 예약 앱의 소스는 그대로 둔다.
+    require(same_app(failed, fetch_central()), '새 배포가 게시되어 복구 중단')
+    require(not git(CACHE, 'diff', '--name-only', previous, failed, '--', PREFIX + 'images.json'),
+            '기반 이미지가 변경되어 자동 복구 중단')
+    data = candidate(state, failed, previous)
+    app = current_app()
+    require(failed_pair(app) == (failed, previous), '복구 직전 배포 상태 변경')
+    require(same_app(failed, fetch_central()), '복구 중 새 배포 게시')
+    patch = [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': app['metadata']['resourceVersion']},
+             {'op': 'test', 'path': '/spec/source/targetRevision', 'value': 'main'},
+             {'op': 'replace', 'path': '/spec/source/targetRevision', 'value': previous}]
+    atomic_write(state / 'cd/recovery.json', json_text(dict(data, commit=previous)))
+    kube('-n', 'argocd', 'patch', 'application', 'happygallery', '--type=json', '-p', json_text(patch))
+    return previous
+
+
 def publish(state, failed, previous):
+    if CENTRAL:
+        return pin_previous(state, failed, previous)
     require(git(REPO, 'remote', 'get-url', 'origin') == ORIGIN, 'origin 불일치')
     require(git(REPO, 'remote', 'get-url', '--push', 'origin') == ORIGIN, '게시 원격 불일치')
     git(REPO, 'fetch', '--no-tags', 'origin', REF)
@@ -198,7 +255,7 @@ def monitor(state, app, notify):
         else:
             notify(data['commit'], '배포 실패 · 자동 복구 시작', f"실패 {data['failed']} → 정상 기록 {data['previous']}")
         return
-    if (done.exists() and same_app(read(done)['commit'], status['sync']['revision'])
+    if (done.exists() and (not CENTRAL or central_source(app) != 'main') and same_app(read(done)['commit'], status['sync']['revision'])
             and same_app(operation.get('syncResult', {}).get('revision'), status['sync']['revision'])):
         data = read(done)
         if (operation.get('phase') == 'Succeeded' and status['sync']['status'] == 'Synced'
@@ -243,11 +300,14 @@ def check_event(state, release, app, notify):
             return False
     elif waiting:
         return False
-    elif done.exists() and same_app(read(done)['commit'], revision):
+    elif done.exists() and (not CENTRAL or central_source(app) != 'main') and same_app(read(done)['commit'], revision):
         if operation.get('phase') == 'Succeeded' and (
                 status['sync']['status'] != 'Synced' or status['health']['status'] != 'Healthy'):
             return False
     elif read(cd / 'gitops-request.json') != release or operation.get('phase') == 'Succeeded':
+        return True
+    elif CENTRAL and central_source(app) == 'main' and not same_app(revision, fetch_central()):
+        notify(release['source_sha'], '자동 복구 보류', '중앙 배포본이 변경되었습니다.')
         return True
     elif not re.fullmatch('[a-f0-9]{40}', revision or '') or release_at(revision) != release:
         notify(release['source_sha'], '자동 복구 보류', '실패 요청과 Argo CD의 배포 기록이 다릅니다.')

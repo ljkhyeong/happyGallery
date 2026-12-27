@@ -8,6 +8,7 @@ import sys
 from datetime import datetime, timezone
 from ops_common import atomic_write, git as repository_git, json_text, locked, run
 from gitops_release import BRANCH, validate
+import gitops_recovery as recovery
 from schema_guard import barrier_check
 
 REPOSITORY = '/opt/happygallery'
@@ -29,11 +30,15 @@ def request(text):
 
 def apply_schedule():
     # 배포용 작업 트리와 FETCH_HEAD를 변경하지 않는다. 요청자가 설정이나 명령을 전달하지 못한다.
-    ref = 'refs/remotes/happygallery-schedule/desired'
-    subprocess.run(['git', '-C', REPOSITORY, 'fetch', '--no-tags', '--no-write-fetch-head',
-                    'https://github.com/ljkhyeong/happyGallery.git', f'+refs/heads/{BRANCH}:' + ref],
-                   check=True, timeout=60, stdout=subprocess.DEVNULL)
-    desired = git('show', ref + ':schedule/host-settings.yml')
+    if recovery.CENTRAL:
+        revision = recovery.fetch_central()
+        desired = repository_git(recovery.CACHE, 'show', revision + ':' + recovery.PREFIX + 'schedule/host-settings.yml')
+    else:
+        ref = 'refs/remotes/happygallery-schedule/desired'
+        subprocess.run(['git', '-C', REPOSITORY, 'fetch', '--no-tags', '--no-write-fetch-head',
+                        'https://github.com/ljkhyeong/happyGallery.git', f'+refs/heads/{BRANCH}:' + ref],
+                       check=True, timeout=60, stdout=subprocess.DEVNULL)
+        desired = git('show', ref + ':schedule/host-settings.yml')
     result = subprocess.run(['sudo', '-n', '--', '/usr/bin/python3', '-I',
                              '/usr/local/lib/happygallery/backup_schedule.py', '--apply'],
                             input=desired, text=True, capture_output=True, timeout=90)
@@ -99,8 +104,12 @@ def handle(phase, release):
         if phase == 'prepare' and not active:
             if git('remote', 'get-url', 'origin') != 'https://github.com/ljkhyeong/happyGallery.git':
                 raise ValueError('origin 저장소가 다릅니다.')
-            git('fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/happygallery-gitops/main', f'+refs/heads/{BRANCH}:refs/remotes/happygallery-gitops/desired')
-            desired = json.loads(git('show', 'refs/remotes/happygallery-gitops/desired:production/release.json'))
+            if recovery.CENTRAL:
+                git('fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/happygallery-gitops/main')
+                desired = recovery.release_at(recovery.desired())
+            else:
+                git('fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/happygallery-gitops/main', f'+refs/heads/{BRANCH}:refs/remotes/happygallery-gitops/desired')
+                desired = json.loads(git('show', 'refs/remotes/happygallery-gitops/desired:production/release.json'))
             if validate(desired) != release:
                 raise ValueError('Git의 배포 요청과 다릅니다.')
             git('merge-base', '--is-ancestor', release['source_sha'], 'refs/remotes/happygallery-gitops/main')
