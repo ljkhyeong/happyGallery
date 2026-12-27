@@ -186,8 +186,11 @@ rolling_finish() {
     kube -n "$NAMESPACE" exec deployment/app -- test -f /app/media-backup-guard-v1 \
         || die "새 app 이미지가 온라인 백업 지원 표식을 제공하지 않습니다."
     NAMESPACE="$NAMESPACE" python3 "$SCRIPT_DIR/schema_transition.py" verify "$REPO_ROOT" "$release_dir"
-    for rolling_name in frontend frontend-assets prometheus alertmanager grafana; do
+    for rolling_name in frontend frontend-assets; do
         kube -n "$NAMESPACE" rollout status "deployment/$rolling_name" --timeout=3m
+    done
+    for rolling_name in prometheus alertmanager grafana; do
+        kube -n "$MONITORING_NAMESPACE" rollout status "deployment/$rolling_name" --timeout=3m
     done
     kube -n "$NAMESPACE" wait --for=condition=Ready certificate/happygallery-tls --timeout=5m
     ln -sfn "$release_dir" "$state_root/current"

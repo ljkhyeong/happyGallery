@@ -80,12 +80,12 @@ kube get crd certificates.cert-manager.io >/dev/null \
 kube get crd middlewares.traefik.io >/dev/null \
     || die "Traefik Middleware CRD를 찾을 수 없습니다."
 
-for secret in happygallery-mysql happygallery-redis happygallery-app happygallery-alertmanager; do
+for secret in happygallery-mysql happygallery-redis happygallery-app; do
     kube -n "$NAMESPACE" get secret "$secret" >/dev/null \
         || die "runtime Secret이 없습니다: $secret"
 done
 
-alert_config=$(kube -n "$NAMESPACE" get secret happygallery-alertmanager \
+alert_config=$(kube -n "$MONITORING_NAMESPACE" get secret happygallery-alertmanager \
     -o 'jsonpath={.data.alertmanager\.yml}')
 [ -n "$alert_config" ] || die "Alertmanager 설정이 없는 구형 Secret입니다. create-alertmanager-secret.sh로 먼저 갱신하세요."
 unset alert_config

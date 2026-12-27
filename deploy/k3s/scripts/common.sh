@@ -7,6 +7,10 @@ DEPLOY_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 BASE_DIR="$DEPLOY_DIR/base"
 REPO_ROOT=$(CDPATH= cd -- "$DEPLOY_DIR/../.." && pwd)
 NAMESPACE=${NAMESPACE:-happygallery}
+MONITORING_NAMESPACE=$NAMESPACE
+if [ -f /etc/happygallery/shared-monitoring ]; then
+    MONITORING_NAMESPACE=monitoring
+fi
 
 die() {
     printf '오류: %s\n' "$*" >&2
